@@ -233,12 +233,38 @@ static func bio_entries(school: String, cleared_bw: bool, cleared_gm: bool, clea
 				["四 · 拳震山河", cleared_th,
 					"东海海棠屿一战，他以从容步法游走八门之间，拳意通明、万法不侵，最终令千机仙子拱手认输。江湖敬称「拳震山河」，而他最常做的事，仍是回到小村与武馆师父切磋到日落。"],
 			]
+	var sc_key := school if school in ["fist", "sword", "blade", "spear"] else "fist"
+	var hero_art := "res://assets/char_select/%s.png" % sc_key
+	var weapon_icon := "res://assets/icons/%s_weapons/w1.png" % sc_key
+	var ch_meta: Array = [
+		{"icon": weapon_icon, "sub": "身世初章 · 门派本色", "gallery": [{"path": hero_art, "label": "主角风姿", "size": 112}]},
+		{"icon": "res://assets/maps/black_wind/portrait_boss.png", "sub": "黑风寨 · 破寨救匠", "gallery": [
+			{"path": "res://assets/town/npc/chief.png", "label": "老村长求助", "size": 92},
+			{"path": "res://assets/town/npc/smith.png", "label": "营救王铁匠", "size": 92},
+			{"path": "res://assets/maps/black_wind/portrait_boss.png", "label": "黑风铁锅王", "size": 92},
+		]},
+		{"icon": "res://assets/maps/guangming/portrait_s2_boss.png", "sub": "昆仑赤焰巅 · 五大派围攻", "gallery": [
+			{"path": "res://assets/maps/guangming/portrait_s2_boss.png", "label": "灭灶掌门", "size": 100},
+			{"path": "res://assets/maps/guangming/portrait_s2_mini_1.png", "label": "焦眉护法", "size": 84},
+			{"path": "res://assets/maps/guangming/portrait_s2_mini_2.png", "label": "扇风长老", "size": 84},
+		]},
+		{"icon": "res://assets/maps/taohua/portrait_th_boss.png", "sub": "东海海棠屿 · 破阵成名", "gallery": [
+			{"path": "res://assets/maps/taohua/portrait_th_boss.png", "label": "千机仙子", "size": 100},
+			{"path": "res://assets/maps/taohua/portrait_th_mini_1.png", "label": "枯杖疯叟", "size": 84},
+			{"path": hero_art, "label": str(SCHOOL_TITLES.get(sc_key, "一代大侠")), "size": 100},
+		]},
+	]
 	var out: Array = []
-	for ch in chapters:
+	for i in chapters.size():
+		var ch: Array = chapters[i]
 		var unlocked: bool = bool(ch[1])
+		var meta: Dictionary = ch_meta[i] if i < ch_meta.size() else {}
 		out.append({
 			"title": str(ch[0]) + ("" if unlocked else "（未解锁）"),
+			"subtitle": str(meta.get("sub", "")) if unlocked else "尚未解锁 · 通关对应关卡开启",
 			"text": str(ch[2]) if unlocked else "【尚未解锁】继续在江湖历练、通关更高关卡后，茶馆老包便会为你补全这段列传。",
 			"icon_kind": "", "icon_id": "",
+			"icon_path": str(meta.get("icon", "")) if unlocked else "res://assets/town/npc/sage.png",
+			"gallery": meta.get("gallery", []) if unlocked else [],
 		})
 	return out

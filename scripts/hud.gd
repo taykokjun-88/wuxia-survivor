@@ -2132,6 +2132,48 @@ func hide_guide() -> void:
 		guide_panel.visible = false
 
 
+func _guide_entry_tex(e: Dictionary) -> Texture2D:
+	var kind := str(e.get("icon_kind", ""))
+	if kind != "":
+		var ic := Data.icon(kind, str(e.get("icon_id", "")))
+		if ic != null:
+			return ic
+	var p := str(e.get("icon_path", ""))
+	if p != "":
+		return _load_tex(p)
+	return null
+
+
+func _format_guide_bbcode(raw: String) -> String:
+	var lines := raw.split("\n")
+	var out: PackedStringArray = []
+	var headers := ["键鼠操作：", "触屏 / iPad 操作：", "界面提示：", "小村设施与剧情：", "修为与等级：", "属性与天赋", "装备与银两",
+		"获得方式：", "基础：", "特色：", "专属强化", "催动", "可抽到的升级方向：", "标签机制", "同修招式", "每份强度的被动属性：", "标签加成：", "内力属性：", "合璧：", "被动：", "强化的品质：",
+		"奇门八卦阵：", "蓄劲：", "刀魂", "格挡：", "枪路", "棍路", "隐藏武功", "真气爆发"]
+	for line in lines:
+		var s := str(line)
+		var matched := false
+		for h in headers:
+			if s.begins_with(h):
+				var cut := s.find("：")
+				if cut > 0:
+					s = "[color=#e8c468][b]%s[/b][/color]%s" % [s.substr(0, cut + 1), s.substr(cut + 1)]
+					matched = true
+					break
+		if not matched and s.begins_with("· "):
+			var cut2 := s.find("：")
+			if cut2 > 2 and cut2 < 24:
+				s = "[color=#9fd8e8][b]%s[/b][/color]%s" % [s.substr(0, cut2 + 1), s.substr(cut2 + 1)]
+			else:
+				s = "[color=#9fd8e8]·[/color] " + s.substr(2)
+		elif not matched and s.begins_with("  · "):
+			var cut3 := s.find("：")
+			if cut3 > 4:
+				s = "  [color=#e8c468]· %s[/color]%s" % [s.substr(4, cut3 - 3), s.substr(cut3 + 1)]
+		out.append(s)
+	return "\n".join(out)
+
+
 func _build_guide() -> void:
 	if guide_panel:
 		guide_panel.queue_free()
@@ -2171,12 +2213,11 @@ func _build_guide() -> void:
 		b2.button_pressed = i == guide_index
 		b2.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b2.add_theme_font_size_override("font_size", 17)
-		if str(e["icon_kind"]) != "":
-			var ic := Data.icon(str(e["icon_kind"]), str(e["icon_id"]))
-			if ic != null:
-				b2.icon = ic
-				b2.expand_icon = true
-				b2.add_theme_constant_override("icon_max_width", 30)
+		var ic := _guide_entry_tex(e)
+		if ic != null:
+			b2.icon = ic
+			b2.expand_icon = true
+			b2.add_theme_constant_override("icon_max_width", 28)
 		b2.pressed.connect(func(): show_guide(guide_cat, i))
 		lv.add_child(b2)
 	var right := ScrollContainer.new()
@@ -2184,20 +2225,117 @@ func _build_guide() -> void:
 	right.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	hb.add_child(right)
 	var rv := VBoxContainer.new()
+	rv.add_theme_constant_override("separation", 10)
 	right.add_child(rv)
 	if not entries.is_empty():
 		var cur: Dictionary = entries[guide_index]
+		# 顶部图文头栏：左侧带框图标 + 右侧大标题与副标题
+		var hdr := HBoxContainer.new()
+		hdr.add_theme_constant_override("separation", 12)
+		var htex := _guide_entry_tex(cur)
+		if htex != null:
+			var frame := PanelContainer.new()
+			var fst := StyleBoxFlat.new()
+			fst.bg_color = Color(0.11, 0.09, 0.07, 0.92)
+			fst.border_color = Color("#c9a227")
+			fst.set_border_width_all(2)
+			fst.set_corner_radius_all(8)
+			fst.set_content_margin_all(4)
+			frame.add_theme_stylebox_override("panel", fst)
+			var tr := TextureRect.new()
+			tr.texture = htex
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			tr.custom_minimum_size = Vector2(56, 56)
+			frame.add_child(tr)
+			hdr.add_child(frame)
+		var tbox := VBoxContainer.new()
+		tbox.alignment = BoxContainer.ALIGNMENT_CENTER
+		tbox.add_theme_constant_override("separation", 2)
 		var title := Label.new()
 		title.text = str(cur["title"])
-		title.add_theme_font_size_override("font_size", 28)
-		title.add_theme_color_override("font_color", Color("#c9a227"))
-		rv.add_child(title)
-		var txt := Label.new()
-		txt.text = str(cur["text"])
-		txt.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-		txt.custom_minimum_size = Vector2(610, 0)
-		txt.add_theme_font_size_override("font_size", 17)
-		txt.add_theme_color_override("font_color", Color("#f3ead2"))
+		title.add_theme_font_size_override("font_size", 26)
+		title.add_theme_color_override("font_color", Color("#e8c468"))
+		tbox.add_child(title)
+		var sub_txt := str(cur.get("subtitle", ""))
+		if sub_txt != "":
+			var sub := Label.new()
+			sub.text = sub_txt
+			sub.add_theme_font_size_override("font_size", 14)
+			sub.add_theme_color_override("font_color", Color("#9fd8e8"))
+			tbox.add_child(sub)
+		hdr.add_child(tbox)
+		rv.add_child(hdr)
+		# 图文插画 / 联动徽章区（支持立绘、拾取物、NPC、以及点击跳转同修招式/心法）
+		var gallery: Array = cur.get("gallery", [])
+		if not gallery.is_empty():
+			var flow := HFlowContainer.new()
+			flow.custom_minimum_size = Vector2(616, 0)
+			flow.add_theme_constant_override("h_separation", 8)
+			flow.add_theme_constant_override("v_separation", 8)
+			for g in gallery:
+				var gtex := _load_tex(str(g.get("path", "")))
+				if gtex == null:
+					continue
+				var sz := int(g.get("size", 60))
+				var card := PanelContainer.new()
+				var cst := StyleBoxFlat.new()
+				cst.bg_color = Color(0.10, 0.09, 0.08, 0.88)
+				cst.border_color = Color(0.78, 0.63, 0.22, 0.55)
+				cst.set_border_width_all(1)
+				cst.set_corner_radius_all(6)
+				cst.set_content_margin_all(6)
+				card.add_theme_stylebox_override("panel", cst)
+				var cv := VBoxContainer.new()
+				cv.alignment = BoxContainer.ALIGNMENT_CENTER
+				cv.add_theme_constant_override("separation", 3)
+				var gtr := TextureRect.new()
+				gtr.texture = gtex
+				gtr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				gtr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				gtr.custom_minimum_size = Vector2(sz, sz)
+				cv.add_child(gtr)
+				var gl := Label.new()
+				gl.text = str(g.get("label", ""))
+				gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				gl.add_theme_font_size_override("font_size", 13)
+				gl.add_theme_color_override("font_color", Color("#f3ead2"))
+				cv.add_child(gl)
+				var gsub := str(g.get("sub", ""))
+				if gsub != "":
+					var gs := Label.new()
+					gs.text = gsub
+					gs.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+					gs.add_theme_font_size_override("font_size", 11)
+					gs.add_theme_color_override("font_color", Color("#c8b896"))
+					cv.add_child(gs)
+				if str(g.get("jump_cat", "")) != "":
+					var jcat := str(g["jump_cat"])
+					var jidx := int(g["jump_idx"])
+					var jbtn := Button.new()
+					jbtn.flat = true
+					jbtn.focus_mode = Control.FOCUS_NONE
+					jbtn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+					cv.set_anchors_preset(Control.PRESET_FULL_RECT)
+					cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+					jbtn.add_child(cv)
+					jbtn.custom_minimum_size = Vector2(maxi(sz + 24, 92), sz + (44 if gsub != "" else 28))
+					jbtn.pressed.connect(func(): show_guide(jcat, jidx))
+					card.add_child(jbtn)
+				else:
+					card.add_child(cv)
+				flow.add_child(card)
+			rv.add_child(flow)
+		var txt := RichTextLabel.new()
+		txt.bbcode_enabled = true
+		txt.fit_content = true
+		txt.scroll_active = false
+		txt.custom_minimum_size = Vector2(614, 0)
+		txt.add_theme_font_size_override("normal_font_size", 16)
+		txt.add_theme_font_size_override("bold_font_size", 16)
+		txt.add_theme_color_override("default_color", Color("#f3ead2"))
+		txt.add_theme_constant_override("line_separation", 4)
+		txt.text = _format_guide_bbcode(str(cur["text"]))
 		rv.add_child(txt)
 	var back := _button("返回  [Esc]", Vector2(160, 44), 18)
 	back.pressed.connect(func(): modal_closed.emit())
