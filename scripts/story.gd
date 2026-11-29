@@ -185,7 +185,45 @@ static func town_milestone(flag: String, school: String) -> Dictionary:
 	return {}
 
 
-## 9. 茶馆老包「列传」：四位主角的三章身世小传（随通关进度解锁）
+## 8b. 村口老村长常驻闲聊：随救匠 / 通关进度动态变化
+static func chief_chat(school: String, rescued: bool, cleared_bw: bool, cleared_gm: bool, cleared_th: bool) -> Dictionary:
+	var h := honorific(school, cleared_th)
+	if not rescued:
+		return {
+			"text": "%s还在村里吗？王铁匠被黑风寨那帮山贼关在柴房里，怕是要吃苦头啊！\n\n只要在黑风寨撑到大头目黑风铁锅王现身前，就能趁乱把王铁匠救下山。救回他之后，村西的铁匠铺就能重新开炉打铁了！" % h,
+			"opts": [{"label": "立刻动身去黑风寨救人", "action": "map:black_wind"},
+				{"label": "先逛逛小村", "action": "close"}],
+		}
+	if not cleared_bw:
+		return {
+			"text": "多亏%s把王铁匠平安救了回来，铁匠铺的炉火又旺起来啦！记得常去村西找他穿戴、强化装备，还能洗练装备词条。\n\n不过黑风铁锅王还没伏诛，山贼们仍不时下山骚扰，还得劳烦%s彻底平了黑风寨。" % [h, h],
+			"opts": [{"label": "再去黑风寨斩除铁锅王", "action": "map:black_wind"},
+				{"label": "去铁匠铺整备装备", "action": "gear"},
+				{"label": "告辞", "action": "close"}],
+		}
+	if not cleared_gm:
+		return {
+			"text": "%s平了黑风寨，全村老少总算能睡个安稳觉了！\n\n前日过路的镖师说起，昆仑「赤焰巅」如今正被五大派围攻，赤焰宗灭灶掌门更是声势骇人。%s若觉得身手精进了，不妨去北边驿站看看，顺道也在茶馆老包那儿翻翻《江湖手札》。" % [h, h],
+			"opts": [{"label": "前往驿站选关出征", "action": "depart"},
+				{"label": "翻阅江湖手札", "action": "guide"},
+				{"label": "告辞", "action": "close"}],
+		}
+	if not cleared_th:
+		return {
+			"text": "了不得啊，%s连昆仑赤焰巅的灭灶掌门都压下去了！如今十里八乡的娃儿们，个个都在学你练功呢。\n\n听说东海「海棠屿」的奇门八卦迷阵已经雾散阵开，岛主千机仙子难得现身，那里必定藏着更上乘的珍稀兵甲！" % h,
+			"opts": [{"label": "前往驿站挑战海棠屿", "action": "depart"},
+				{"label": "翻阅江湖手札", "action": "guide"},
+				{"label": "告辞", "action": "close"}],
+		}
+	return {
+		"text": "哈哈，如今整个江湖谁人不知「%s」的大名！\n\n竹溪村虽小，却永远是你歇脚的地方。王铁匠新学会了给装备「洗练词条」的手艺，武馆师父和茶馆老包也天天挂念着想再与你切磋论道呢。" % str(SCHOOL_TITLES.get(school, "一代大侠")),
+		"opts": [{"label": "去驿站再闯江湖", "action": "depart"},
+			{"label": "翻阅列传与图鉴", "action": "guide"},
+			{"label": "告辞", "action": "close"}],
+	}
+
+
+## 9. 茶馆老包「列传」：四位主角的四章身世小传（随通关进度解锁）
 static func bio_entries(school: String, cleared_bw: bool, cleared_gm: bool, cleared_th: bool) -> Array:
 	var chapters: Array = []
 	match school:

@@ -394,15 +394,55 @@ func enhance_local(code: String) -> Dictionary:
 	return {"ok": true, "silver": silver(), "level": lv + 1, "cost": cost}
 
 
-## 单机：丢弃（分解）装备换银两，并清掉强化记录
+## 洗练版本：编码 → 洗练次数（只保留背包里有的装备）
+func reforge() -> Dictionary:
+	var out := {}
+	var r: Variant = _meta().get("reforge", {})
+	var inv := items()
+	if r is Dictionary:
+		for c in r:
+			if inv.has(str(c)) and int(r[c]) > 0:
+				out[str(c)] = int(r[c])
+	return out
+
+
+func reforge_ver(code: String) -> int:
+	return int(reforge().get(code, 0))
+
+
+## 铁匠洗练词条（消耗银两，只重随特殊词条）。返回 {ok, msg, silver, ver, cost}
+func reforge_local(code: String) -> Dictionary:
+	var pc := Gear.parse(code)
+	if pc.is_empty() or not items().has(code):
+		return {"ok": false, "msg": "背包里没有这件装备"}
+	var rarity := int(pc["rarity"])
+	if rarity <= 0:
+		return {"ok": false, "msg": "普通装备没有特殊词条，无法洗练"}
+	var ver := reforge_ver(code)
+	var cost := Gear.reforge_cost(rarity, ver)
+	if silver() < cost:
+		return {"ok": false, "msg": "银两不够（需要 %d，现有 %d）" % [cost, silver()]}
+	var rf := reforge()
+	rf[code] = ver + 1
+	var m := _meta()
+	m["silver"] = maxi(0, silver() - cost)
+	m["reforge"] = rf
+	save_data()
+	return {"ok": true, "silver": silver(), "ver": ver + 1, "cost": cost}
+
+
+## 单机：丢弃（分解）装备换银两，并清掉强化与洗练记录
 func discard_local(codes: Array) -> void:
 	var e := enh()
+	var rf := reforge()
 	var gain := 0
 	for c in codes:
 		var pc := Gear.parse(str(c))
 		if not pc.is_empty():
 			gain += Gear.discard_silver(int(pc["rarity"]))
 		e.erase(str(c))
+		rf.erase(str(c))
+	_meta()["reforge"] = rf
 	store_silver_enh(silver() + gain, e)
 
 

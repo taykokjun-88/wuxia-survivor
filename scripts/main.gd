@@ -80,6 +80,7 @@ func _ready() -> void:
 	hud.gear_open_requested.connect(_open_gear)
 	hud.gear_saved.connect(_on_gear_saved)
 	hud.enhance_requested.connect(_on_enhance)
+	hud.reforge_requested.connect(_on_reforge)
 	world.player_died.connect(_on_end.bind(false))
 	world.victory.connect(_on_end.bind(true))
 	_show_game(false)
@@ -746,8 +747,12 @@ func _talk(npc: Dictionary) -> void:
 				Save.mark_story_flag("smith_thanked")
 				greet = Story.smith_thanks(Save.school())
 			greet += "\n\n你有银两 %d。每局结算都会得到银两，售卖多余装备也能换银两（普通 30 / 特别 100 / 稀有 350 / 传说 1000）。" % Save.silver()
-			opts = [{"label": "强化装备（消耗银两，最高 +%d）" % Gear.enhance_max(), "action": "enhance"},
-				{"label": "整备装备（穿戴 / 售卖）", "action": "gear"}, {"label": "告辞", "action": "close"}]
+			opts = [{"label": "锻造铺（强化装备 / 洗练词条）", "action": "enhance"},
+				{"label": "整备装备（穿戴 / 对比 / 售卖）", "action": "gear"}, {"label": "告辞", "action": "close"}]
+		"chief":
+			var cc := Story.chief_chat(Save.school(), Save.is_smith_rescued(), Save.is_cleared("black_wind"), Save.is_cleared("guangming"), Save.is_cleared("taohua"))
+			greet = str(cc["text"])
+			opts = cc["opts"]
 		"herbalist":
 			opts = [{"label": "告辞", "action": "close"}]
 		"master":
@@ -930,6 +935,23 @@ func _on_enhance(code: String) -> void:
 	else:
 		Sfx.play("gear_fail")
 		hud.set_smith_status(str(res.get("msg", "强化失败，请稍后再试")), true)
+
+
+## 铁匠洗练词条：消耗银两重随特殊词条（保留基础属性、副属性与强化等级）
+func _on_reforge(code: String) -> void:
+	if state != State.MODAL:
+		return
+	var res := Save.reforge_local(code)
+	if bool(res.get("ok", false)):
+		Sfx.play("gear_upgrade")
+		var it := Gear.make(code, Save.school(), Save.enh_level(code), int(res["ver"]))
+		var aff: Array = []
+		for a in it.get("affixes", []):
+			aff.append("★" + str(a["text"]))
+		hud.show_smith("洗练成功（花费 %d 银两）！新词条：%s" % [int(res["cost"]), "　".join(aff)])
+	else:
+		Sfx.play("gear_fail")
+		hud.set_smith_status(str(res.get("msg", "洗练失败")), true)
 
 
 func _on_gear_saved(equip: Dictionary, discard: Array) -> void:

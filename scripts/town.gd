@@ -149,6 +149,8 @@ func reset_player() -> void:
 func building_rect(npc: Dictionary) -> Rect2:
 	var bd: Dictionary = npc["building"]
 	var pos: Vector2 = npc["pos"]
+	if str(bd.get("kind", "")) == "none":
+		return Rect2(pos, Vector2.ZERO)
 	if str(bd.get("kind", "")) == "stall":
 		return Rect2(pos.x - 60.0, pos.y - 56.0, 120.0, 34.0)
 	var w := float(bd["w"])
@@ -157,6 +159,8 @@ func building_rect(npc: Dictionary) -> Rect2:
 
 
 func _add_building_obstacle(npc: Dictionary) -> void:
+	if str((npc["building"] as Dictionary).get("kind", "")) == "none":
+		return
 	var r := building_rect(npc)
 	var akey := str((npc["building"] as Dictionary).get("art", ""))
 	if building_art.has(akey):
@@ -383,6 +387,8 @@ func _draw_tree(at: Vector2, s: float) -> void:
 
 func _draw_building(n: Dictionary) -> void:
 	var bd: Dictionary = n["building"]
+	if str(bd.get("kind", "")) == "none":
+		return
 	var r := building_rect(n)
 	if _draw_building_art(n, r):
 		return

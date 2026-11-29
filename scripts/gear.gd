@@ -86,13 +86,14 @@ static func run_drops(rng: RandomNumberGenerator, minis: int, won: bool, comp: f
 	return out
 
 
-## 展开：{code, slot, slot_name, rarity, rarity_name, color, name, stats{key: value}, affixes[{kind,id,dir,v,text}]}
-static func make(code: String, school_id: String = "fist", enh_level: int = 0) -> Dictionary:
+## 展开：{code, slot, slot_name, rarity, rarity_name, color, name, stats{key: value}, affixes[{kind,id,dir,v,text}], enh, reforge}
+static func make(code: String, school_id: String = "fist", enh_level: int = 0, reforge_ver: int = 0) -> Dictionary:
 	var pc := parse(code)
 	if pc.is_empty():
 		return {}
+	var base_seed := int(pc["seed"]) * 7919 + int(pc["rarity"]) * 104729 + (hash(pc["slot"]) & 0xFFFF)
 	var rng := RandomNumberGenerator.new()
-	rng.seed = int(pc["seed"]) * 7919 + int(pc["rarity"]) * 104729 + (hash(pc["slot"]) & 0xFFFF)
+	rng.seed = base_seed
 	var rd := rarity_def(int(pc["rarity"]))
 	var sd := slot_def(str(pc["slot"]))
 	var mult := float(rd["mult"])
@@ -112,11 +113,15 @@ static func make(code: String, school_id: String = "fist", enh_level: int = 0) -
 		var k: String = pool[rng.randi() % pool.size()]
 		pool.erase(k)
 		stats[k] = float(stats.get(k, 0.0)) + float(Data.gear["subs"][k]) * mult * rng.randf_range(0.85, 1.15)
-	# 特殊词条
+	# 特殊词条（洗练只重随词条，不动基础与副属性）
+	var af_rng := rng
+	if reforge_ver > 0:
+		af_rng = RandomNumberGenerator.new()
+		af_rng.seed = base_seed + reforge_ver * 1664525 + 1013904223
 	var affixes: Array = []
 	var used := {}
 	for i in int(rd["affixes"]):
-		var a := _roll_affix(rng, school_id, mult, int(pc["rarity"]), used)
+		var a := _roll_affix(af_rng, school_id, mult, int(pc["rarity"]), used)
 		if not a.is_empty():
 			affixes.append(a)
 	# 铁匠强化：基础 + 副属性每级 +8%（特殊词条不变）
@@ -127,8 +132,45 @@ static func make(code: String, school_id: String = "fist", enh_level: int = 0) -
 	return {
 		"code": code, "slot": pc["slot"], "slot_name": sd["name"], "rarity": pc["rarity"], "rarity_name": rd["name"],
 		"icon": str(idef.get("icon", "")), "color": rd["color"], "name": str(idef["name"]) + (" +%d" % lvl if lvl > 0 else ""),
-		"stats": stats, "affixes": affixes, "enh": lvl,
+		"stats": stats, "affixes": affixes, "enh": lvl, "reforge": reforge_ver,
 	}
+
+
+## 洗练词条所需银两（仅特别及以上有特殊词条的装备可洗练）
+static func reforge_cost(rarity: int, count: int = 0) -> int:
+	if rarity <= 0:
+		return 0
+	var base := [0, 60, 140, 300, 500]
+	var b := float(base[clampi(rarity, 0, base.size() - 1)])
+	return int(roundf(b * (1.0 + 0.2 * float(mini(maxi(count, 0), 10)))))
+
+
+## 对比候选装备与当前已穿装备的属性增减（返回简明红绿涨跌文本）
+static func compare_text(cand: Dictionary, worn: Dictionary) -> String:
+	if cand.is_empty():
+		return ""
+	if worn.is_empty():
+		return "该部位尚未穿戴装备，穿戴后全额生效"
+	var keys := {}
+	for k in cand["stats"]:
+		keys[k] = true
+	for k in worn["stats"]:
+		keys[k] = true
+	var parts: Array = []
+	for k in keys:
+		var dv := float(cand["stats"].get(k, 0.0)) - float(worn["stats"].get(k, 0.0))
+		if absf(dv) < 0.0005:
+			continue
+		var info: Array = STAT_NAMES.get(k, [k, false])
+		var arrow := "↑" if dv > 0.0 else "↓"
+		var sign_s := "+" if dv > 0.0 else ""
+		if bool(info[1]):
+			parts.append("%s %s %s%.1f%%" % [arrow, info[0], sign_s, dv * 100.0])
+		elif absf(dv) < 10.0:
+			parts.append("%s %s %s%.1f" % [arrow, info[0], sign_s, dv])
+		else:
+			parts.append("%s %s %s%d" % [arrow, info[0], sign_s, int(round(dv))])
+	return "　".join(parts) if not parts.is_empty() else "基础属性与当前已穿戴一致"
 
 
 # ---------------------------------------------------------------------
@@ -295,8 +337,8 @@ static func affix_points(a: Dictionary) -> float:
 
 
 ## 单件的分数（不含联动）
-static func item_score_of(code: String, enh_level: int, school_id: String, starter: String = "") -> int:
-	var it := make(code, school_id, enh_level)
+static func item_score_of(code: String, enh_level: int, school_id: String, starter: String = "", reforge_ver: int = 0) -> int:
+	var it := make(code, school_id, enh_level, reforge_ver)
 	if it.is_empty():
 		return 0
 	var t := stat_points(it)
@@ -305,13 +347,13 @@ static func item_score_of(code: String, enh_level: int, school_id: String, start
 	return int(roundf(t * SCORE_SCALE))
 
 
-## equip：部位 → 编码；enh：编码 → 强化等级
-static func total_score(equip: Dictionary, enh: Dictionary, school_id: String = "fist", starter: String = "") -> int:
+## equip：部位 → 编码；enh：编码 → 强化等级；reforge：编码 → 洗练次数
+static func total_score(equip: Dictionary, enh: Dictionary, school_id: String = "fist", starter: String = "", reforge: Dictionary = {}) -> int:
 	var items: Array = []
 	var cnt := {}
 	for slot in equip:
 		var code := str(equip[slot])
-		var it := make(code, school_id, int(enh.get(code, 0)))
+		var it := make(code, school_id, int(enh.get(code, 0)), int(reforge.get(code, 0)))
 		if it.is_empty():
 			continue
 		items.append(it)

@@ -28,5 +28,10 @@
   "file": "herbalist.png",
   "w": 32,
   "h": 58
+ },
+ "chief": {
+  "file": "chief.png",
+  "w": 36,
+  "h": 61
  }
 }

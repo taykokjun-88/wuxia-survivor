@@ -662,7 +662,10 @@ func _apply_synergies() -> void:
 		synergies.append({"name": h["name"], "desc": h["desc"], "harmony": true})
 		if time > 1.0 and not _story_done.has("harmony"):
 			_story_done["harmony"] = true
-			add_fx("text", player_pos + Vector2(0, -86), 2.8, {"text": Story.harmony_line(school_id, str(h["name"])), "size": 21, "color": Color("#ffd87a")})
+			add_fx("ring", player_pos, 0.55, {"r": 120.0, "color": Color("#ffd866", 0.9)})
+			add_fx("text", player_pos + Vector2(0, -118), 1.6, {"text": "★ 合璧 · %s！" % str(h["name"]), "size": 30, "color": Color("#ffe066")})
+			add_fx("text", player_pos + Vector2(0, -82), 2.8, {"text": Story.harmony_line(school_id, str(h["name"])), "size": 20, "color": Color("#f3ead2")})
+			shake = maxf(shake, 6.5)
 	for d in defs:
 		var sd: Dictionary = d.get("stats", {})
 		for k in sd:
@@ -1978,7 +1981,9 @@ func hit_enemy(e: Enemy, base: float, tags: Array, knock_vec: Vector2, sid: Stri
 		if e.bleed_stacks >= 3:                          # 霸刀破岳引爆 ≥3 层既有流血，爆出范围伤害并留 1 层余血
 			bleed_burst(e, true)
 			if effects.size() < MAX_EFFECTS:
-				add_fx("text", e.pos + Vector2(0, -e.radius - 14), 0.75, {"text": "血爆", "size": 22, "color": Color("#ff5a4a")})
+				add_fx("ring", e.pos, 0.35, {"r": 68.0, "color": Color("#ff4a3a", 0.85)})
+				add_fx("text", e.pos + Vector2(0, -e.radius - 18), 0.85, {"text": "血爆！", "size": 28, "color": Color("#ff6a4a")})
+			shake = maxf(shake, 6.5)
 			apply_bleed(e, 1, amount)
 		else:
 			apply_bleed(e, int(Data.T("blade_break_stacks")), amount)

@@ -30,6 +30,7 @@ signal talents_saved(talents: Dictionary)
 signal gear_open_requested
 signal gear_saved(equip: Dictionary, discard: Array)
 signal enhance_requested(code: String)
+signal reforge_requested(code: String)
 
 var world: GameWorld
 var canvas: Control
@@ -103,6 +104,7 @@ var gear_discard: Array = []
 var gear_drop_mode := false
 var gear_tab := ""                 # 背包分类：""=全部 / weapon / coat / pants / boots / charm
 var smith_tab := ""
+var smith_mode := "enhance"
 var gear_status: Label
 var smith_panel: Control
 var smith_status: Label
@@ -1852,12 +1854,13 @@ func _slot_icon(bt: Button, slot: String, icon_id: String = "") -> void:
 
 
 func _gear_button(code: String, w_min: int, h_min: int, compact: bool = false) -> Button:
-	var it := Gear.make(code, Save.school(), Save.enh_level(code))
+	var rf := Save.reforge_ver(code)
+	var it := Gear.make(code, Save.school(), Save.enh_level(code), rf)
 	var bt := Button.new()
 	bt.custom_minimum_size = Vector2(w_min, h_min)
 	bt.focus_mode = Control.FOCUS_NONE
 	bt.add_theme_font_size_override("font_size", 13)
-	var pts := Gear.item_score_of(code, Save.enh_level(code), Save.school(), Save.last_starter())
+	var pts := Gear.item_score_of(code, Save.enh_level(code), Save.school(), Save.last_starter(), rf)
 	var full := "【%s】%s（%s）　%d 分\n%s" % [it["rarity_name"], it["name"], it["slot_name"], pts, Gear.describe(it)]
 	var second := Gear.describe(it)
 	if compact:
@@ -1882,21 +1885,28 @@ func _build_gear() -> void:
 	gear_panel = pb[0]
 	var box: VBoxContainer = pb[1]
 	box.add_theme_constant_override("separation", 8)
-	box.add_child(_label("装备　　银两 %d　　装备分数 %d" % [Save.silver(), Gear.total_score(gear_equip, Save.enh(), Save.school() if Save.school() != "" else "fist", Save.last_starter())], 36))
-	box.add_child(_label("大 Boss（通关）掉落，只会是本流派的装备。★ 是特殊词条，强化某个招式或心法——没有对应招式 / 心法就用不上。装备分按数值计算：词条与你上次出发选的起手招式越对口越值钱，同一招式的词条集齐越多还有联动加成。", 15, Color("#cfc6ae")))
+	var sc_id := Save.school() if Save.school() != "" else "fist"
+	box.add_child(_label("装备　　银两 %d　　装备分数 %d" % [Save.silver(), Gear.total_score(gear_equip, Save.enh(), sc_id, Save.last_starter(), Save.reforge())], 36))
+	box.add_child(_label("大 Boss（通关）掉落，只会是本流派的装备。★ 是特殊词条，可在铁匠铺「洗练词条」重随。背包内会自动与当前已穿戴同部位对比分数（↑ 提升 / ↓ 降低）。", 15, Color("#cfc6ae")))
 	# 五个部位
 	var srow := _center_row(8)
 	var worn: Array = []
+	var worn_by_slot := {}
+	var worn_score_by_slot := {}
 	for slot in Gear.slot_ids():
 		var sd := Gear.slot_def(slot)
 		var bt: Button
 		if gear_equip.has(slot):
-			bt = _gear_button(str(gear_equip[slot]), 232, 74, true)
+			var wcode := str(gear_equip[slot])
+			bt = _gear_button(wcode, 232, 74, true)
 			bt.text = "已装备 · " + bt.text
 			bt.pressed.connect(func():
 				gear_equip.erase(slot)
 				_gear_refresh())
-			worn.append(Gear.make(str(gear_equip[slot]), Save.school(), Save.enh_level(str(gear_equip[slot]))))
+			var wit := Gear.make(wcode, sc_id, Save.enh_level(wcode), Save.reforge_ver(wcode))
+			worn.append(wit)
+			worn_by_slot[slot] = wit
+			worn_score_by_slot[slot] = Gear.item_score_of(wcode, Save.enh_level(wcode), sc_id, Save.last_starter(), Save.reforge_ver(wcode))
 		else:
 			bt = _button("%s\n（空）" % sd["name"], Vector2(232, 74), 14)
 			bt.disabled = true
@@ -1916,7 +1926,7 @@ func _build_gear() -> void:
 	var sell_total := 0
 	for scode in gear_discard:
 		sell_total += Gear.discard_silver(int(Gear.parse(str(scode))["rarity"]))
-	var sell_hint := "　【售卖模式：点击装备加入出售清单，保存后入账】" if gear_drop_mode else "　点击装备穿上"
+	var sell_hint := "　【售卖模式：点击装备加入出售清单，保存后入账】" if gear_drop_mode else "　点击装备穿上（悬停看详细红绿对比）"
 	if gear_discard.size() > 0:
 		sell_hint += "　待售 %d 件（+%d 银两）" % [gear_discard.size(), sell_total]
 	box.add_child(_label("背包 %d / %d%s" % [inv.size(), int(Data.gear["inventory_max"]), sell_hint], 18,
@@ -1938,16 +1948,39 @@ func _build_gear() -> void:
 	if inv.is_empty():
 		grid.add_child(_label("还没有装备。通关一次（击败大 Boss）就会掉落。" if gear_tab == "" else "这一类还没有装备。", 16, Color("#8d8670")))
 	for c in inv:
-		var bt2 := _gear_button(str(c), 596, 52)
-		if gear_equip.values().has(c):                      # 已穿戴：醒目的「已装备」标记 + 整行偏绿底色（再点一下卸下）
+		var cs := str(c)
+		var bt2 := _gear_button(cs, 596, 52)
+		if gear_equip.values().has(cs):                      # 已穿戴：醒目的「已装备」标记 + 整行偏绿底色（再点一下卸下）
 			bt2.text = "【已装备】" + bt2.text
 			bt2.modulate = Color(0.78, 1.0, 0.82)
 			bt2.tooltip_text = "已装备：再点一下卸下\n" + bt2.tooltip_text
 		elif gear_drop_mode:
-			var sv := Gear.discard_silver(int(Gear.parse(str(c))["rarity"]))
+			var sv := Gear.discard_silver(int(Gear.parse(cs)["rarity"]))
 			bt2.text += "　[售 +%d 银]" % sv
 			bt2.tooltip_text = "点击售卖（+%d 银两，保存后入账）\n" % sv + bt2.tooltip_text
-		bt2.pressed.connect(_gear_item_click.bind(str(c)))
+		else:
+			var slot_k := str(Gear.parse(cs)["slot"])
+			var cand_it := Gear.make(cs, sc_id, Save.enh_level(cs), Save.reforge_ver(cs))
+			var cand_pts := Gear.item_score_of(cs, Save.enh_level(cs), sc_id, Save.last_starter(), Save.reforge_ver(cs))
+			var cmp := Gear.compare_text(cand_it, worn_by_slot.get(slot_k, {}))
+			var lines_bt := bt2.text.split("\n")
+			if not worn_by_slot.has(slot_k):
+				lines_bt[0] += "　[新部位 ↑]"
+				bt2.modulate = Color(0.88, 1.0, 0.90)
+			else:
+				var diff := cand_pts - int(worn_score_by_slot.get(slot_k, 0))
+				if diff > 0:
+					lines_bt[0] += "　[+%d分 ↑]" % diff
+					bt2.modulate = Color(0.88, 1.0, 0.90)
+				elif diff < 0:
+					lines_bt[0] += "　[%d分 ↓]" % diff
+					bt2.modulate = Color(1.0, 0.90, 0.88)
+				else:
+					lines_bt[0] += "　[同分]"
+			bt2.text = "\n".join(lines_bt)
+			if cmp != "":
+				bt2.tooltip_text = "与已穿戴对比：" + cmp + "\n" + bt2.tooltip_text
+		bt2.pressed.connect(_gear_item_click.bind(cs))
 		grid.add_child(bt2)
 	gear_status = _label("", 16, Color("#cfc6ae"))
 	gear_status.custom_minimum_size = Vector2(0, 22)
@@ -1984,7 +2017,7 @@ func _build_gear() -> void:
 
 
 # ---------------------------------------------------------------------
-# 铁匠铺：强化装备（消耗银两）
+# 铁匠铺：强化装备 / 洗练词条（消耗银两）
 # ---------------------------------------------------------------------
 
 func show_smith(msg: String = "") -> void:
@@ -1994,11 +2027,32 @@ func show_smith(msg: String = "") -> void:
 	smith_panel = pb[0]
 	var box: VBoxContainer = pb[1]
 	box.add_theme_constant_override("separation", 8)
-	box.add_child(_label("铁匠铺 · 强化装备", 36))
-	box.add_child(_label("银两 %d　　每强化一级，装备的基础 / 副属性 +%d%%（特殊词条不变），最高 +%d。稀有度越高越贵。" % [
-		Save.silver(), int(round(float(Data.gear["enhance"]["bonus"]) * 100.0)), Gear.enhance_max()], 16, Color("#c9a227")))
+	box.add_child(_label("铁匠铺 · %s" % ("强化装备" if smith_mode == "enhance" else "洗练词条"), 34))
+	var mrow := _center_row(12)
+	var b_enh := _button("强化装备（升属性）", Vector2(210, 38), 16)
+	b_enh.toggle_mode = true
+	b_enh.button_pressed = smith_mode == "enhance"
+	b_enh.pressed.connect(func():
+		smith_mode = "enhance"
+		show_smith())
+	var b_ref := _button("洗练词条（重随 ★ 词条）", Vector2(230, 38), 16)
+	b_ref.toggle_mode = true
+	b_ref.button_pressed = smith_mode == "reforge"
+	b_ref.pressed.connect(func():
+		smith_mode = "reforge"
+		show_smith())
+	mrow.add_child(b_enh)
+	mrow.add_child(b_ref)
+	box.add_child(mrow)
+	if smith_mode == "enhance":
+		box.add_child(_label("银两 %d　　每强化一级，装备的基础 / 副属性 +%d%%（特殊词条不变），最高 +%d。稀有度越高越贵。" % [
+			Save.silver(), int(round(float(Data.gear["enhance"]["bonus"]) * 100.0)), Gear.enhance_max()], 15, Color("#c9a227")))
+	else:
+		box.add_child(_label("银两 %d　　仅「特别 / 稀有 / 传说」装备可洗练：消耗银两重随全部 ★ 特殊词条，保留基础属性、副属性与强化等级。" % Save.silver(), 15, Color("#9fd8e8")))
 	var worn := Save.equip()
 	var inv: Array = Save.items()
+	if smith_mode == "reforge":
+		inv = inv.filter(func(c) -> bool: return int(Gear.parse(str(c))["rarity"]) >= 1)
 	inv.sort_custom(func(a, b):
 		var wa := 1 if worn.values().has(a) else 0
 		var wb := 1 if worn.values().has(b) else 0
@@ -2011,7 +2065,7 @@ func show_smith(msg: String = "") -> void:
 	if smith_tab != "":
 		inv = inv.filter(func(c) -> bool: return str(Gear.parse(str(c))["slot"]) == smith_tab)
 	var sc := ScrollContainer.new()
-	sc.custom_minimum_size = Vector2(1210, 340)
+	sc.custom_minimum_size = Vector2(1210, 308)
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var grid := GridContainer.new()
 	grid.columns = 2
@@ -2020,11 +2074,13 @@ func show_smith(msg: String = "") -> void:
 	sc.add_child(grid)
 	box.add_child(sc)
 	if inv.is_empty():
-		grid.add_child(_label("背包里还没有装备。通关一次（击败大 Boss）就会掉落。" if smith_tab == "" else "这一类还没有装备。", 16, Color("#8d8670")))
+		var empty_txt := "背包里还没有装备。通关一次（击败大 Boss）就会掉落。" if smith_mode == "enhance" else "还没有带特殊词条的「特别 / 稀有 / 传说」装备可洗练。"
+		grid.add_child(_label(empty_txt if smith_tab == "" else "这一类还没有符合条件的装备。", 16, Color("#8d8670")))
 	for c in inv:
 		var code := str(c)
 		var lv := Save.enh_level(code)
-		var it := Gear.make(code, Save.school(), lv)
+		var rf := Save.reforge_ver(code)
+		var it := Gear.make(code, Save.school(), lv, rf)
 		var pc := Gear.parse(code)
 		var bt := Button.new()
 		bt.custom_minimum_size = Vector2(596, 66)
@@ -2033,22 +2089,34 @@ func show_smith(msg: String = "") -> void:
 		bt.clip_text = true
 		var head := "%s【%s】%s（%s）" % ["[已穿] " if worn.values().has(code) else "", it["rarity_name"], it["name"], it["slot_name"]]
 		var next := ""
-		if lv >= Gear.enhance_max():
-			next = "已强化到顶"
-			bt.disabled = true
+		if smith_mode == "enhance":
+			if lv >= Gear.enhance_max():
+				next = "已强化到顶"
+				bt.disabled = true
+			else:
+				var cost := Gear.enhance_cost(int(pc["rarity"]), lv)
+				next = "强化到 +%d：%d 银两" % [lv + 1, cost]
+				if Save.silver() < cost:
+					next += "（银两不够）"
+					bt.disabled = true
+			bt.text = "%s\n%s\n%s" % [head, Gear.describe(it), next]
+			bt.pressed.connect(func(): enhance_requested.emit(code))
 		else:
-			var cost := Gear.enhance_cost(int(pc["rarity"]), lv)
-			next = "强化到 +%d：%d 银两" % [lv + 1, cost]
-			if Save.silver() < cost:
+			var rcost := Gear.reforge_cost(int(pc["rarity"]), rf)
+			var aff_list: Array = []
+			for a in it["affixes"]:
+				aff_list.append("★" + str(a["text"]))
+			next = "洗练词条：%d 银两%s" % [rcost, "（已洗 %d 次）" % rf if rf > 0 else ""]
+			if Save.silver() < rcost:
 				next += "（银两不够）"
 				bt.disabled = true
-		bt.text = "%s\n%s\n%s" % [head, Gear.describe(it), next]
+			bt.text = "%s\n%s\n%s" % [head, "　".join(aff_list), next]
+			bt.pressed.connect(func(): reforge_requested.emit(code))
 		_slot_icon(bt, str(it["slot"]), str(it.get("icon", "")))
 		var col := Color(str(it["color"]))
 		bt.add_theme_color_override("font_color", col)
 		bt.add_theme_color_override("font_hover_color", col)
 		bt.add_theme_color_override("font_disabled_color", col.darkened(0.25))
-		bt.pressed.connect(func(): enhance_requested.emit(code))
 		grid.add_child(bt)
 	smith_status = _label(msg, 16, Color("#9ad0a0"))
 	smith_status.custom_minimum_size = Vector2(0, 22)
