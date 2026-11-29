@@ -738,5 +738,245 @@
   "scale": 0.5623,
   "foot": 11,
   "fh": 46.0
+ },
+ "tr_shami": {
+  "file": "tr_shami.png",
+  "frames": 4,
+  "fps": 8.0,
+  "w": 176,
+  "h": 176,
+  "scale": 1.0267,
+  "foot": 11,
+  "fh": 84.0
+ },
+ "tr_shami_attack": {
+  "file": "tr_shami_attack.png",
+  "frames": 4,
+  "fps": 8.0,
+  "w": 176,
+  "h": 176,
+  "scale": 1.0267,
+  "foot": 11,
+  "fh": 84.0
+ },
+ "tr_gun": {
+  "file": "tr_gun.png",
+  "frames": 4,
+  "fps": 8.0,
+  "w": 176,
+  "h": 176,
+  "scale": 1.0267,
+  "foot": 11,
+  "fh": 84.0
+ },
+ "tr_gun_attack": {
+  "file": "tr_gun_attack.png",
+  "frames": 4,
+  "fps": 8.0,
+  "w": 176,
+  "h": 176,
+  "scale": 1.0267,
+  "foot": 11,
+  "fh": 84.0
+ },
+ "tr_tongren": {
+  "file": "tr_tongren.png",
+  "frames": 4,
+  "fps": 7.0,
+  "w": 200,
+  "h": 200,
+  "scale": 0.6159,
+  "foot": 12,
+  "fh": 64.0
+ },
+ "tr_tongren_attack": {
+  "file": "tr_tongren_attack.png",
+  "frames": 4,
+  "fps": 7.0,
+  "w": 200,
+  "h": 200,
+  "scale": 0.6159,
+  "foot": 12,
+  "fh": 64.0
+ },
+ "tr_yinren": {
+  "file": "tr_yinren.png",
+  "frames": 4,
+  "fps": 7.0,
+  "w": 200,
+  "h": 200,
+  "scale": 0.6159,
+  "foot": 12,
+  "fh": 64.0
+ },
+ "tr_yinren_attack": {
+  "file": "tr_yinren_attack.png",
+  "frames": 4,
+  "fps": 7.0,
+  "w": 200,
+  "h": 200,
+  "scale": 0.6159,
+  "foot": 12,
+  "fh": 64.0
+ },
+ "tr_jinren": {
+  "file": "tr_jinren.png",
+  "frames": 4,
+  "fps": 7.0,
+  "w": 200,
+  "h": 200,
+  "scale": 0.6159,
+  "foot": 12,
+  "fh": 64.0
+ },
+ "tr_jinren_attack": {
+  "file": "tr_jinren_attack.png",
+  "frames": 4,
+  "fps": 7.0,
+  "w": 200,
+  "h": 200,
+  "scale": 0.6159,
+  "foot": 12,
+  "fh": 64.0
+ },
+ "tr_mini_1": {
+  "file": "tr_mini_1.png",
+  "frames": 4,
+  "fps": 6.0,
+  "w": 216,
+  "h": 216,
+  "scale": 0.8288,
+  "foot": 14,
+  "fh": 100.0
+ },
+ "tr_mini_1_attack": {
+  "file": "tr_mini_1_attack.png",
+  "frames": 6,
+  "fps": 6.0,
+  "w": 216,
+  "h": 216,
+  "scale": 0.8288,
+  "foot": 14,
+  "fh": 100.0
+ },
+ "tr_mini_1_death": {
+  "file": "tr_mini_1_death.png",
+  "frames": 4,
+  "fps": 6.0,
+  "w": 216,
+  "h": 216,
+  "scale": 0.8288,
+  "foot": 14,
+  "fh": 100.0
+ },
+ "tr_mini_2": {
+  "file": "tr_mini_2.png",
+  "frames": 4,
+  "fps": 6.0,
+  "w": 216,
+  "h": 216,
+  "scale": 0.8288,
+  "foot": 14,
+  "fh": 100.0
+ },
+ "tr_mini_2_attack": {
+  "file": "tr_mini_2_attack.png",
+  "frames": 6,
+  "fps": 6.0,
+  "w": 216,
+  "h": 216,
+  "scale": 0.8288,
+  "foot": 14,
+  "fh": 100.0
+ },
+ "tr_mini_2_death": {
+  "file": "tr_mini_2_death.png",
+  "frames": 4,
+  "fps": 6.0,
+  "w": 216,
+  "h": 216,
+  "scale": 0.8288,
+  "foot": 14,
+  "fh": 100.0
+ },
+ "tr_mini_3": {
+  "file": "tr_mini_3.png",
+  "frames": 4,
+  "fps": 6.0,
+  "w": 208,
+  "h": 208,
+  "scale": 0.8854,
+  "foot": 13,
+  "fh": 100.0
+ },
+ "tr_mini_3_attack": {
+  "file": "tr_mini_3_attack.png",
+  "frames": 6,
+  "fps": 6.0,
+  "w": 208,
+  "h": 208,
+  "scale": 0.8854,
+  "foot": 13,
+  "fh": 100.0
+ },
+ "tr_mini_3_death": {
+  "file": "tr_mini_3_death.png",
+  "frames": 4,
+  "fps": 6.0,
+  "w": 208,
+  "h": 208,
+  "scale": 0.8854,
+  "foot": 13,
+  "fh": 100.0
+ },
+ "tr_boss": {
+  "file": "tr_boss.png",
+  "frames": 4,
+  "fps": 6.0,
+  "w": 256,
+  "h": 256,
+  "scale": 0.8402,
+  "foot": 16,
+  "fh": 142.0
+ },
+ "tr_boss_attack": {
+  "file": "tr_boss_attack.png",
+  "frames": 6,
+  "fps": 6.0,
+  "w": 256,
+  "h": 256,
+  "scale": 0.8402,
+  "foot": 16,
+  "fh": 142.0
+ },
+ "tr_boss_death": {
+  "file": "tr_boss_death.png",
+  "frames": 6,
+  "fps": 6.0,
+  "w": 256,
+  "h": 256,
+  "scale": 0.8402,
+  "foot": 16,
+  "fh": 142.0
+ },
+ "tr_boss_hurt": {
+  "file": "tr_boss_hurt.png",
+  "frames": 2,
+  "fps": 6.0,
+  "w": 256,
+  "h": 256,
+  "scale": 0.8402,
+  "foot": 16,
+  "fh": 142.0
+ },
+ "tr_boss_windup": {
+  "file": "tr_boss_windup.png",
+  "frames": 4,
+  "fps": 6.0,
+  "w": 256,
+  "h": 256,
+  "scale": 0.8402,
+  "foot": 16,
+  "fh": 142.0
  }
 }
