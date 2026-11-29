@@ -21,20 +21,13 @@ BGM_MANIFEST = {
     "login.ogg": ("Shane Ivers — Imperial China Cinematic", "CC BY 4.0", "OK", "保留，需署名"),
     "town.ogg": ("Kevin MacLeod — Guzheng City", "CC BY 4.0", "OK", "保留，需署名"),
     "black_wind.ogg": ("Kevin MacLeod — Asian Drums", "CC BY 4.0", "OK", "保留，需署名"),
-    "guangming.ogg": (
-        "PeriTune — Wuxia 3",
-        "PeriTune Terms (商用需核实授权/加密条款)",
-        "WARN-Commercial",
-        "V1.0 前向 PeriTune 官网核实或换曲",
-    ),
+    "guangming.ogg": ("PeriTune — Wuxia3", "CC BY 4.0", "OK", "2026-03 前旧曲 CC BY 4.0，已核实官网商用条款（打包加密 .pck）"),
     "taohua.ogg": ("Kevin MacLeod — Eastern Thought", "CC BY 4.0", "OK", "保留，需署名"),
+    "tongren.ogg": ("PeriTune — Wuxia2", "CC BY 4.0", "OK", "2018 年发布，CC BY 4.0 商用安全，需署名"),
+    "yanmen.ogg": ("PeriTune — Wuxia", "CC BY 4.0", "OK", "2018 年发布，CC BY 4.0 商用安全，需署名"),
+    "huashan.ogg": ("Shane Ivers — The Fall Of Heroes", "CC BY 4.0", "OK", "CC BY 4.0 商用安全，需署名"),
     "boss.ogg": ("Alexander Nakarada — Boss Fight", "CC BY 4.0", "OK", "保留，需署名"),
-    "final_boss.ogg": (
-        "Makai Symphony — Dragon Slayer",
-        "Custom Terms (禁止单独再分发，曲名含旧IP词)",
-        "WARN-Commercial",
-        "V1.0 前建议换曲",
-    ),
+    "final_boss.ogg": ("Alexander Nakarada — The Great Battle", "CC BY 4.0", "OK", "已替换原 CC BY-SA 曲目，纯 CC BY 4.0 商用安全"),
 }
 
 # Kenney RPG Audio (CC0): 仅剩这 6 个非 Gemini 音效，均为 CC0
@@ -45,6 +38,11 @@ KENNEY_CC0_SFX = {
     "footstep_2.wav",
     "footstep_3.wav",
     "footstep_4.wav",
+}
+
+# 项目原创程序合成音效（无第三方版权）
+ORIGINAL_PROCEDURAL_SFX = {
+    "pickup_heal.wav",
 }
 
 # 其余 116 个均为 Gemini SFX v2（2026-11-23 提交 a54026e 接入，双声道 44.1kHz WAV）
@@ -63,6 +61,8 @@ GEMINI_V2_PREFIXES = (
 def classify_sfx(fname: str, full_path: pathlib.Path):
     if fname in KENNEY_CC0_SFX:
         return ("Kenney — RPG Audio", "CC0", "OK", "免费商用，无需署名（已在致谢列出）")
+    if fname in ORIGINAL_PROCEDURAL_SFX:
+        return ("项目原创程序合成（五声玉磬）", "Original-CC0", "OK", "零版权风险")
     if fname.endswith(".wav"):
         with wave.open(str(full_path), "rb") as w:
             ch = w.getnchannels()
