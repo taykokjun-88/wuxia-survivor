@@ -4854,7 +4854,7 @@ func _draw_hud() -> void:
 	elif w.gourd_charges <= 0:
 		canvas.draw_circle(Vector2(gcx, gcy), gr - 1.0, Color(0.04, 0.04, 0.05, 0.52))
 		canvas.draw_string(font, Vector2(gcx - 18.0, gcy + 5.0), "空", HORIZONTAL_ALIGNMENT_CENTER, 36.0, 15, Color("#8a8272"))
-	# 鎏金外框
+	# 描金外框
 	canvas.draw_arc(Vector2(gcx, gcy), gr, 0.0, TAU, 36, Color(gcol, 0.92) if g_ready else Color("#5a5244", 0.75), 2.2)
 	# 底部口数珠（每口一颗发光药珠）
 	var pip_n := maxi(1, w.gourd_max)
