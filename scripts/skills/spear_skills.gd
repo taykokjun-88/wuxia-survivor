@@ -192,6 +192,7 @@ class Baima extends Base:
 		var end_pos := start + dir * dist
 		# 路径上的敌人受伤并被强力击退
 		line_hit(start, dir, dist, p("width"), p("damage"), p("knock") * 1.6, 1.2, false)
+		beam_fx("fx_baima_dash", start, end_pos, 38.0, Color("#eaf4ff"), 1.3)
 		w.add_fx("horse_dash", start, 0.34, {"to": end_pos, "color": Color("#eaf4ff")})
 		if int(w.st("t_yiqi")) > 0:                            # 一骑绝尘：白马冲刺路径留下 2 秒枪痕
 			for k in 4:
@@ -357,6 +358,7 @@ class Dagou extends Base:
 		var arc := float(def["arc"])
 		var st := p("stun") * (ev(1.3, 1.5, 1.7) if enhanced() else 1.0) * (2.0 if empowered else 1.0)
 		# 中距离定向翠绿扇形扫击（视觉与判定均朝目标方向前伸，不再环绕自身）
+		vfx_at("fx_dagou", w.player_pos + dir * (reach * 0.62), reach * 0.72, a, 0.28)
 		w.add_fx("slash", w.player_pos, 0.30, {"angle": a, "r": reach, "arc": arc, "heavy": true, "color": Color("#55e088")})
 		w.add_fx("slash", w.player_pos + dir * 22.0, 0.24, {"angle": a, "r": reach * 0.78, "arc": arc * 0.9, "heavy": false, "color": Color("#b8ffd0")})
 		fan_hit(w.player_pos, a, arc * 0.5, reach, p("damage"), p("knock"), st, 0.2, false)

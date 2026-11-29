@@ -2543,8 +2543,11 @@ func _town_test() -> void:
 	_check(t.bounds.has_point(t.player_pos), "不会走出村子边界")
 	var inside_building := false
 	for n in t.npcs:
+		var bkind := str((n["building"] as Dictionary).get("kind", ""))
+		if bkind == "stall" or bkind == "none":
+			continue
 		var r := t.building_rect(n)
-		if str((n["building"] as Dictionary).get("kind", "")) != "stall" and Rect2(r.position + Vector2(0, 44), r.size - Vector2(0, 44)).grow(-2.0).has_point(t.player_pos):
+		if Rect2(r.position + Vector2(0, 44), r.size - Vector2(0, 44)).grow(-2.0).has_point(t.player_pos):
 			inside_building = true
 	_check(not inside_building, "走不进建筑里")
 	t.player_pos = Vector2(-430, -100)       # 铁匠铺门前：往上走会被房子挡住
