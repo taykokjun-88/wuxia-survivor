@@ -304,27 +304,32 @@ class Dugu extends SkillBase:
 	var sb_strikes := 0              # 统计：累计闪现次数（测试用）
 	var _fire_n := 0                 # 天赋「万剑朝宗」：出剑计数
 	var sb_seen: Dictionary = {}
-	var _base_dmg := -1.0
-	var _base_crit := 0.0
-	var _base_debuff := 0.0
+	var _shi_applied: Dictionary = {}
 
 	func flash_range() -> float:
 		return Data.T("dugu_flash_range") * (1.0 + float(mods["range"]))
 
 	func vuln_scale() -> float:
-		return 1.0 + (_base_debuff if _base_dmg >= 0.0 else float(mods["debuff"]))    # 只算天赋 / 装备带来的，不含滞步变自带的减速
+		return 1.0 + maxf(0.0, float(mods["debuff"]) - float(_shi_applied.get("debuff", 0.0)))    # 只算天赋 / 装备 / 心法带来的，不含滞步变自带的减速
 
 	func L(sid: String) -> int:
 		return w.shi_lv(sid)
 
 	func refresh() -> void:
-		if _base_dmg < 0.0:
-			_base_dmg = float(mods["damage"])
-			_base_crit = float(mods["crit"])
-			_base_debuff = float(mods["debuff"])
-		mods["damage"] = _base_dmg + 0.08 * L("zong") + 0.03 * w.shi_total()    # 每领悟一层，全部式的威力都略有提升
-		mods["crit"] = _base_crit + 0.02 * L("zong")
-		mods["debuff"] = _base_debuff + (0.1 + 0.02 * L("po_suo") if L("po_suo") > 0 else 0.0)
+		var tot := w.shi_total()
+		# 前期低底伤，随「变」总层数分段加速成长（9层起加速、18层后大幅爆发），且用差值写入避免覆盖心法同修加成
+		var want := {
+			"damage": 0.08 * float(L("zong")) + 0.04 * float(tot) + 0.03 * float(maxi(0, tot - 8)) + 0.05 * float(maxi(0, tot - 17)),
+			"cooldown": minf(0.24, 0.009 * float(tot)),
+			"crit": 0.02 * float(L("zong")),
+			"debuff": (0.1 + 0.02 * float(L("po_suo"))) if L("po_suo") > 0 else 0.0,
+		}
+		for k in want:
+			var had := float(_shi_applied.get(k, 0.0))
+			var nw := float(want[k])
+			if not is_equal_approx(nw, had):
+				mods[k] = float(mods.get(k, 0.0)) + (nw - had)
+				_shi_applied[k] = nw
 
 	func empower_cost() -> float:
 		return super.empower_cost() * maxf(0.4, 1.0 - 0.05 * L("po_qi"))
