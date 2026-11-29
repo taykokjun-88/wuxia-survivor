@@ -23,6 +23,7 @@ var maps: Dictionary = {}         # 地图（黑风寨 / 华山…）
 var difficulty: Dictionary = {}   # 综合难度带来的奖励系数
 var shi: Array = []                # 无迹九变剑的九「式」
 var gear: Dictionary = {}         # 装备：部位 / 稀有度 / 词条池
+var alchemy: Dictionary = {}      # 药铺：草药 / 出征丹 / 药葫芦 / 洗髓仙丹
 var font_bold: Font               # 楷体粗体（"极"等需要突出的字）
 
 
@@ -50,6 +51,7 @@ func _ready() -> void:
 		if tp is Dictionary:
 			talent_trees = tp
 	gear = d["gear"]
+	alchemy = d.get("alchemy", {})
 	shi = d.get("shi", [])
 	boss_skills = d.get("boss_skills", {})
 	town = d["town"]

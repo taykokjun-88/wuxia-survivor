@@ -44,6 +44,9 @@ func _ready() -> void:
 	touch.pause_pressed.connect(_touch_pause)
 	touch.detail_pressed.connect(func() -> void: hud.toggle_hud())
 	touch.interact_pressed.connect(_touch_interact)
+	touch.gourd_pressed.connect(func() -> void:
+		if state == State.PLAY:
+			world.use_gourd())
 	touch.menu_pressed.connect(func() -> void:
 		if state == State.TOWN:
 			_open_town_menu())
@@ -192,7 +195,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif event.is_action_pressed("ui_cancel"):
 				_on_loadout_cancel()
 		State.PLAY:
-			if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_TAB:
+			if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_Q:
+				world.use_gourd()
+				get_viewport().set_input_as_handled()
+			elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_TAB:
 				hud.toggle_hud()
 				get_viewport().set_input_as_handled()
 			elif event.is_action_pressed("ui_cancel"):
@@ -510,6 +516,9 @@ func _on_loadout(starter_id: String, qinggong_id: String) -> void:
 	Build.apply_to(world, Save.meta_alloc(), Save.meta_talents(), Save.equip(), Save.school())
 	world.meta_level = int(Meta.progress(Save.meta_exp())["level"])
 	world.start_run(starter_id, qinggong_id, current_map, hud.difficulty_factors(), hud.sel_xinfa)
+	var al := Save.alchemy()
+	var used_pill := Save.consume_active_pill()
+	world.setup_alchemy(used_pill, int(al["gourd_lv"]), str(al["gourd_brew"]))
 	hud.hide_loadout()
 	_show_game(true)
 	state = State.PLAY
@@ -598,21 +607,33 @@ func _end_to_town() -> void:
 func _on_end(won: bool) -> void:
 	state = State.END
 	hud.hide_choices()
+	Save.add_herbs(world.run_herbs)
 	hud.show_end(won)
 	Sfx.play("win_jingle" if won else "lose_jingle", 0.0, -2.0, 1.0)
 	if not Net.configured():
 		# 单机：本地直接结算修为，通关掉落装备
 		if world.time >= 30.0:
-			var local := Save.add_run_exp(world.run_summary())
+			var sm := world.run_summary()
+			var local := Save.add_run_exp(sm)
+			var spct := float(sm.get("pill_silver_pct", 0.0))
+			if spct > 0.0:
+				var extra_s := int(roundf(float(local.get("silverGained", 0)) * spct))
+				if extra_s > 0:
+					Save.store_silver_enh(Save.silver() + extra_s, Save.enh())
+					local["silverGained"] = int(local.get("silverGained", 0)) + extra_s
 			var rng := RandomNumberGenerator.new()
 			rng.randomize()
-			var sm := world.run_summary()
 			var minis := clampi(int(sm["bosses"]) - (1 if won else 0), 0, 3)
 			local["drops"] = Gear.run_drops(rng, minis, won, Meta.comp_of(sm.get("difficulty", {})), str(sm.get("map", "black_wind")))
 			Save.add_items(local["drops"])
+			local["herbs"] = world.run_herbs.duplicate()
 			hud.set_end_extra(_exp_line(local))
+		elif not world.run_herbs.is_empty():
+			hud.set_end_extra(_herbs_line(world.run_herbs))
 		return
 	if not Net.logged_in() or world.time < 30.0:
+		if not world.run_herbs.is_empty():
+			hud.set_end_extra(_herbs_line(world.run_herbs))
 		return
 	_uploading = true
 	hud.set_end_locked(true)
@@ -638,12 +659,14 @@ func _on_end(won: bool) -> void:
 		var line := "已上榜：总分榜第 %d 名" % int(ranks.get("score", 0))
 		if bool(res.get("best", false)):
 			line += "　（个人最高分！）"
+		res["herbs"] = world.run_herbs.duplicate()
 		hud.set_end_extra(line + "\n" + _exp_line(res))
 	elif state == State.END:
+		var hl := ("\n" + _herbs_line(world.run_herbs)) if not world.run_herbs.is_empty() else ""
 		if retry:
-			hud.set_end_extra("成绩没能上传（%s）。已保存在本机，下次进入关卡、回到角色选择或退出登录时会自动重试。" % str(res.get("msg", "未知错误")))
+			hud.set_end_extra("成绩没能上传（%s）。已保存在本机，下次进入关卡、回到角色选择或退出登录时会自动重试。" % str(res.get("msg", "未知错误")) + hl)
 		else:
-			hud.set_end_extra("成绩没能上传：%s" % str(res.get("msg", "未知错误")))
+			hud.set_end_extra("成绩没能上传：%s" % str(res.get("msg", "未知错误")) + hl)
 
 
 const RETRY_ERRS := ["net", "offline", "too_fast", "server", "bad_token"]
@@ -684,6 +707,15 @@ func _flush_pending() -> void:
 	_flushing = false
 
 
+func _herbs_line(h: Dictionary) -> String:
+	var parts: Array[String] = []
+	for hid in h:
+		var n := int(h[hid])
+		if n > 0:
+			parts.append("%s ×%d" % [Alchemy.herb_name(str(hid)), n])
+	return "采集草药：" + "　".join(parts) if not parts.is_empty() else ""
+
+
 func _exp_line(r: Dictionary) -> String:
 	var line := "修为 +%d　银两 +%d　局外 Lv%d" % [int(r.get("gained", 0)), int(r.get("silverGained", 0)), int(r.get("level", 1))]
 	if bool(r.get("capped", false)):
@@ -698,6 +730,11 @@ func _exp_line(r: Dictionary) -> String:
 			if not it.is_empty():
 				names.append("【%s】%s" % [it["rarity_name"], it["name"]])
 		line += "\n大 Boss 掉落：" + "　".join(names) + "（开局界面「装备」里穿戴）"
+	var hb: Variant = r.get("herbs", {})
+	if hb is Dictionary and not (hb as Dictionary).is_empty():
+		var hl := _herbs_line(hb)
+		if hl != "":
+			line += "\n" + hl
 	return line
 
 
@@ -764,7 +801,17 @@ func _talk(npc: Dictionary) -> void:
 			greet = str(cc["text"])
 			opts = cc["opts"]
 		"herbalist":
-			opts = [{"label": "告辞", "action": "close"}]
+			var al := Save.alchemy()
+			var gdef := Alchemy.gourd_level_def(int(al["gourd_lv"]))
+			var bdef := Alchemy.brew_def(str(al["gourd_brew"]))
+			var ap := str(al.get("active_pill", ""))
+			greet += "\n\n当前药葫芦：Lv%d「%s」（每局 %d 口 · %s）　战前出征丹：%s　银两：%d" % [
+				int(al["gourd_lv"]), str(gdef["name"]), int(gdef["charges"]), str(bdef["name"]),
+				Alchemy.pill_name(ap), Save.silver()]
+			opts = [
+				{"label": "进入药铺（出征丹 / 药葫芦 / 炼丹炉）", "action": "alchemy"},
+				{"label": "告辞", "action": "close"},
+			]
 		"master":
 			var mp := Meta.progress(Save.meta_exp())
 			var free_pts: int = Meta.points_total(int(mp["level"])) - Meta.points_used(Save.meta_alloc())
@@ -856,12 +903,13 @@ func _on_dialog_option(i: int) -> void:
 			hud.hide_dialog()
 			state = State.TOWN
 			_on_switch_char()
-		"gear", "enhance", "meta", "board", "feedback", "guide", "logout":
+		"gear", "enhance", "alchemy", "meta", "board", "feedback", "guide", "logout":
 			hud.hide_dialog()
 			state = State.TOWN
 			match act:
 				"gear": _open_gear()
 				"enhance": _open_smith()
+				"alchemy": _open_alchemy()
 				"meta": _open_meta()
 				"board": _open_board()
 				"feedback": _open_feedback()
@@ -1003,6 +1051,13 @@ func _on_feedback_submitted(type: String, comment: String) -> void:
 		hud.set_feedback_status(str(res.get("msg", "发送失败，请稍后再试")), true)
 
 
+func _open_alchemy() -> void:
+	if state != State.TOWN and state != State.LOADOUT:
+		return
+	_open_modal()
+	hud.show_alchemy()
+
+
 func _close_modal() -> void:
 	if state != State.MODAL:
 		return
@@ -1012,6 +1067,7 @@ func _close_modal() -> void:
 	hud.hide_talents()
 	hud.hide_gear()
 	hud.hide_smith()
+	hud.hide_alchemy()
 	hud.hide_guide()
 	state = modal_return
 	if modal_return == State.LOADOUT:

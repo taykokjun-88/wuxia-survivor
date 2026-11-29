@@ -128,8 +128,19 @@ static func _play_visuals(title: String) -> Dictionary:
 					{"path": "res://assets/town/npc/master.png", "label": "武馆师父", "sub": "属性与天赋树", "size": 64},
 					{"path": "res://assets/town/npc/clerk.png", "label": "驿站书吏", "sub": "选关出征", "size": 64},
 					{"path": "res://assets/town/npc/sage.png", "label": "茶馆老包", "sub": "图鉴与列传", "size": 64},
-					{"path": "res://assets/town/npc/herbalist.png", "label": "药师", "sub": "丹药补给", "size": 64},
+					{"path": "res://assets/town/npc/herbalist.png", "label": "药师", "sub": "丹药与药葫芦", "size": 64},
 					{"path": "res://assets/town/npc/innkeeper.png", "label": "客栈掌柜", "sub": "换人/登出", "size": 64},
+				],
+			}
+		"药铺与丹药":
+			return {
+				"icon_path": "res://assets/pickups/gourd.png",
+				"subtitle": "采药自动入囊 · 炼丹出极品 · 药葫芦 Q 键饮用",
+				"gallery": [
+					{"path": "res://assets/town/npc/herbalist.png", "label": "竹溪村药师", "sub": "出征丹/炼丹炉", "size": 68},
+					{"path": "res://assets/pickups/gourd.png", "label": "随身药葫芦", "sub": "Q 键主动饮用", "size": 64},
+					{"path": "res://assets/pickups/jar.png", "label": "战前出征丹", "sub": "每局限带 1 颗", "size": 64},
+					{"path": "res://assets/pickups/brazier.png", "label": "炼丹炉", "sub": "15% 出极品丹", "size": 64},
 				],
 			}
 		"武者":

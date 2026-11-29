@@ -72,7 +72,8 @@ func p(key: String) -> float:
 
 ## 催动消耗的内力（运功升级可降低，最多 −70%）
 func empower_cost() -> float:
-	return float(def.get("empower_cost", 8.0)) * Data.T("empower_cost_mult") * maxf(0.25, 1.0 - float(mods["empower"]) - w.st("empower_cut"))
+	var c := float(def.get("empower_cost", 8.0)) * Data.T("empower_cost_mult") * maxf(0.25, 1.0 - float(mods["empower"]) - w.st("empower_cut"))
+	return c * 0.6 if (w != null and w.gourd_emp_t > 0.0) else c
 
 
 ## HUD 冷却转圈：还剩多少比例（1 = 刚出手，0 = 可以再出手）和剩余秒数

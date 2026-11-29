@@ -568,3 +568,185 @@ func story_flag(flag: String) -> bool:
 
 func mark_story_flag(flag: String) -> void:
 	_set_story_flag(flag, true)
+
+
+# ---------------------------------------------------------------------
+# 竹溪村药铺：草药 / 出征丹 / 随身药葫芦 / 洗髓仙丹（按角色本地存档）
+# ---------------------------------------------------------------------
+
+func alchemy() -> Dictionary:
+	return Alchemy.clean_state(_meta().get("alchemy", {}))
+
+
+func _save_alchemy(al: Dictionary) -> void:
+	_meta()["alchemy"] = Alchemy.clean_state(al)
+	save_data()
+
+
+func add_herbs(gain: Dictionary) -> void:
+	if gain.is_empty():
+		return
+	var al := alchemy()
+	var hs: Dictionary = al["herbs"]
+	for k in gain:
+		var n := int(gain[k])
+		if n > 0:
+			hs[str(k)] = int(hs.get(str(k), 0)) + n
+	al["herbs"] = hs
+	_save_alchemy(al)
+
+
+func set_active_pill(key: String) -> void:
+	var al := alchemy()
+	if key == "" or int((al["pills"] as Dictionary).get(key, 0)) > 0:
+		al["active_pill"] = key
+		_save_alchemy(al)
+
+
+func consume_active_pill() -> String:
+	var al := alchemy()
+	var ap := str(al.get("active_pill", ""))
+	if ap == "":
+		return ""
+	var ps: Dictionary = al["pills"]
+	var have := int(ps.get(ap, 0))
+	if have <= 0:
+		al["active_pill"] = ""
+		_save_alchemy(al)
+		return ""
+	if have <= 1:
+		ps.erase(ap)
+		al["active_pill"] = ""
+	else:
+		ps[ap] = have - 1
+	al["pills"] = ps
+	_save_alchemy(al)
+	return ap
+
+
+func buy_pill(pid: String) -> Dictionary:
+	var pd: Dictionary = Data.alchemy.get("pills", {}).get(pid, {})
+	if pd.is_empty():
+		return {"ok": false, "msg": "未知丹药"}
+	var cost := int(pd.get("buy_cost", 80))
+	if silver() < cost:
+		return {"ok": false, "msg": "银两不够（需要 %d，现有 %d）" % [cost, silver()]}
+	var m := _meta()
+	m["silver"] = maxi(0, silver() - cost)
+	var al := alchemy()
+	var ps: Dictionary = al["pills"]
+	ps[pid] = int(ps.get(pid, 0)) + 1
+	al["pills"] = ps
+	if str(al.get("active_pill", "")) == "":
+		al["active_pill"] = pid
+	_save_alchemy(al)
+	return {"ok": true, "key": pid, "cost": cost, "msg": "购得「%s」（花费 %d 银两）" % [Alchemy.pill_name(pid), cost]}
+
+
+func craft_pill(pid: String, rng: RandomNumberGenerator = null) -> Dictionary:
+	var pd: Dictionary = Data.alchemy.get("pills", {}).get(pid, {})
+	if pd.is_empty():
+		return {"ok": false, "msg": "未知丹方"}
+	var cost := int(pd.get("craft_cost", 20))
+	var rec: Dictionary = pd.get("recipe", {})
+	var al := alchemy()
+	var hs: Dictionary = al["herbs"]
+	if not Alchemy.has_recipe(hs, rec):
+		return {"ok": false, "msg": "草药不足（需要：%s）" % Alchemy.format_recipe(rec, hs)}
+	if silver() < cost:
+		return {"ok": false, "msg": "银两不够（需要 %d，现有 %d）" % [cost, silver()]}
+	for hid in rec:
+		hs[hid] = maxi(0, int(hs.get(hid, 0)) - int(rec[hid]))
+	var m := _meta()
+	m["silver"] = maxi(0, silver() - cost)
+	var roll := rng.randf() if rng != null else randf()
+	var crit := roll < float(Data.alchemy.get("crit_chance", 0.15))
+	var key := (pid + "_ex") if crit else pid
+	var ps: Dictionary = al["pills"]
+	ps[key] = int(ps.get(key, 0)) + 1
+	al["herbs"] = hs
+	al["pills"] = ps
+	if str(al.get("active_pill", "")) == "" or crit:
+		al["active_pill"] = key
+	_save_alchemy(al)
+	var msg := "★ 丹炉大吉！炼成「%s」！" % Alchemy.pill_name(key) if crit else "炼成「%s」（花费 %d 银两）" % [Alchemy.pill_name(key), cost]
+	return {"ok": true, "crit": crit, "key": key, "cost": cost, "msg": msg}
+
+
+func upgrade_gourd() -> Dictionary:
+	var levels: Array = Data.alchemy.get("gourd", {}).get("levels", [])
+	var al := alchemy()
+	var lv := int(al["gourd_lv"])
+	if lv >= levels.size():
+		return {"ok": false, "msg": "药葫芦已升至最高级"}
+	var nxt: Dictionary = levels[lv]
+	var cost := int(nxt.get("silver", 0))
+	var rec: Dictionary = nxt.get("recipe", {})
+	var hs: Dictionary = al["herbs"]
+	if not Alchemy.has_recipe(hs, rec):
+		return {"ok": false, "msg": "草药不足（需要：%s）" % Alchemy.format_recipe(rec, hs)}
+	if silver() < cost:
+		return {"ok": false, "msg": "银两不够（需要 %d，现有 %d）" % [cost, silver()]}
+	for hid in rec:
+		hs[hid] = maxi(0, int(hs.get(hid, 0)) - int(rec[hid]))
+	_meta()["silver"] = maxi(0, silver() - cost)
+	al["herbs"] = hs
+	al["gourd_lv"] = lv + 1
+	_save_alchemy(al)
+	return {"ok": true, "lv": lv + 1, "msg": "药葫芦升至 Lv%d「%s」（每局 %d 口）！" % [lv + 1, str(nxt["name"]), int(nxt["charges"])]}
+
+
+func unlock_or_select_brew(bid: String) -> Dictionary:
+	var brews: Dictionary = Data.alchemy.get("gourd", {}).get("brews", {})
+	if not brews.has(bid):
+		return {"ok": false, "msg": "未知药酒"}
+	var al := alchemy()
+	var ub: Array = al["unlocked_brews"]
+	if ub.has(bid):
+		al["gourd_brew"] = bid
+		_save_alchemy(al)
+		return {"ok": true, "unlocked": false, "msg": "已将药葫芦换装为「%s」" % str(brews[bid]["name"])}
+	var bd: Dictionary = brews[bid]
+	var cost := int(bd.get("silver", 0))
+	var rec: Dictionary = bd.get("recipe", {})
+	var hs: Dictionary = al["herbs"]
+	if not Alchemy.has_recipe(hs, rec):
+		return {"ok": false, "msg": "草药不足（需要：%s）" % Alchemy.format_recipe(rec, hs)}
+	if silver() < cost:
+		return {"ok": false, "msg": "银两不够（需要 %d，现有 %d）" % [cost, silver()]}
+	for hid in rec:
+		hs[hid] = maxi(0, int(hs.get(hid, 0)) - int(rec[hid]))
+	_meta()["silver"] = maxi(0, silver() - cost)
+	ub.append(bid)
+	al["herbs"] = hs
+	al["unlocked_brews"] = ub
+	al["gourd_brew"] = bid
+	_save_alchemy(al)
+	return {"ok": true, "unlocked": true, "msg": "解锁并装满「%s」！" % str(bd["name"])}
+
+
+func craft_and_eat_perm(pid: String) -> Dictionary:
+	var pd: Dictionary = Data.alchemy.get("perm_pills", {}).get(pid, {})
+	if pd.is_empty():
+		return {"ok": false, "msg": "未知仙丹"}
+	var al := alchemy()
+	var eaten: Dictionary = al["perm_eaten"]
+	var cur := int(eaten.get(pid, 0))
+	var mx := int(pd.get("max_eat", 3))
+	if cur >= mx:
+		return {"ok": false, "msg": "「%s」已服满 %d 颗，药力已达极限" % [str(pd["name"]), mx]}
+	var cost := int(pd.get("craft_cost", 150))
+	var rec: Dictionary = pd.get("recipe", {})
+	var hs: Dictionary = al["herbs"]
+	if not Alchemy.has_recipe(hs, rec):
+		return {"ok": false, "msg": "草药不足（需要：%s）" % Alchemy.format_recipe(rec, hs)}
+	if silver() < cost:
+		return {"ok": false, "msg": "银两不够（需要 %d，现有 %d）" % [cost, silver()]}
+	for hid in rec:
+		hs[hid] = maxi(0, int(hs.get(hid, 0)) - int(rec[hid]))
+	_meta()["silver"] = maxi(0, silver() - cost)
+	eaten[pid] = cur + 1
+	al["herbs"] = hs
+	al["perm_eaten"] = eaten
+	_save_alchemy(al)
+	return {"ok": true, "count": cur + 1, "msg": "服下「%s」（%d / %d），根基永久增强！" % [str(pd["name"]), cur + 1, mx]}

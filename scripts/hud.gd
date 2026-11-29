@@ -110,6 +110,9 @@ var smith_mode := "enhance"
 var gear_status: Label
 var smith_panel: Control
 var smith_status: Label
+var alchemy_panel: Control
+var alchemy_tab := "pills"
+var alchemy_status: Label
 var feedback_type: OptionButton
 var feedback_text: TextEdit
 var feedback_status: Label
@@ -669,6 +672,42 @@ func _build_loadout() -> void:
 		xgrid.add_child(xb)
 	upd_xinfo.call()
 	box.add_child(xinfo)
+
+	# 随身药葫芦与战前出征丹（出发前快捷切换）
+	var al_row := _center_row(10)
+	var al_lbl := _label("", 13, Color("#9fd8a8"))
+	var al_pill_btn := _button("切换出征丹", Vector2(126, 30), 12)
+	var al_brew_btn := _button("切换药酒", Vector2(110, 30), 12)
+	var upd_al := func():
+		var al := Save.alchemy()
+		var gdef := Alchemy.gourd_level_def(int(al["gourd_lv"]))
+		var bdef := Alchemy.brew_def(str(al["gourd_brew"]))
+		var ap := str(al.get("active_pill", ""))
+		var p_txt := "%s（余 %d）" % [Alchemy.pill_name(ap), int((al["pills"] as Dictionary).get(ap, 0))] if ap != "" else "未携带"
+		al_lbl.text = "药葫芦：Lv%d %s（%d口 · %s）　|　出征丹：%s" % [int(al["gourd_lv"]), str(gdef["name"]), int(gdef["charges"]), str(bdef["name"]), p_txt]
+		al_pill_btn.disabled = (al["pills"] as Dictionary).is_empty()
+		al_brew_btn.disabled = (al["unlocked_brews"] as Array).size() <= 1
+	al_pill_btn.pressed.connect(func():
+		var al := Save.alchemy()
+		var keys: Array = [""]
+		for k in (al["pills"] as Dictionary).keys():
+			if int((al["pills"] as Dictionary)[k]) > 0:
+				keys.append(str(k))
+		var idx := keys.find(str(al.get("active_pill", "")))
+		Save.set_active_pill(str(keys[(idx + 1) % keys.size()]))
+		upd_al.call())
+	al_brew_btn.pressed.connect(func():
+		var al := Save.alchemy()
+		var ub: Array = al["unlocked_brews"]
+		if ub.size() > 1:
+			var idx := ub.find(str(al["gourd_brew"]))
+			Save.unlock_or_select_brew(str(ub[(idx + 1) % ub.size()]))
+			upd_al.call())
+	upd_al.call()
+	al_row.add_child(al_lbl)
+	al_row.add_child(al_pill_btn)
+	al_row.add_child(al_brew_btn)
+	box.add_child(al_row)
 
 	# 难度调节：三个滑条（怪物数量 / 血量 / 移动速度），100% ~ 300%
 	_load_difficulty()
@@ -2165,6 +2204,249 @@ func hide_smith() -> void:
 
 
 # ---------------------------------------------------------------------
+# 竹溪村药铺：出征丹药 / 随身药葫芦 / 炼丹炉（A + B + C）
+# ---------------------------------------------------------------------
+
+func hide_alchemy() -> void:
+	if alchemy_panel:
+		alchemy_panel.visible = false
+
+
+func show_alchemy(msg: String = "", is_err: bool = false) -> void:
+	if alchemy_panel:
+		alchemy_panel.queue_free()
+	var pb := _panel_box()
+	alchemy_panel = pb[0]
+	var box: VBoxContainer = pb[1]
+	box.add_theme_constant_override("separation", 8)
+	var al := Save.alchemy()
+	var herbs: Dictionary = al["herbs"]
+	box.add_child(_label("竹溪村药铺　　银两 %d" % Save.silver(), 34))
+
+	# 三大页签
+	var trow := _center_row(12)
+	for td in [["pills", "出征丹药（战前携带）"], ["gourd", "随身药葫芦（Q 键饮用）"], ["furnace", "炼丹炉（采药炼仙丹）"]]:
+		var tid: String = td[0]
+		var tb := _button(str(td[1]), Vector2(240, 38), 16)
+		tb.toggle_mode = true
+		tb.button_pressed = alchemy_tab == tid
+		tb.pressed.connect(func():
+			alchemy_tab = tid
+			show_alchemy())
+		trow.add_child(tb)
+	box.add_child(trow)
+
+	# 6 味草药库存条
+	var hrow := _center_row(8)
+	var hdefs: Dictionary = Data.alchemy.get("herbs", {})
+	for hid in hdefs:
+		var hd: Dictionary = hdefs[hid]
+		var cnt := int(herbs.get(hid, 0))
+		var hl := _label("%s ×%d" % [str(hd["name"]), cnt], 13, Color(str(hd["color"])) if cnt > 0 else Color("#7d7668"))
+		hrow.add_child(hl)
+	box.add_child(hrow)
+
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(1180, 360)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var body := VBoxContainer.new()
+	body.add_theme_constant_override("separation", 10)
+	sc.add_child(body)
+	box.add_child(sc)
+
+	match alchemy_tab:
+		"pills":
+			var ap := str(al.get("active_pill", ""))
+			body.add_child(_label("药囊存货（每局限带 1 颗出征，点击勾选 / 取消携带；当前携带：%s）" % Alchemy.pill_name(ap), 15, Color("#e8c468")))
+			var ps: Dictionary = al["pills"]
+			if ps.is_empty():
+				body.add_child(_label("药囊空空如也。可在下方直接花银两购买，或去「炼丹炉」用草药炼制（15% 概率出极品丹！）。", 14, Color("#9a9280")))
+			else:
+				var pgrid := GridContainer.new()
+				pgrid.columns = 2
+				pgrid.add_theme_constant_override("h_separation", 10)
+				pgrid.add_theme_constant_override("v_separation", 8)
+				for pk in ps:
+					var pks := str(pk)
+					var cnt := int(ps[pks])
+					if cnt <= 0:
+						continue
+					var on := pks == ap
+					var b := Button.new()
+					b.custom_minimum_size = Vector2(565, 58)
+					b.focus_mode = Control.FOCUS_NONE
+					b.add_theme_font_size_override("font_size", 13)
+					b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+					b.text = "%s%s（余 %d 颗）\n%s" % ["【已携带】" if on else "", Alchemy.pill_name(pks), cnt, Alchemy.pill_desc(pks)]
+					if on:
+						b.modulate = Color(0.80, 1.0, 0.84)
+					var ptex := _load_tex("res://assets/pickups/jar.png")
+					if ptex != null:
+						b.icon = ptex
+						b.expand_icon = true
+						b.add_theme_constant_override("icon_max_width", 34)
+					b.pressed.connect(func():
+						Save.set_active_pill("" if on else pks)
+						show_alchemy("已取消携带出征丹" if on else "已装入「%s」，下局出发自动生效！" % Alchemy.pill_name(pks)))
+					pgrid.add_child(b)
+				body.add_child(pgrid)
+			body.add_child(_label("药师现售（银两直接购买普通版；想要省银两或拼「极品丹」请去炼丹炉）", 15, Color("#9fd8e8")))
+			var bgrid := GridContainer.new()
+			bgrid.columns = 2
+			bgrid.add_theme_constant_override("h_separation", 10)
+			bgrid.add_theme_constant_override("v_separation", 8)
+			var pdefs: Dictionary = Data.alchemy.get("pills", {})
+			for pid in pdefs:
+				var pd: Dictionary = pdefs[pid]
+				var cost := int(pd["buy_cost"])
+				var b2 := Button.new()
+				b2.custom_minimum_size = Vector2(565, 58)
+				b2.focus_mode = Control.FOCUS_NONE
+				b2.add_theme_font_size_override("font_size", 13)
+				b2.alignment = HORIZONTAL_ALIGNMENT_LEFT
+				b2.text = "购买 %s　[%d 银两]\n%s" % [str(pd["name"]), cost, str(pd["desc"])]
+				b2.disabled = Save.silver() < cost
+				var col := Color(str(pd["color"]))
+				b2.add_theme_color_override("font_color", col)
+				b2.add_theme_color_override("font_hover_color", col)
+				b2.pressed.connect(func():
+					var res := Save.buy_pill(str(pid))
+					Sfx.play("gear_upgrade" if bool(res["ok"]) else "gear_fail")
+					show_alchemy(str(res["msg"]), not bool(res["ok"])))
+				bgrid.add_child(b2)
+			body.add_child(bgrid)
+
+		"gourd":
+			var lv := int(al["gourd_lv"])
+			var levels: Array = Data.alchemy.get("gourd", {}).get("levels", [])
+			var cur_g := Alchemy.gourd_level_def(lv)
+			body.add_child(_label("当前葫芦：Lv%d「%s」（每局自动灌满 %d 口，战斗中按 Q 键或点右下角葫芦饮用，冷却 12 秒）" % [
+				lv, str(cur_g["name"]), int(cur_g["charges"])], 16, Color("#e8c468")))
+			if lv < levels.size():
+				var nxt: Dictionary = levels[lv]
+				var up_btn := _button("升级至 Lv%d「%s」（每局 %d 口） — 消耗：%s" % [
+					lv + 1, str(nxt["name"]), int(nxt["charges"]),
+					Alchemy.format_recipe(nxt.get("recipe", {}), herbs, int(nxt.get("silver", 0)))], Vector2(900, 48), 15)
+				var can_up := Save.silver() >= int(nxt.get("silver", 0)) and Alchemy.has_recipe(herbs, nxt.get("recipe", {}))
+				up_btn.disabled = not can_up
+				up_btn.pressed.connect(func():
+					var res := Save.upgrade_gourd()
+					Sfx.play("gear_upgrade" if bool(res["ok"]) else "gear_fail")
+					show_alchemy(str(res["msg"]), not bool(res["ok"])))
+				var urow := _center_row()
+				urow.add_child(up_btn)
+				body.add_child(urow)
+			else:
+				body.add_child(_label("★ 药葫芦已达最高境界「紫金仙葫」（每局 3 口）！", 15, Color("#ffe066")))
+			body.add_child(_label("药酒配方（解锁后可随时免费切换装填）", 15, Color("#9fd8e8")))
+			var brews: Dictionary = Data.alchemy.get("gourd", {}).get("brews", {})
+			var ub: Array = al["unlocked_brews"]
+			var cur_b := str(al["gourd_brew"])
+			var ggrid := GridContainer.new()
+			ggrid.columns = 2
+			ggrid.add_theme_constant_override("h_separation", 10)
+			ggrid.add_theme_constant_override("v_separation", 8)
+			for bid in brews:
+				var bd: Dictionary = brews[bid]
+				var owned := ub.has(str(bid))
+				var active := cur_b == str(bid)
+				var bb := Button.new()
+				bb.custom_minimum_size = Vector2(565, 66)
+				bb.focus_mode = Control.FOCUS_NONE
+				bb.add_theme_font_size_override("font_size", 13)
+				bb.alignment = HORIZONTAL_ALIGNMENT_LEFT
+				var tag := "【当前装填】" if active else ("【已解锁 · 点击换装】" if owned else "【解锁：%s】" % Alchemy.format_recipe(bd.get("recipe", {}), herbs, int(bd.get("silver", 0))))
+				bb.text = "%s %s\n%s" % [tag, str(bd["name"]), str(bd["desc"])]
+				if active:
+					bb.modulate = Color(0.80, 1.0, 0.84)
+				if not owned:
+					bb.disabled = Save.silver() < int(bd.get("silver", 0)) or not Alchemy.has_recipe(herbs, bd.get("recipe", {}))
+				var gtex := _load_tex("res://assets/pickups/gourd.png")
+				if gtex != null:
+					bb.icon = gtex
+					bb.expand_icon = true
+					bb.add_theme_constant_override("icon_max_width", 36)
+				var col := Color(str(bd["color"]))
+				bb.add_theme_color_override("font_color", col)
+				bb.add_theme_color_override("font_hover_color", col)
+				bb.pressed.connect(func():
+					var res := Save.unlock_or_select_brew(str(bid))
+					Sfx.play("gear_upgrade" if bool(res["ok"]) else "gear_fail")
+					show_alchemy(str(res["msg"]), not bool(res["ok"])))
+				ggrid.add_child(bb)
+			body.add_child(ggrid)
+
+		"furnace":
+			body.add_child(_label("炼制出征丹（15% 概率丹炉暴击，产出效果更强的「极品丹」！）", 15, Color("#e8c468")))
+			var fgrid := GridContainer.new()
+			fgrid.columns = 2
+			fgrid.add_theme_constant_override("h_separation", 10)
+			fgrid.add_theme_constant_override("v_separation", 8)
+			var pdefs2: Dictionary = Data.alchemy.get("pills", {})
+			for pid in pdefs2:
+				var pd: Dictionary = pdefs2[pid]
+				var rec: Dictionary = pd.get("recipe", {})
+				var cost := int(pd["craft_cost"])
+				var fb := Button.new()
+				fb.custom_minimum_size = Vector2(565, 62)
+				fb.focus_mode = Control.FOCUS_NONE
+				fb.add_theme_font_size_override("font_size", 13)
+				fb.alignment = HORIZONTAL_ALIGNMENT_LEFT
+				fb.text = "炼制 %s　[%s]\n%s" % [str(pd["name"]), Alchemy.format_recipe(rec, herbs, cost), str(pd["desc"])]
+				fb.disabled = Save.silver() < cost or not Alchemy.has_recipe(herbs, rec)
+				var col := Color(str(pd["color"]))
+				fb.add_theme_color_override("font_color", col)
+				fb.add_theme_color_override("font_hover_color", col)
+				fb.pressed.connect(func():
+					var res := Save.craft_pill(str(pid))
+					Sfx.play("level_up" if bool(res.get("crit", false)) else ("gear_upgrade" if bool(res["ok"]) else "gear_fail"))
+					show_alchemy(str(res["msg"]), not bool(res["ok"])))
+				fgrid.add_child(fb)
+			body.add_child(fgrid)
+
+			body.add_child(_label("炼服永久「洗髓仙丹」（集齐跨关珍稀药材炼成，每种限服 3 颗，永久强化根基）", 15, Color("#d8a4ff")))
+			var xgrid := GridContainer.new()
+			xgrid.columns = 3
+			xgrid.add_theme_constant_override("h_separation", 10)
+			xgrid.add_theme_constant_override("v_separation", 8)
+			var perm_defs: Dictionary = Data.alchemy.get("perm_pills", {})
+			var eaten: Dictionary = al["perm_eaten"]
+			for ppid in perm_defs:
+				var pd: Dictionary = perm_defs[ppid]
+				var cur := int(eaten.get(ppid, 0))
+				var mx := int(pd.get("max_eat", 3))
+				var rec: Dictionary = pd.get("recipe", {})
+				var cost := int(pd["craft_cost"])
+				var xb := Button.new()
+				xb.custom_minimum_size = Vector2(374, 78)
+				xb.focus_mode = Control.FOCUS_NONE
+				xb.add_theme_font_size_override("font_size", 12)
+				xb.alignment = HORIZONTAL_ALIGNMENT_LEFT
+				var st_s := "已服满 %d/%d" % [cur, mx] if cur >= mx else "已服 %d/%d · %s" % [cur, mx, Alchemy.format_recipe(rec, herbs, cost)]
+				xb.text = "%s（%s）\n%s" % [str(pd["name"]), st_s, str(pd["desc"])]
+				xb.disabled = cur >= mx or Save.silver() < cost or not Alchemy.has_recipe(herbs, rec)
+				var col := Color(str(pd["color"]))
+				xb.add_theme_color_override("font_color", col)
+				xb.add_theme_color_override("font_hover_color", col)
+				xb.pressed.connect(func():
+					var res := Save.craft_and_eat_perm(str(ppid))
+					Sfx.play("level_up" if bool(res["ok"]) else "gear_fail")
+					show_alchemy(str(res["msg"]), not bool(res["ok"])))
+				xgrid.add_child(xb)
+			body.add_child(xgrid)
+
+	alchemy_status = _label(msg, 15, Color("#f08070") if is_err else Color("#9ad0a0"))
+	alchemy_status.custom_minimum_size = Vector2(0, 22)
+	box.add_child(alchemy_status)
+	var back := _button("返回  [Esc]", Vector2(180, 44), 18)
+	back.pressed.connect(func(): modal_closed.emit())
+	var brow := _center_row()
+	brow.add_child(back)
+	box.add_child(brow)
+	alchemy_panel.visible = true
+
+
+# ---------------------------------------------------------------------
 # 小镇：对话框 / 茶馆老包图鉴 / 村子 HUD
 # ---------------------------------------------------------------------
 
@@ -3217,6 +3499,22 @@ func _draw_hud() -> void:
 		canvas.draw_string(bold, Vector2(279, 69), "定", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#a0521d"))
 	if w.shield > 0.0:
 		canvas.draw_string(font, Vector2(258, 43), "盾%d" % int(w.shield), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#2a6f9a"))
+	# 随身药葫芦（[Q] 键提示 + 剩余口数/冷却）与战前出征丹徽章
+	var gbd := Alchemy.brew_def(w.gourd_brew)
+	var gcol := Color(str(gbd.get("color", "#6fe090")))
+	var gtxt := "[Q] %s ×%d" % [str(gbd.get("short", "葫芦")), w.gourd_charges] if w.gourd_cd <= 0.0 else "[Q] %s %ds" % [str(gbd.get("short", "葫芦")), int(ceilf(w.gourd_cd))]
+	var gx := 304.0
+	var gw := 112.0
+	canvas.draw_rect(Rect2(gx, 22, gw, 24), Color(0.08, 0.07, 0.06, 0.82))
+	canvas.draw_rect(Rect2(gx, 22, gw, 24), Color(gcol, 0.85 if (w.gourd_charges > 0 and w.gourd_cd <= 0.0) else 0.35), false, 1.5)
+	canvas.draw_string(font, Vector2(gx, 39), gtxt, HORIZONTAL_ALIGNMENT_CENTER, gw, 13, gcol if (w.gourd_charges > 0 and w.gourd_cd <= 0.0) else Color("#9a9280"))
+	if w.active_pill != "":
+		var p_used := w.pill_revive_used and float(w.pill_fx.get("revive_hp", 0.0)) > 0.0
+		var ptxt := Alchemy.pill_name(w.active_pill) + ("（已触发）" if p_used else "")
+		var pw := maxf(112.0, float(ptxt.length()) * 13.0 + 16.0)
+		canvas.draw_rect(Rect2(gx, 50, pw, 22), Color(0.08, 0.07, 0.06, 0.78))
+		canvas.draw_rect(Rect2(gx, 50, pw, 22), Color("#e8c454", 0.35 if p_used else 0.8), false, 1.2)
+		canvas.draw_string(font, Vector2(gx + 6.0, 65), ptxt, HORIZONTAL_ALIGNMENT_LEFT, pw - 8.0, 12, Color("#9a9280") if p_used else Color("#ffe288"))
 	if hud_expanded:
 		var detail := ""
 		match realm:

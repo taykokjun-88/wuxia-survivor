@@ -8,6 +8,7 @@ signal pause_pressed
 signal detail_pressed
 signal interact_pressed
 signal menu_pressed
+signal gourd_pressed
 
 const STICK_R := 72.0
 const STICK_DEADZONE := 0.14    # 摇杆死区：避免拇指微抖意外打断「入定」
@@ -15,6 +16,8 @@ const DASH_POS := Vector2(1162, 598)
 const DASH_R := 60.0
 const ULT_POS := Vector2(1024, 638)
 const ULT_R := 48.0
+const GOURD_POS := Vector2(912, 646)
+const GOURD_R := 40.0
 const PAUSE_POS := Vector2(1222, 108)
 const DETAIL_POS := Vector2(1222, 182)
 const SMALL_R := 30.0           # iPad 友好尺寸（直径 60px），远离屏幕边缘防触发 iOS 返回手势
@@ -55,6 +58,7 @@ func _pos(name: String) -> Vector2:
 	match name:
 		"dash", "interact": return Vector2(vs.x - 118.0, vs.y - 122.0)
 		"ult": return Vector2(vs.x - 256.0, vs.y - 82.0)
+		"gourd": return Vector2(vs.x - 368.0, vs.y - 74.0)
 		"pause": return Vector2(vs.x - 58.0, 108.0)
 		"detail": return Vector2(vs.x - 58.0, 182.0)
 		"menu": return Vector2(vs.x - 58.0, 58.0)
@@ -115,6 +119,8 @@ func _hit(pos: Vector2) -> String:
 			return "dash"
 		if pos.distance_to(_pos("ult")) <= ULT_R * 1.25:
 			return "ult"
+		if pos.distance_to(_pos("gourd")) <= GOURD_R * 1.25:
+			return "gourd"
 		if pos.distance_to(_pos("pause")) <= SMALL_R * 1.35:
 			return "pause"
 		if pos.distance_to(_pos("detail")) <= SMALL_R * 1.35:
@@ -140,6 +146,8 @@ func _touch_down(idx: int, pos: Vector2) -> bool:
 				_tap_action("dash")
 			"ult":
 				_tap_action("ult")
+			"gourd":
+				gourd_pressed.emit()
 			"pause":
 				pause_pressed.emit()
 			"detail":
@@ -244,6 +252,17 @@ func _draw_pad() -> void:
 			var pulse := 0.5 + 0.5 * sin(_pulse_t * 5.0)
 			_pad.draw_arc(ult_c, ULT_R + 4.0 + pulse * 5.0, 0.0, TAU, 36, Color("#ffd466", 0.35 + 0.4 * pulse), 3.0)
 		_round_btn(ult_c, ULT_R, "爆发", Color("#d47a2a"), _btn_pressed("ult"), burst_ok, ult_sub)
+		# 随身药葫芦：显示药酒简称、剩余口数与 12 秒冷却圈
+		var gourd_c := _pos("gourd")
+		var g_ok := world != null and world.gourd_charges > 0 and world.gourd_cd <= 0.0
+		var bd := Alchemy.brew_def(world.gourd_brew if world != null else "yulu")
+		var g_col := Color(str(bd.get("color", "#6fe090")))
+		var g_lbl := str(bd.get("short", "葫芦"))
+		var g_sub := "×%d" % (world.gourd_charges if world != null else 1) if (world == null or world.gourd_cd <= 0.0) else "%.0fs" % ceilf(world.gourd_cd)
+		_round_btn(gourd_c, GOURD_R, g_lbl, g_col, _btn_pressed("gourd"), g_ok, g_sub)
+		if world != null and world.gourd_cd > 0.0 and world.gourd_charges > 0:
+			var gprog := clampf(1.0 - world.gourd_cd / maxf(0.1, Alchemy.gourd_cd()), 0.0, 1.0)
+			_pad.draw_arc(gourd_c, GOURD_R + 4.0, -PI * 0.5, -PI * 0.5 + TAU * gprog, 28, Color(g_col, 0.85), 3.0)
 		if world != null:
 			var r_lbl := "入定" if world.meditating() else ("盈境" if world.realm() == GameWorld.Realm.YING else ("虚境" if world.realm() == GameWorld.Realm.XU else "平境"))
 			var r_col := Color("#7ef0e8") if world.meditating() else (Color("#ffd466") if world.realm() == GameWorld.Realm.YING else (Color("#ff6a5a") if world.realm() == GameWorld.Realm.XU else Color("#cfc6ae")))

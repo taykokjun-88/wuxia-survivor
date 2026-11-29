@@ -173,6 +173,19 @@ var map_art: MapArt                 # 当前地图的像素美术（地面 + 物
 var vfx: Vfx                       # 招式特效素材（没有素材的特效继续用程序绘制）
 var vfx_layer: VfxLayer
 var synergies: Array = []          # 当前生效的阴阳组合 / 合璧：[{name, desc, harmony}]
+var active_pill := ""              # 本局携带的战前出征丹（如 "xuming" / "xuming_ex"）
+var pill_fx: Dictionary = {}       # 本局出征丹的效果字典
+var pill_revive_used := false      # 续命回春丹免死是否已触发
+var gourd_max := 1                 # 随身药葫芦容量（1~3 口）
+var gourd_charges := 1             # 本局剩余口数
+var gourd_cd := 0.0                # 饮用冷却（12 秒）
+var gourd_brew := "yulu"           # 当前装填的药酒 id
+var gourd_hot_t := 0.0             # 回春玉露缓回剩余时间
+var gourd_hot_rate := 0.0          # 回春玉露每秒回血量
+var gourd_emp_t := 0.0             # 聚气琼浆减催动耗内剩余时间
+var gourd_guard_t := 0.0           # 金钟护体饮减伤剩余时间
+var gourd_fury_t := 0.0            # 烈火狂暴酒增伤暴击剩余时间
+var run_herbs: Dictionary = {}     # 本局自动采集的草药：{herb_id: count}
 var burn_t := 0.0
 var break_count := 0              # 打破 Boss 罡气的次数（测试用）
 var shield := 0.0
@@ -443,6 +456,19 @@ func start_run(p_starter: String = "chain_fist", p_qinggong: String = "tashue", 
 	ult_keep = 0.0
 	yuwei_t = 0.0
 	was_ult = false
+	active_pill = ""
+	pill_fx = {}
+	pill_revive_used = false
+	gourd_max = 1
+	gourd_charges = 1
+	gourd_cd = 0.0
+	gourd_brew = "yulu"
+	gourd_hot_t = 0.0
+	gourd_hot_rate = 0.0
+	gourd_emp_t = 0.0
+	gourd_guard_t = 0.0
+	gourd_fury_t = 0.0
+	run_herbs.clear()
 	ys_buff = 0.0
 	ys_t = 0.0
 	zhenbian_cd = 0.0
@@ -540,6 +566,21 @@ func st(key: String) -> float:
 	return float(stats.get(key, 0.0))
 
 
+## 出发时装配战前出征丹与随身药葫芦（main.gd 在 start_run 后调用）
+func setup_alchemy(pill_key: String, lv: int, brew: String) -> void:
+	active_pill = pill_key
+	pill_fx = Alchemy.pill_fx(pill_key)
+	pill_revive_used = false
+	gourd_max = Alchemy.gourd_charges(lv)
+	gourd_charges = gourd_max
+	gourd_cd = 0.0
+	gourd_brew = brew if brew != "" else "yulu"
+	recalc()
+	hp = st("max_hp")
+	if int(pill_fx.get("start_full_neili", 0)) > 0:
+		neili = st("max_neili")
+
+
 func recalc() -> void:
 	stats = Data.player_base.duplicate()
 	for id in xinfa:
@@ -569,6 +610,19 @@ func recalc() -> void:
 		for sid in skills:
 			stats["block_chance"] = st("block_chance") + float((skills[sid] as SkillBase).mods["block"])
 	_apply_synergies()
+	# 战前出征丹与随身药葫芦的增益
+	if not pill_fx.is_empty():
+		if float(pill_fx.get("max_hp_pct", 0.0)) > 0.0:
+			stats["max_hp"] = st("max_hp") * (1.0 + float(pill_fx["max_hp_pct"]))
+		if float(pill_fx.get("armor", 0.0)) > 0.0:
+			stats["armor"] = st("armor") + float(pill_fx["armor"])
+		if float(pill_fx.get("neili_regen_pct", 0.0)) > 0.0:
+			stats["neili_regen"] = st("neili_regen") * (1.0 + float(pill_fx["neili_regen_pct"]))
+		if float(pill_fx.get("luck", 0.0)) > 0.0:
+			stats["luck"] = st("luck") + float(pill_fx["luck"])
+	if gourd_fury_t > 0.0:
+		stats["damage_pct"] = st("damage_pct") + 0.25
+		stats["crit_chance"] = st("crit_chance") + 0.15
 	# 标签加成：心法每升 1 级，加成 ×(1 + 0.5 × (等级-1))
 	tag_bonus.clear()
 	for id in xinfa:
@@ -906,9 +960,53 @@ func step(dt: float) -> void:
 	queue_redraw()
 
 
+## 随身药葫芦（Q 键 / 触屏葫芦键）：消耗 1 口，按装填药酒生效，冷却 12 秒
+func use_gourd() -> bool:
+	if over or gourd_charges <= 0 or gourd_cd > 0.0:
+		return false
+	gourd_charges -= 1
+	gourd_cd = Alchemy.gourd_cd()
+	var bd := Alchemy.brew_def(gourd_brew)
+	var col := Color(str(bd.get("color", "#6fe090")))
+	var nm := str(bd.get("name", "回春玉露"))
+	match gourd_brew:
+		"qiongjiang":
+			add_neili(st("max_neili") * 0.65)
+			gourd_emp_t = 5.0
+		"jinzhong":
+			shield = maxf(shield, st("max_hp") * 0.35)
+			gourd_guard_t = 6.0
+		"liejiu":
+			gourd_fury_t = 8.0
+			recalc()
+		_:
+			var mhp := st("max_hp")
+			hp = minf(mhp, hp + mhp * 0.30 * heal_mult())
+			gourd_hot_t = 3.0
+			gourd_hot_rate = (mhp * 0.10) / 3.0
+	Sfx.play("pickup_heal")
+	add_fx("ring", player_pos, 0.45, {"r0": 14.0, "r1": 92.0, "color": Color(col, 0.85)})
+	add_fx("text", player_pos + Vector2(0, -64), 1.1, {"text": "%s！" % nm, "size": 24, "color": col})
+	shake = maxf(shake, 3.5)
+	return true
+
+
 func _update_player(dt: float) -> void:
 	invuln = maxf(0.0, invuln - dt)
 	player_slow_t = maxf(0.0, player_slow_t - dt)
+	if gourd_cd > 0.0:
+		gourd_cd = maxf(0.0, gourd_cd - dt)
+	if gourd_hot_t > 0.0:
+		gourd_hot_t = maxf(0.0, gourd_hot_t - dt)
+		hp = minf(st("max_hp"), hp + gourd_hot_rate * heal_mult() * dt)
+	if gourd_emp_t > 0.0:
+		gourd_emp_t = maxf(0.0, gourd_emp_t - dt)
+	if gourd_guard_t > 0.0:
+		gourd_guard_t = maxf(0.0, gourd_guard_t - dt)
+	if gourd_fury_t > 0.0:
+		gourd_fury_t = maxf(0.0, gourd_fury_t - dt)
+		if gourd_fury_t <= 0.0:
+			recalc()
 	if player_knock.length() > 8.0:
 		player_pos += player_knock * dt
 		player_knock *= maxf(0.0, 1.0 - 8.0 * dt)
@@ -1672,6 +1770,8 @@ func _hurt(amount: float) -> void:
 	dmg = maxf(maxf(1.0, dmg * 0.25), dmg - st("armor"))
 	if tal_dr_t > 0.0:
 		dmg *= 1.0 - tal_dr_v
+	if gourd_guard_t > 0.0:                                   # 金钟护体饮：减伤 25%
+		dmg *= 0.75
 	if tb_t > 0.0 and st("t_bumie") > 0.0:                    # 不灭：真·霸刀期间受伤 −10%/级
 		dmg *= 1.0 - 0.1 * st("t_bumie")
 	if meditating():
@@ -1695,6 +1795,15 @@ func _hurt(amount: float) -> void:
 	Sfx.play("player_hurt")
 	add_fx("text", player_pos + Vector2(0, -24), 0.7, {"text": "-%d" % int(dmg), "size": 22, "color": VERMILION})
 	if hp <= 0.0 and not over:
+		if float(pill_fx.get("revive_hp", 0.0)) > 0.0 and not pill_revive_used:
+			pill_revive_used = true
+			hp = st("max_hp") * float(pill_fx["revive_hp"])
+			invuln = maxf(invuln, float(pill_fx.get("revive_invuln", 2.0)))
+			Sfx.play("level_up")
+			add_fx("ring", player_pos, 0.6, {"r0": 18.0, "r1": 140.0, "color": Color("#ffe066", 0.92)})
+			add_fx("text", player_pos + Vector2(0, -86), 1.8, {"text": "★ 续命回春！", "size": 32, "color": Color("#ffe066")})
+			shake = maxf(shake, 10.0)
+			return
 		hp = 0.0
 		over = true
 		won = false
@@ -1760,6 +1869,16 @@ func _kill(e: Enemy) -> void:
 	if st("kill_hp") > 0.0:
 		hp = minf(st("max_hp"), hp + st("kill_hp") * heal_mult())
 	_drop_gem(e.pos, e.exp_value)
+	if e.is_boss or e.is_elite:
+		var tier := "boss" if e.is_final else ("mini" if e.is_boss else "elite")
+		var hdrop := Alchemy.roll_herb_drop(map_id, tier, rng)
+		var htxt: Array[String] = []
+		for hid in hdrop:
+			var n := int(hdrop[hid])
+			run_herbs[hid] = int(run_herbs.get(hid, 0)) + n
+			htxt.append("+%d %s" % [n, Alchemy.herb_name(str(hid))])
+		if not htxt.is_empty() and effects.size() < MAX_EFFECTS:
+			add_fx("text", e.pos + Vector2(0, -e.radius - 26), 1.2, {"text": "  ".join(htxt), "size": 17, "color": Color("#88f0a8")})
 	if not e.is_boss and not e.is_elite:
 		_maybe_drop_absorb(e.pos)
 	var dk := _enemy_art_key(e) + "_death"
@@ -1995,6 +2114,8 @@ func hit_enemy(e: Enemy, base: float, tags: Array, knock_vec: Vector2, sid: Stri
 			dfn = maxf(0.0, dfn - Data.T("bleed_armor") * e.bleed_stacks * (1.0 + st("bleed_pow")))
 		amount *= 1.0 - dfn * (1.0 - clampf(st("armor_pierce") + (0.4 if bd else 0.0) + (0.5 if tulong_on else 0.0) + (sk.ignore_def() if sk != null else 0.0), 0.0, 1.0))
 	if e.is_boss:
+		if float(pill_fx.get("boss_dmg_pct", 0.0)) > 0.0:
+			amount *= 1.0 + float(pill_fx["boss_dmg_pct"])
 		amount = _boss_guard(e, amount, emp)
 		if e.shield > 0.0:                               # 护盾：先吃伤害；Boss 破防（虚弱）时以双倍伤害打掉
 			var shm := (Data.T("blade_break_shield") if bd else 1.0) * (sk.shield_mult() if sk != null else 1.0) * (2.0 if tulong_on else 1.0)
@@ -3564,6 +3685,7 @@ func run_summary() -> Dictionary:
 		"school": school_id, "map": map_id, "difficulty": {"count": int(round(float(difficulty["count"]) * 100.0)), "hp": int(round(float(difficulty["hp"]) * 100.0)), "speed": int(round(float(difficulty["speed"]) * 100.0))}, "starter": starter_id, "qinggong": qinggong_id,
 		"enhance": "%s:%d" % [enhance_id, enhance_level] if enhance_id != "" else "",
 		"rerolls": rerolls_used, "cunjin": cunjin_count, "true_blade": tb_count, "fist_ult": fist_ult_count, "rid": run_id, "build": build, "version": str(ProjectSettings.get_setting("application/config/version", "0")),
+		"herbs": run_herbs.duplicate(), "pill_silver_pct": float(pill_fx.get("silver_pct", 0.0)),
 	}
 
 

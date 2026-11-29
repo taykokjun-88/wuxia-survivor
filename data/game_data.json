@@ -4744,7 +4744,7 @@
           "sign": "药铺",
           "art": "herbalist"
         },
-        "greet": "小店刚开张，丹药还在炼，过些日子再来吧。"
+        "greet": "少侠请进！小店丹炉已开：战前出征丹、随身药葫芦、采药炼仙丹，一应俱全。"
       },
       {
         "id": "master",
@@ -5307,6 +5307,10 @@
         "text": "小村设施与剧情：初次进村时，老村长会告知王铁匠被黑风寨掳走；首次闯黑风寨撑到大 Boss 现身前即可救出王铁匠（同时回血 20%），回村后解锁铁匠铺！\\n修为与等级：每局结束获得修为（满级 50），每升一级得 3 点属性和 2 点天赋（满级共 100 点天赋）。Lv1~15 修为获取 +50%；每关有修为上限（黑风寨 Lv15 / 赤焰巅 Lv25 / 海棠屿 Lv32），满上限后仍可刷装备与银两。\\n属性与天赋（武馆师父）：力道、身法、根骨、内息、福缘可随时免费重置；每个职业拥有刚、柔、灵三系 RO 式天赋树（总容量 150 点，满级最多投 99 点，投满后解锁第 100 点「极意」）。\\n装备与银两（王铁匠）：小 Boss 必掉 1 件、通关额外掉 1~2 件本流派装备。可在铁匠铺穿戴、强化（最高 +10，每级 +8%）或开启售卖 / 一键售卖白蓝装换银两（普通 30 / 特别 100 / 稀有 350 / 传说 1000）。"
       },
       {
+        "title": "药铺与丹药",
+        "text": "竹溪村东的药铺现已开张，集「出征丹药」「随身药葫芦」「采药炼丹炉」三位一体：\\n· 采药自动入囊：闯关击败精英怪（35% 概率）、小 Boss（必掉）、大 Boss（必掉）会自动收获当地特产草药（黑风寨：金创草 / 猛虎骨；赤焰巅：赤焰莲 / 火灵芝；海棠屿：海棠露 / 千年参）。\\n· 战前出征丹：每局出发前可携带 1 颗单局秘药（续命回春丹 / 大还聚气丹 / 玄铁护心丹 / 龙虎斩妖丹 / 寻宝福缘丹），打完消耗；可直接花银两购买，也可在炼丹炉用草药炼制（15% 概率暴击出效果更强的极品丹！）。\\n· 随身药葫芦：战斗中按 Q 键（iPad 点右下角葫芦按钮）随时饮用，冷却 12 秒，每局出发自动灌满。可在药铺升级葫芦容量（Lv1 1 口 → Lv2 2 口 → Lv3 3 口），并自由切换 4 种药酒（回春玉露 / 聚气琼浆 / 金钟护体饮 / 烈火狂暴酒）。\\n· 永久洗髓仙丹：集齐跨关珍稀药材可在炼丹炉炼制壮骨 / 通脉 / 开窍三种洗髓丹，每种限服 3 颗，永久强化根基。"
+      },
+      {
         "title": "武者",
         "text": "武者：拳掌路线，内力深厚，近身出拳掌。\\n蓄劲：每次出拳掌招式攒劲（暴击更多）；盈境下每秒自然蓄劲，满 100 后下一次出手打出「寸劲震爆」：范围重伤、强击退、破防。\\n真气爆发（按 E）：初始 2 次，局内每 10 级 +1 次。消耗全部内力，进入 10 秒「拳掌无敌」：无敌、每一下出手都触发寸劲震爆、额外造成伤害量 30% 的真伤；期间任何手段都无法恢复内力。\\n起手招式可选连山贯日拳、凝霜点指、朔雪融阳掌。"
       },
@@ -5743,6 +5747,280 @@
       "r": 160,
       "dmg": 0,
       "vfx": ""
+    }
+  },
+  "alchemy": {
+    "crit_chance": 0.15,
+    "herbs": {
+      "jinchuang": {
+        "name": "金创草",
+        "map": "black_wind",
+        "rare": false,
+        "color": "#7fd88a",
+        "desc": "黑风寨山麓常见的疗伤草药"
+      },
+      "hugu": {
+        "name": "猛虎骨",
+        "map": "black_wind",
+        "rare": true,
+        "color": "#e8c878",
+        "desc": "黑风寨猛兽与头领掉落的壮骨良材"
+      },
+      "chiyan_lian": {
+        "name": "赤焰莲",
+        "map": "guangming",
+        "rare": false,
+        "color": "#ff8866",
+        "desc": "昆仑赤焰巅盛开的阳刚灵莲"
+      },
+      "huolingzhi": {
+        "name": "火灵芝",
+        "map": "guangming",
+        "rare": true,
+        "color": "#ffaa44",
+        "desc": "赤焰巅头领珍藏的火属性灵芝"
+      },
+      "haitang_lu": {
+        "name": "海棠露",
+        "map": "taohua",
+        "rare": false,
+        "color": "#ff9ec4",
+        "desc": "东海海棠屿凝聚的清心灵露"
+      },
+      "qiannian_shen": {
+        "name": "千年参",
+        "map": "taohua",
+        "rare": true,
+        "color": "#ffd866",
+        "desc": "海棠屿秘境深处的稀世老参"
+      }
+    },
+    "map_herbs": {
+      "black_wind": [
+        "jinchuang",
+        "hugu"
+      ],
+      "guangming": [
+        "chiyan_lian",
+        "huolingzhi"
+      ],
+      "taohua": [
+        "haitang_lu",
+        "qiannian_shen"
+      ]
+    },
+    "pills": {
+      "xuming": {
+        "name": "续命回春丹",
+        "color": "#ff9a68",
+        "buy_cost": 80,
+        "craft_cost": 20,
+        "recipe": {
+          "jinchuang": 2
+        },
+        "desc": "濒死自动免死 1 次，回复 45% 气血并获得 2.0 秒无敌",
+        "desc_ex": "【极品】濒死自动免死 1 次，回复 65% 气血并获得 2.5 秒无敌",
+        "fx": {
+          "revive_hp": 0.45,
+          "revive_invuln": 2.0
+        },
+        "fx_ex": {
+          "revive_hp": 0.65,
+          "revive_invuln": 2.5
+        }
+      },
+      "juqi": {
+        "name": "大还聚气丹",
+        "color": "#6fd8e8",
+        "buy_cost": 60,
+        "craft_cost": 20,
+        "recipe": {
+          "jinchuang": 1,
+          "haitang_lu": 1
+        },
+        "desc": "开局满内力，本局内力回复 +25%",
+        "desc_ex": "【极品】开局满内力，本局内力回复 +35%",
+        "fx": {
+          "neili_regen_pct": 0.25,
+          "start_full_neili": 1
+        },
+        "fx_ex": {
+          "neili_regen_pct": 0.35,
+          "start_full_neili": 1
+        }
+      },
+      "huxin": {
+        "name": "玄铁护心丹",
+        "color": "#9ad8a0",
+        "buy_cost": 60,
+        "craft_cost": 20,
+        "recipe": {
+          "hugu": 2
+        },
+        "desc": "本局气血上限 +15%、防御 +3",
+        "desc_ex": "【极品】本局气血上限 +22%、防御 +4.5",
+        "fx": {
+          "max_hp_pct": 0.15,
+          "armor": 3.0
+        },
+        "fx_ex": {
+          "max_hp_pct": 0.22,
+          "armor": 4.5
+        }
+      },
+      "zhanyao": {
+        "name": "龙虎斩妖丹",
+        "color": "#f0c858",
+        "buy_cost": 80,
+        "craft_cost": 30,
+        "recipe": {
+          "chiyan_lian": 2
+        },
+        "desc": "本局对小 Boss 与大 Boss 伤害 +15%",
+        "desc_ex": "【极品】本局对小 Boss 与大 Boss 伤害 +22%",
+        "fx": {
+          "boss_dmg_pct": 0.15
+        },
+        "fx_ex": {
+          "boss_dmg_pct": 0.22
+        }
+      },
+      "fuyuan": {
+        "name": "寻宝福缘丹",
+        "color": "#d8a4ff",
+        "buy_cost": 100,
+        "craft_cost": 40,
+        "recipe": {
+          "huolingzhi": 1,
+          "qiannian_shen": 1
+        },
+        "desc": "本局结算银两 +20%、福缘 +15%",
+        "desc_ex": "【极品】本局结算银两 +30%、福缘 +25%",
+        "fx": {
+          "silver_pct": 0.2,
+          "luck": 0.15
+        },
+        "fx_ex": {
+          "silver_pct": 0.3,
+          "luck": 0.25
+        }
+      }
+    },
+    "gourd": {
+      "cd": 12.0,
+      "levels": [
+        {
+          "lv": 1,
+          "name": "粗陶葫芦",
+          "charges": 1,
+          "silver": 0,
+          "recipe": {}
+        },
+        {
+          "lv": 2,
+          "name": "青玉葫芦",
+          "charges": 2,
+          "silver": 250,
+          "recipe": {
+            "jinchuang": 4,
+            "hugu": 2
+          }
+        },
+        {
+          "lv": 3,
+          "name": "紫金仙葫",
+          "charges": 3,
+          "silver": 650,
+          "recipe": {
+            "chiyan_lian": 4,
+            "haitang_lu": 4
+          }
+        }
+      ],
+      "brews": {
+        "yulu": {
+          "name": "回春玉露",
+          "short": "玉露",
+          "color": "#6fe090",
+          "silver": 0,
+          "recipe": {},
+          "desc": "立即回复 30% 气血，并在 3 秒内再缓回 10% 气血"
+        },
+        "qiongjiang": {
+          "name": "聚气琼浆",
+          "short": "琼浆",
+          "color": "#6fd8e8",
+          "silver": 120,
+          "recipe": {},
+          "desc": "立即回复 65% 内力，5 秒内招式催动消耗 −40%"
+        },
+        "jinzhong": {
+          "name": "金钟护体饮",
+          "short": "金钟",
+          "color": "#f0c858",
+          "silver": 180,
+          "recipe": {
+            "hugu": 3
+          },
+          "desc": "获得 35% 最大气血护盾，持续 6 秒，期间减伤 25%"
+        },
+        "liejiu": {
+          "name": "烈火狂暴酒",
+          "short": "烈酒",
+          "color": "#ff7a58",
+          "silver": 240,
+          "recipe": {
+            "chiyan_lian": 3
+          },
+          "desc": "接下来 8 秒内全伤害 +25%、暴击率 +15%"
+        }
+      }
+    },
+    "perm_pills": {
+      "xisu_hp": {
+        "name": "壮骨洗髓丹",
+        "max_eat": 3,
+        "color": "#9ad8a0",
+        "craft_cost": 150,
+        "recipe": {
+          "hugu": 3,
+          "huolingzhi": 2
+        },
+        "desc": "永久提升气血上限 +10（限服 3 颗）",
+        "stat": {
+          "max_hp": 10.0
+        }
+      },
+      "xisu_mp": {
+        "name": "通脉培元丹",
+        "max_eat": 3,
+        "color": "#6fd8e8",
+        "craft_cost": 150,
+        "recipe": {
+          "chiyan_lian": 3,
+          "qiannian_shen": 2
+        },
+        "desc": "永久提升内力上限 +5、内力回复 +0.2/秒（限服 3 颗）",
+        "stat": {
+          "max_neili": 5.0,
+          "neili_regen": 0.2
+        }
+      },
+      "xisu_luk": {
+        "name": "开窍灵慧丹",
+        "max_eat": 3,
+        "color": "#d8a4ff",
+        "craft_cost": 180,
+        "recipe": {
+          "haitang_lu": 3,
+          "qiannian_shen": 2
+        },
+        "desc": "永久提升福缘 +2%、拾取范围 +10（限服 3 颗）",
+        "stat": {
+          "luck": 0.02,
+          "pickup_range": 10.0
+        }
+      }
     }
   }
 }
