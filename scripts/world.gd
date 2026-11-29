@@ -1161,9 +1161,14 @@ func _start_dash(move: Vector2, max_charges: int) -> void:
 	Sfx.play("dash_qg")
 	dash_count += 1
 	neili -= float(qg["cost"])
-	dash_charges -= 1
-	if dash_charges == max_charges - 1:
-		dash_recharge = float(qg["cd"]) * maxf(0.4, 1.0 - st("qg_cd_reduce"))
+	var cd_val := float(qg["cd"]) * maxf(0.4, 1.0 - st("qg_cd_reduce"))
+	if cd_val > 0.0:
+		dash_charges -= 1
+		if dash_charges == max_charges - 1:
+			dash_recharge = cd_val
+	else:
+		dash_charges = max_charges
+		dash_recharge = 0.0
 	var dir := move.normalized() if move.length() > 0.1 else facing
 	dash_hit.clear()
 	if qg.get("blink", false):
@@ -2188,7 +2193,7 @@ func hit_enemy(e: Enemy, base: float, tags: Array, knock_vec: Vector2, sid: Stri
 	if e.is_boss:
 		if float(pill_fx.get("boss_dmg_pct", 0.0)) > 0.0:
 			amount *= 1.0 + float(pill_fx["boss_dmg_pct"])
-		amount = _boss_guard(e, amount, emp)
+		amount = _boss_guard(e, amount, emp, bd)
 		if e.shield > 0.0:                               # 护盾：先吃伤害；Boss 破防（虚弱）时以双倍伤害打掉
 			var shm := (Data.T("blade_break_shield") if bd else 1.0) * (sk.shield_mult() if sk != null else 1.0) * (2.0 if tulong_on else 1.0)
 			var sd := amount * shm * (2.0 if e.weak_t > 0.0 else 1.0)
@@ -2216,18 +2221,23 @@ func hit_enemy(e: Enemy, base: float, tags: Array, knock_vec: Vector2, sid: Stri
 	return amount
 
 
-## Boss 护体罡气：罡气期间减伤 30%，并消耗罡气（催动攻击消耗 ×3）；罡气被打破后虚弱 8 秒（受伤 ×2），冷却 60 秒后以「聚气凝罡」招式重聚。
-func _boss_guard(e: Enemy, amount: float, emp: bool) -> float:
+## Boss 护体罡气：罡气期间减伤 30%，并消耗罡气（催动攻击 ×3；刀客霸刀/真霸刀额外 ×1.5）；罡气被打破后虚弱 8 秒（受伤 ×2），冷却 60 秒后以「聚气凝罡」招式重聚。
+func _boss_guard(e: Enemy, amount: float, emp: bool, bd: bool = false) -> float:
 	if e.weak_t > 0.0:
 		return amount * Data.T("break_dmg")
 	if e.guard <= 0.0:
 		return amount
-	e.guard -= amount * (Data.T("guard_empower_mult") if emp else 1.0)
+	var g_mult := Data.T("guard_empower_mult") if emp else 1.0
+	if bd or (school_id == "blade" and tb_t > 0.0):
+		g_mult *= Data.T("blade_guard_mult")
+	e.guard -= amount * g_mult
 	if e.guard <= 0.0:
 		e.guard = 0.0
 		e.weak_t = Data.T("break_t")
 		e.guard_regen = Data.T("guard_regen_t")
 		break_count += 1
+		if bd and st("t_podun") > 0.0:
+			stun_enemy(e, st("t_podun"))
 		Sfx.play("armor_break")
 		shake = maxf(shake, 9.0)
 		add_fx("text", e.pos + Vector2(0, -e.radius - 30), 1.4, {"text": "破罡！", "size": 30, "color": Color("#4fe0d0")})

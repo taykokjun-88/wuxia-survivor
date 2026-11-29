@@ -853,3 +853,51 @@ func craft_and_eat_perm(pid: String) -> Dictionary:
 	al["perm_eaten"] = eaten
 	_save_alchemy(al)
 	return {"ok": true, "count": cur + 1, "msg": "服下「%s」（%d / %d），根基永久增强！" % [str(pd["name"]), cur + 1, mx]}
+
+
+# ---------------------------------------------------------------------
+# 轻功解锁系统（初始仅「冲刺」；武馆银两学 3 门；隐藏剧情学 2 门）
+# ---------------------------------------------------------------------
+
+func unlocked_qinggong() -> Array:
+	var out: Array = ["dash"]
+	var raw: Variant = _meta().get("unlocked_qg", [])
+	if raw is Array:
+		for x in raw:
+			var s := str(x)
+			if Data.qinggong.has(s) and not out.has(s):
+				out.append(s)
+	return out
+
+
+func has_qinggong(qid: String) -> bool:
+	return unlocked_qinggong().has(qid)
+
+
+func unlock_qinggong(qid: String) -> bool:
+	if not Data.qinggong.has(qid):
+		return false
+	var list := unlocked_qinggong()
+	if list.has(qid):
+		return false
+	list.append(qid)
+	_meta()["unlocked_qg"] = list
+	save_data()
+	return true
+
+
+func buy_qinggong(qid: String) -> Dictionary:
+	if not Data.qinggong.has(qid):
+		return {"ok": false, "msg": "未知轻功"}
+	var qd: Dictionary = Data.qinggong[qid]
+	if str(qd.get("unlock", "")) != "dojo":
+		return {"ok": false, "msg": "此门轻功无法直接购买"}
+	if has_qinggong(qid):
+		return {"ok": false, "msg": "已经学会「%s」" % str(qd["name"])}
+	var cost := int(qd.get("cost_silver", 600))
+	if silver() < cost:
+		return {"ok": false, "msg": "银两不足（需要 %d，现有 %d）" % [cost, silver()]}
+	_meta()["silver"] = maxi(0, silver() - cost)
+	unlock_qinggong(qid)
+	return {"ok": true, "msg": "习得进阶轻功「%s」！出征时即可选用。" % str(qd["name"])}
+

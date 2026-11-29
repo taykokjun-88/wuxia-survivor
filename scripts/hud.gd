@@ -117,6 +117,7 @@ var alchemy_tab := "pills"
 var alchemy_status: Label
 var trials_panel: Control
 var trials_status: Label
+var qg_shop_panel: Control
 var settings_panel: Control
 var _dlg_body: Label = null
 var _dlg_full := ""
@@ -134,7 +135,7 @@ var end_base := ""
 const FEEDBACK_TYPES := ["bug", "balance", "idea", "other"]
 var school := "fist"          # 当前角色的流派
 var sel_starter := "chain_fist"
-var sel_qg := "tashue"
+var sel_qg := "dash"
 var sel_xinfa := ""
 var diff := {"count": 100, "hp": 100, "speed": 100}     # 难度（百分比，100 ~ 300，步长 10）
 
@@ -810,17 +811,20 @@ func _build_loadout() -> void:
 		b.pressed.connect(func(): sel_starter = id)
 		box.add_child(b)
 
-	# 轻功（6 选 1）
-	var qh_l := _label("轻功身法（6 选 1）", 15, Color("#e8c468"))
+	# 轻功（仅展示已学会的轻功；初始仅「冲刺」，武馆可银两研习 3 门，隐藏剧情习得 2 门）
+	var unlocked_qg := Save.unlocked_qinggong()
+	if not unlocked_qg.has(sel_qg):
+		sel_qg = "dash"
+	var qh_l := _label("轻功身法（已习得 %d/%d · 武馆可研习进阶轻功）" % [unlocked_qg.size(), Data.qinggong.size()], 15, Color("#e8c468"))
 	qh_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	box.add_child(qh_l)
 	var grid := GridContainer.new()
-	grid.columns = 2
+	grid.columns = 2 if unlocked_qg.size() > 1 else 1
 	grid.add_theme_constant_override("h_separation", 6)
 	grid.add_theme_constant_override("v_separation", 4)
 	box.add_child(grid)
 	var qgroup := ButtonGroup.new()
-	for id in Data.qinggong:
+	for id in unlocked_qg:
 		var qd: Dictionary = Data.qinggong[id]
 		var b := Button.new()
 		b.text = "%s　%s" % [qd["name"], qd["desc"]]
@@ -830,7 +834,7 @@ func _build_loadout() -> void:
 		b.add_theme_constant_override("icon_max_width", 26)
 		b.add_theme_constant_override("h_separation", 5)
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		b.custom_minimum_size = Vector2(248, 38)
+		b.custom_minimum_size = Vector2(502 if unlocked_qg.size() == 1 else 248, 38)
 		b.toggle_mode = true
 		b.button_group = qgroup
 		b.button_pressed = id == sel_qg
@@ -3126,56 +3130,70 @@ func _show_next_banter() -> void:
 	var pc := PanelContainer.new()
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var st := StyleBoxFlat.new()
-	st.bg_color = Color(0.08, 0.06, 0.05, 0.86)
-	st.border_color = Color(0.79, 0.64, 0.22, 0.78)
-	st.border_width_left = 4
-	st.border_width_top = 1
-	st.border_width_right = 1
-	st.border_width_bottom = 1
-	st.set_corner_radius_all(6)
-	st.content_margin_left = 12
-	st.content_margin_right = 16
-	st.content_margin_top = 8
-	st.content_margin_bottom = 8
+	st.bg_color = Color(0.05, 0.04, 0.03, 0.94)
+	st.border_color = Color("#f0c654")
+	st.border_width_left = 6
+	st.border_width_top = 2
+	st.border_width_right = 2
+	st.border_width_bottom = 2
+	st.set_corner_radius_all(8)
+	st.content_margin_left = 14
+	st.content_margin_right = 18
+	st.content_margin_top = 10
+	st.content_margin_bottom = 10
+	st.shadow_color = Color(0, 0, 0, 0.55)
+	st.shadow_size = 10
 	pc.add_theme_stylebox_override("panel", st)
-	pc.position = Vector2(310, 622)
-	pc.custom_minimum_size = Vector2(660, 64)
+	pc.position = Vector2(250, 94)
+	pc.custom_minimum_size = Vector2(780, 84)
 
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", 12)
+	row.add_theme_constant_override("separation", 14)
 	pc.add_child(row)
 
 	var ppath := str(item.get("portrait", ""))
 	var ptex := _load_tex(ppath) if ppath != "" else null
 	if ptex != null:
+		var pbox := PanelContainer.new()
+		pbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pbox.add_theme_stylebox_override("panel", _loadout_card_style(Color("#e8b949"), Color(0.10, 0.08, 0.06, 0.95), 2, 2, 2))
 		var tr := TextureRect.new()
 		tr.texture = ptex
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tr.custom_minimum_size = Vector2(48, 48)
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if ptex.get_width() > 160 else CanvasItem.TEXTURE_FILTER_NEAREST
+		tr.custom_minimum_size = Vector2(68, 68)
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(tr)
+		pbox.add_child(tr)
+		row.add_child(pbox)
 
 	var col_v := VBoxContainer.new()
 	col_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col_v.add_theme_constant_override("separation", 2)
-	var spk := _label(str(item.get("speaker", "")), 14, Color("#e8c870"))
+	col_v.add_theme_constant_override("separation", 4)
+	var spk_txt := str(item.get("speaker", ""))
+	var spk := _label("【剧情】" + (spk_txt if spk_txt != "" else "江湖传闻"), 16, Color("#ffe47a"))
+	spk.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	spk.add_theme_constant_override("outline_size", 3)
+	spk.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.92))
 	spk.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col_v.add_child(spk)
 	var line := Label.new()
 	line.text = str(item.get("text", ""))
-	line.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-	line.custom_minimum_size = Vector2(560, 0)
-	line.add_theme_font_size_override("font_size", 17)
-	line.add_theme_color_override("font_color", item.get("color", Color("#f7eed8")))
+	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	line.custom_minimum_size = Vector2(650, 0)
+	line.add_theme_font_size_override("font_size", 20)
+	line.add_theme_color_override("font_color", item.get("color", Color("#fff9e8")))
+	line.add_theme_constant_override("outline_size", 3)
+	line.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.92))
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col_v.add_child(line)
 	row.add_child(col_v)
 
 	add_child(pc)
 	_banter_panel = pc
-	_banter_t = clampf(2.4 + float(line.text.length()) * 0.045, 2.8, 4.2)
+	Sfx.play("ui_hover", 0.03, -6.0)
+	_banter_t = clampf(4.4 + float(line.text.length()) * 0.075, 5.0, 7.6)
 
 
 func clear_banter() -> void:
@@ -3500,6 +3518,124 @@ func _build_guide() -> void:
 	var brow := _center_row()
 	brow.add_child(back)
 	box.add_child(brow)
+
+
+# ---------------------------------------------------------------------
+# 武馆：轻功研习堂（银两学习 3 门进阶轻功 + 查看 2 门隐藏绝学线索）
+# ---------------------------------------------------------------------
+
+func hide_qg_shop() -> void:
+	if qg_shop_panel:
+		qg_shop_panel.queue_free()
+		qg_shop_panel = null
+
+
+func show_qg_shop(msg: String = "", is_err: bool = false) -> void:
+	hide_qg_shop()
+	var pb := _panel_box()
+	qg_shop_panel = pb[0]
+	var box: VBoxContainer = pb[1]
+	box.add_theme_constant_override("separation", 10)
+	var unlocked := Save.unlocked_qinggong()
+	box.add_child(_label("武馆 · 轻功研习堂（已习得 %d / %d）" % [unlocked.size(), Data.qinggong.size()], 30, Color("#ffe8a3")))
+	box.add_child(_label("当前银两：%d　　基础「冲刺」默认掌握；武馆可研习 3 门进阶身法，另有 2 门失传绝学需触发江湖奇遇方可习得。" % Save.silver(), 15, Color("#cfc6ae")))
+
+	var card_box := PanelContainer.new()
+	card_box.add_theme_stylebox_override("panel", _loadout_card_style(Color(0.82, 0.66, 0.26, 0.62), Color(0.08, 0.07, 0.06, 0.94), 1, 16, 12))
+	card_box.custom_minimum_size = Vector2(960, 0)
+	box.add_child(card_box)
+	var cv := VBoxContainer.new()
+	cv.add_theme_constant_override("separation", 8)
+	card_box.add_child(cv)
+
+	var h1 := _label("武馆传授 · 进阶轻功（银两研习）", 17, Color("#e8c468"))
+	h1.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	cv.add_child(h1)
+	for qid in Data.qinggong:
+		var qd: Dictionary = Data.qinggong[qid]
+		if str(qd.get("unlock", "")) != "dojo":
+			continue
+		var qid_s := str(qid)
+		var owned := Save.has_qinggong(qid_s)
+		var cost := int(qd.get("cost_silver", 600))
+		var row_pc := PanelContainer.new()
+		row_pc.add_theme_stylebox_override("panel", _loadout_card_style(
+			Color("#56d67a") if owned else Color(0.75, 0.62, 0.28, 0.65),
+			Color(0.08, 0.14, 0.09, 0.92) if owned else Color(0.11, 0.09, 0.07, 0.92), 1, 12, 8))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		row_pc.add_child(row)
+		var ic := Data.icon("qinggong", qid_s)
+		if ic != null:
+			var tr := TextureRect.new()
+			tr.texture = ic
+			tr.custom_minimum_size = Vector2(44, 44)
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			row.add_child(tr)
+		var iv := VBoxContainer.new()
+		iv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		iv.add_theme_constant_override("separation", 2)
+		var nl := _label("%s　（冷却 %.1f 秒 · 耗内 %d）" % [str(qd["name"]), float(qd["cd"]), int(qd["cost"])], 16, Color("#9ad0a0") if owned else Color("#ffe8a3"))
+		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		iv.add_child(nl)
+		var dl := _label(str(qd["desc"]), 13, Color("#dfd6be"))
+		dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		iv.add_child(dl)
+		row.add_child(iv)
+		var btn := _button("已习得" if owned else "研习（%d 银）" % cost, Vector2(148, 38), 15)
+		btn.disabled = owned or Save.silver() < cost
+		if not owned and Save.silver() >= cost:
+			btn.add_theme_color_override("font_color", Color("#fff6da"))
+			_gear_card_apply_style(btn, Color("#e8b949"), Color("#7c241b"), 2)
+		btn.pressed.connect(func():
+			var res := Save.buy_qinggong(qid_s)
+			Sfx.play("ui_confirm" if bool(res["ok"]) else "ui_cancel", 0.04, -3.0)
+			if bool(res["ok"]):
+				sel_qg = qid_s
+			show_qg_shop(str(res["msg"]), not bool(res["ok"])))
+		row.add_child(btn)
+		cv.add_child(row_pc)
+
+	var h2 := _label("江湖奇遇 · 隐藏绝学（触发特定隐藏剧情习得）", 17, Color("#c898ff"))
+	h2.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	cv.add_child(h2)
+	for qid in Data.qinggong:
+		var qd: Dictionary = Data.qinggong[qid]
+		if str(qd.get("unlock", "")) != "story":
+			continue
+		var qid_s := str(qid)
+		var owned := Save.has_qinggong(qid_s)
+		var row_pc := PanelContainer.new()
+		row_pc.add_theme_stylebox_override("panel", _loadout_card_style(
+			Color("#c898ff") if owned else Color(0.45, 0.38, 0.52, 0.55),
+			Color(0.12, 0.09, 0.16, 0.92) if owned else Color(0.07, 0.06, 0.09, 0.85), 1, 12, 7))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		row_pc.add_child(row)
+		var iv := VBoxContainer.new()
+		iv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		iv.add_theme_constant_override("separation", 2)
+		var title_s := "%s　【已习得】" % str(qd["name"]) if owned else "？？？　【隐藏绝学 · 未习得】"
+		var desc_s := str(qd["desc"]) if owned else ("奇遇线索：" + str(qd.get("hint", "在江湖历练中探寻隐秘奇遇")))
+		var nl := _label(title_s, 15, Color("#e4c2ff") if owned else Color("#9e94ad"))
+		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		iv.add_child(nl)
+		var dl := _label(desc_s, 13, Color("#dfd6be") if owned else Color("#8f869e"))
+		dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		iv.add_child(dl)
+		row.add_child(iv)
+		cv.add_child(row_pc)
+
+	var st_lbl := _label(msg, 15, Color("#f08070") if is_err else Color("#9ad0a0"))
+	st_lbl.custom_minimum_size = Vector2(0, 22)
+	box.add_child(st_lbl)
+	var back := _button("返回村子  [Esc]", Vector2(180, 42), 17)
+	back.pressed.connect(func(): modal_closed.emit())
+	var brow := _center_row()
+	brow.add_child(back)
+	box.add_child(brow)
+	qg_shop_panel.visible = true
 
 
 # ---------------------------------------------------------------------

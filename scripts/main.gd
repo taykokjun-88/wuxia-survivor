@@ -865,7 +865,9 @@ func _talk(npc: Dictionary) -> void:
 				Save.mark_last_run_seen()
 				if react != "":
 					greet = react + "\n\n" + greet
-			opts = cc["opts"]
+			opts = (cc["opts"] as Array).duplicate()
+			if Save.is_cleared("taohua") and not Save.has_qinggong("suodi"):
+				opts.push_front({"label": "【隐藏奇遇】奇门秘录 · 缩步移形", "action": "story_qg_suodi"})
 		"herbalist":
 			Save.mark_story_flag("herbalist_visited")
 			var al := Save.alchemy()
@@ -884,8 +886,9 @@ func _talk(npc: Dictionary) -> void:
 			var free_pts: int = Meta.points_total(int(mp["level"])) - Meta.points_used(Save.meta_alloc())
 			var free_t: int = Talents.total_points(int(mp["level"])) - Talents.spent(Save.meta_talents(), Save.school())
 			var c_cnt := Trials.claimable_count()
-			greet += "\n\n如今属性与天赋按 [C] 随时可调；武馆专门留作「演武试招」与「武道试炼悬赏」！你当前局外 Lv%d，未分配属性点 %d、天赋点 %d。" % [mp["level"], free_pts, free_t]
+			greet += "\n\n武馆可进行「木人桩演武」「武道试炼」与「进阶轻功研习」；属性与天赋按 [C] 随时可调。你当前局外 Lv%d，银两 %d（未分配属性点 %d、天赋点 %d）。" % [mp["level"], Save.silver(), free_pts, free_t]
 			opts = [
+				{"label": "轻功研习堂（银两学习 3 门进阶轻功）", "action": "qg_shop"},
 				{"label": "演武试招（木人桩 · 实测秒伤与合璧手感）", "action": "dojo"},
 				{"label": "武道试炼 · 悬赏榜" + ("（%d 项可领奖！）" % c_cnt if c_cnt > 0 else ""), "action": "trials"},
 				{"label": "打开角色状态（属性 / 天赋 / 装备）[C]", "action": "meta"},
@@ -900,6 +903,8 @@ func _talk(npc: Dictionary) -> void:
 				{"label": "告辞", "action": "close"}]
 		"sage":
 			opts = [{"label": "翻阅江湖手札（玩法 / 招式 / 心法 / 轻功）", "action": "guide"}, {"label": "告辞", "action": "close"}]
+			if Save.is_cleared("guangming") and not Save.has_qinggong("lingshe"):
+				opts.push_front({"label": "【隐藏奇遇】古卷残页 · 游蛇步法", "action": "story_qg_lingshe"})
 		_:
 			opts = [{"label": "告辞", "action": "close"}]
 	_dlg(npc, greet, opts)
@@ -983,7 +988,21 @@ func _on_dialog_option(i: int) -> void:
 			hud.hide_dialog()
 			state = State.TOWN
 			_on_switch_char()
-		"gear", "enhance", "alchemy", "meta", "dojo", "trials", "settings", "quit_desktop", "board", "feedback", "guide", "logout":
+		"story_qg_lingshe":
+			Save.unlock_qinggong("lingshe")
+			hud.sel_qg = "lingshe"
+			Sfx.play("ui_confirm", 0.04, -2.0)
+			_dlg(dialog_npc,
+				"茶馆老包神秘一笑，从茶案暗格取出一卷泛黄蛇皮残谱：\n\n「你既已闯过赤焰巅，这门失传百年的「游蛇巧步」便托付于你！此身法灵动诡变，冷却仅 1 秒、极省内力，更能凭本能闪避三成来袭杀招——出征时便可施展！」",
+				[{"label": "多谢老前辈厚赐！（已习得「游蛇巧步」）", "action": "close"}])
+		"story_qg_suodi":
+			Save.unlock_qinggong("suodi")
+			hud.sel_qg = "suodi"
+			Sfx.play("ui_confirm", 0.04, -2.0)
+			_dlg(dialog_npc,
+				"老村长郑重捧出一册藏于村中暗匣的奇门竹简：\n\n「少侠竟能破除海棠屿八卦迷阵，足见天资绝伦！此乃先祖留下的无上轻功「缩步移形」——借奇门步法瞬移突进，全无冷却掣肘，落点更能震荡群敌。今日赠予少侠，望护江湖安宁！」",
+				[{"label": "晚辈定不负重托！（已习得「缩步移形」）", "action": "close"}])
+		"gear", "enhance", "alchemy", "meta", "dojo", "trials", "qg_shop", "settings", "quit_desktop", "board", "feedback", "guide", "logout":
 			hud.hide_dialog()
 			state = State.TOWN
 			match act:
@@ -993,6 +1012,9 @@ func _on_dialog_option(i: int) -> void:
 				"meta": _open_meta()
 				"dojo": _enter_dojo()
 				"trials": _open_trials()
+				"qg_shop":
+					_open_modal()
+					hud.show_qg_shop()
 				"settings":
 					_open_modal()
 					hud.show_settings()
@@ -1222,6 +1244,7 @@ func _close_modal() -> void:
 	hud.hide_smith()
 	hud.hide_alchemy()
 	hud.hide_trials()
+	hud.hide_qg_shop()
 	hud.hide_settings()
 	hud.hide_guide()
 	state = modal_return
