@@ -4629,7 +4629,9 @@ func _tick_tongren(dt: float) -> void:
 			var bp := ea.pos if not ea.alive else eb.pos
 			add_fx("ring", bp, 0.4, {"r0": 16.0, "r1": 120.0, "color": Color("#b8e4ff", 0.95)})
 			add_fx("text", bp + Vector2(0, -40), 1.2, {"text": "银链爆裂！", "size": 22, "color": Color("#c8eeff")})
-			area_hit(bp, 120.0, 65.0, ["array"], 180.0, "tongren_chain")
+			for e2 in enemies:
+				if e2.alive and e2.pos.distance_to(bp) <= 120.0 + e2.radius:
+					hit_enemy(e2, 65.0, ["array"], (e2.pos - bp).normalized() * 180.0, "tongren_chain")
 			continue
 		if ea.pos.distance_to(eb.pos) > max_cdist * 1.35:
 			continue
@@ -4705,7 +4707,7 @@ func _draw_tongren() -> void:
 	if not tr_on:
 		return
 	var font := ThemeDB.fallback_font
-	# 1. 玄铜阵眼（地面金色梵文环 + 进度圆弧 + 离屏方向箭头）
+	# 1. 玄铜阵眼（地面金色佛印环 + 进度圆弧 + 离屏方向箭头）
 	if tr_bell_active:
 		var need_t := float(tr_cfg.get("bell_need_t", 3.2))
 		var p := clampf(tr_bell_prog / maxf(0.1, need_t), 0.0, 1.0)
