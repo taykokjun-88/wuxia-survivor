@@ -397,6 +397,8 @@ static func npc_has_alert(npc_id: String) -> bool:
 		"herbalist":
 			var al := Save.alchemy()
 			return (al["pills"] as Dictionary).is_empty() and Save.silver() >= 60 and not Save.story_flag("herbalist_visited")
+		"master":
+			return Trials.claimable_count() > 0
 		"clerk":
 			return not Save.is_cleared("tongren") and (not rescued or thanked)
 	return false

@@ -608,6 +608,71 @@ func mark_last_run_seen() -> void:
 	save_data()
 
 
+## 武馆试炼统计与领奖（按角色本地存档）
+func mark_trial_stat(stat_key: String, val: float = 1.0) -> void:
+	var st: Variant = data.get("story", {})
+	if not st is Dictionary:
+		st = {}
+	var k := _story_key()
+	var cd: Variant = (st as Dictionary).get(k, {})
+	if not cd is Dictionary:
+		cd = {}
+	var ts: Variant = (cd as Dictionary).get("trial_stats", {})
+	if not ts is Dictionary:
+		ts = {}
+	if val > float((ts as Dictionary).get(stat_key, 0.0)):
+		(ts as Dictionary)[stat_key] = val
+		(cd as Dictionary)["trial_stats"] = ts
+		(st as Dictionary)[k] = cd
+		data["story"] = st
+		save_data()
+
+
+func trial_stat(stat_key: String) -> float:
+	var ts: Variant = _story_dict().get("trial_stats", {})
+	return float((ts as Dictionary).get(stat_key, 0.0)) if ts is Dictionary else 0.0
+
+
+func is_trial_claimed(id: String) -> bool:
+	var tc: Variant = _story_dict().get("trial_claimed", {})
+	return bool((tc as Dictionary).get(id, false)) if tc is Dictionary else false
+
+
+func claim_trial(id: String) -> Dictionary:
+	var t := Trials.def_of(id)
+	if t.is_empty():
+		return {"ok": false, "msg": "未知试炼"}
+	if is_trial_claimed(id):
+		return {"ok": false, "msg": "该试炼奖励已领取"}
+	if not Trials.is_done(id):
+		return {"ok": false, "msg": "尚未达成该试炼条件"}
+	var st: Variant = data.get("story", {})
+	if not st is Dictionary:
+		st = {}
+	var k := _story_key()
+	var cd: Variant = (st as Dictionary).get(k, {})
+	if not cd is Dictionary:
+		cd = {}
+	var tc: Variant = (cd as Dictionary).get("trial_claimed", {})
+	if not tc is Dictionary:
+		tc = {}
+	(tc as Dictionary)[id] = true
+	(cd as Dictionary)["trial_claimed"] = tc
+	(st as Dictionary)[k] = cd
+	data["story"] = st
+	var s_add := int(t.get("silver", 0))
+	if s_add > 0:
+		var m := _meta()
+		m["silver"] = int(m.get("silver", 0)) + s_add
+		if Net.logged_in():
+			Net.silver += s_add
+	var hb: Dictionary = t.get("herbs", {})
+	if not hb.is_empty():
+		add_herbs(hb)
+	save_data()
+	return {"ok": true, "msg": "领取成功：%s！" % Trials.reward_text(t)}
+
+
 # ---------------------------------------------------------------------
 # 竹溪村药铺：草药 / 出征丹 / 随身药葫芦 / 洗髓仙丹（按角色本地存档）
 # ---------------------------------------------------------------------

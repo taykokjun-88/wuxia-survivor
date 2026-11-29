@@ -177,6 +177,12 @@ var tr_broke_count := 0              # 本局击破阵眼次数
 var tr_palm_t := 6.5
 var tr_palms: Array = []             # 三阶金阵：地面佛掌印预警 [{pos, r, t, dur}]
 var tr_chains: Array = []            # 二阶银阵：流光银人之间的银电佛链 [{a, b, cd}]
+var dojo_mode := false               # 武馆演武木人桩模式（无波次、不死木桩、实时 5s DPS）
+var dojo_preset := "single"          # single=单木桩 / armor=重甲桩(40%甲) / crowd=五连群桩
+var dojo_hits: Array = []            # [[time, dmg], ...] 滑动 5 秒窗口
+var dojo_dps := 0.0
+var dojo_peak_dps := 0.0
+var dojo_total_dmg := 0.0
 var hp := 100.0
 var neili := 100.0
 var still_t := 0.0                # 连续站立不动的时间（入定）
@@ -424,6 +430,12 @@ func start_run(p_starter: String = "chain_fist", p_qinggong: String = "tashue", 
 	tr_palm_t = float(tr_cfg.get("palm_cd", 6.5))
 	tr_palms.clear()
 	tr_chains.clear()
+	dojo_mode = false
+	dojo_preset = "single"
+	dojo_hits.clear()
+	dojo_dps = 0.0
+	dojo_peak_dps = 0.0
+	dojo_total_dmg = 0.0
 	spear_qs = 0.0
 	spear_gs = 0.0
 	spear_combo = 0
@@ -749,6 +761,8 @@ func _apply_synergies() -> void:
 			add_fx("ring", player_pos, 0.55, {"r0": 18.0, "r1": 120.0, "color": Color("#ffd866", 0.9)})
 			add_fx("text", player_pos + Vector2(0, -118), 1.6, {"text": "★ 合璧 · %s！" % str(h["name"]), "size": 30, "color": Color("#ffe066")})
 			banter_emitted.emit(str(Data.schools.get(school_id, {}).get("name", "少侠")), Story.harmony_line(school_id, str(h["name"])), "res://assets/char_select/%s.png" % school_id, Color("#ffe288"))
+			if not dojo_mode:
+				Save.mark_trial_stat("harmony_seen", 1.0)
 			shake = maxf(shake, 6.5)
 	for d in defs:
 		var sd: Dictionary = d.get("stats", {})
@@ -973,6 +987,8 @@ func step(dt: float) -> void:
 	_tick_spear(dt)
 	_tick_bagua(dt)
 	_tick_tongren(dt)
+	if dojo_mode:
+		_tick_dojo(dt)
 	_spawn(dt)
 	_update_props(dt)
 	_rebuild_grid()
@@ -1293,6 +1309,8 @@ func set_difficulty(d: Dictionary) -> void:
 
 
 func _spawn(dt: float) -> void:
+	if dojo_mode:
+		return
 	# 刷怪速度：开局很慢，随时间按曲线提高，到大 Boss 现身时达到 spawn_peak；同屏总数另有上限（max_enemies）
 	var span := maxf(60.0, float(_timeline()["final"]["t"]))
 	var prog := clampf(time / span, 0.0, 1.3)
@@ -2128,6 +2146,10 @@ func hit_enemy(e: Enemy, base: float, tags: Array, knock_vec: Vector2, sid: Stri
 	if sk != null and float(sk.mods["heal"]) > 0.0:
 		hp = minf(st("max_hp"), hp + minf(0.6 * heal_mult(), amount * float(sk.mods["heal"]) * heal_mult()))       # 吸血要克制：每次命中最多回 0.6
 	skill_dmg[sid] = float(skill_dmg.get(sid, 0.0)) + amount
+	if dojo_mode and amount > 0.0:
+		dojo_hits.append([time, amount])
+		dojo_total_dmg += amount
+		e.hp = e.max_hp
 	if sid == "dugu" and sk is SwordSkills.Dugu:
 		(sk as SwordSkills.Dugu).note_hit(e)
 	if crit and school_id == "fist" and sk != null and not sk.free_cast and fist_qi_crit_t <= 0.0:       # 暴击多攒一点（每 0.3 秒最多一次）
@@ -4692,6 +4714,7 @@ func _shatter_tr_bell() -> void:
 	tr_bell_cd = float(tr_cfg.get("interval", 45.0))
 	tr_shatter_t = 8.0
 	tr_broke_count += 1
+	Save.mark_trial_stat("max_tr_broke", float(tr_broke_count))
 	tr_stacks = mini(int(tr_cfg.get("max_stacks", 5)), tr_stacks + 1)
 	var stun_r := float(tr_cfg.get("bell_r", 250.0)) * 2.2
 	for e in enemies:
@@ -4746,4 +4769,79 @@ func _draw_tongren() -> void:
 		Depth.upright(self, pp)
 		draw_string(font, pp + Vector2(-22.0, 8.0), "佛印", HORIZONTAL_ALIGNMENT_CENTER, 44.0, 18, Color("#fff2b8", 0.9))
 		Depth.flat(self)
+
+
+# =====================================================================
+# 武馆演武场：玄铁木人桩实测模式（单桩 / 重甲桩 / 五连群桩 + 实时 5s DPS）
+# =====================================================================
+
+func start_dojo(starter_id: String, qinggong_id: String, xinfa_id: String = "", preset: String = "single") -> void:
+	start_run(starter_id, qinggong_id, "black_wind", {}, xinfa_id)
+	dojo_mode = true
+	god = true
+	tr_on = false
+	bagua_on = false
+	boss_deadline = -1.0
+	enemies.clear()
+	bosses.clear()
+	set_dojo_preset(preset)
+	add_fx("text", player_pos + Vector2(0, -108), 2.4, {"text": "★ 欢迎来到竹溪武馆演武场！按 1/2/3 切桩 · U 升级凑招 · R 重置", "size": 22, "color": Color("#ffe48c")})
+
+
+func set_dojo_preset(preset: String) -> void:
+	dojo_preset = preset
+	enemies.clear()
+	bosses.clear()
+	var offsets: Array = []
+	match preset:
+		"armor":
+			offsets = [Vector2(170, 0)]
+		"crowd":
+			offsets = [Vector2(165, 0), Vector2(245, -75), Vector2(245, 75), Vector2(115, -90), Vector2(115, 90)]
+		_:
+			offsets = [Vector2(170, 0)]
+	var kind_id := "tr_tongren" if preset == "armor" else "th_jiguan"
+	for off in offsets:
+		var e := _spawn_enemy(kind_id, player_pos + (off as Vector2))
+		e.max_hp = 9999999.0
+		e.hp = e.max_hp
+		e.speed = 0.0
+		e.damage = 0.0
+		e.defense = 0.40 if preset == "armor" else 0.0
+		e.radius = 24.0
+		e.behavior = "chase"
+		e.mskill = ""
+	reset_dojo_stats()
+
+
+func reset_dojo_stats() -> void:
+	dojo_hits.clear()
+	dojo_dps = 0.0
+	dojo_peak_dps = 0.0
+	dojo_total_dmg = 0.0
+	skill_dmg.clear()
+	gourd_cd = 0.0
+	gourd_charges = maxi(gourd_charges, 3)
+
+
+func _tick_dojo(_dt: float) -> void:
+	var cut := time - 5.0
+	var keep: Array = []
+	var s := 0.0
+	for h in dojo_hits:
+		if float(h[0]) >= cut:
+			keep.append(h)
+			s += float(h[1])
+	dojo_hits = keep
+	dojo_dps = s / 5.0 if not dojo_hits.is_empty() else 0.0
+	if dojo_dps > dojo_peak_dps:
+		dojo_peak_dps = dojo_dps
+		if dojo_peak_dps >= 500.0:
+			Save.mark_trial_stat("max_dojo_dps", dojo_peak_dps)
+	for e in enemies:
+		if e.alive:
+			e.hp = e.max_hp
+			e.speed = 0.0
+			e.knock = Vector2.ZERO
+
 

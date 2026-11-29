@@ -114,6 +114,8 @@ var smith_status: Label
 var alchemy_panel: Control
 var alchemy_tab := "pills"
 var alchemy_status: Label
+var trials_panel: Control
+var trials_status: Label
 var _dlg_body: Label = null
 var _dlg_full := ""
 var _dlg_shown := 0.0
@@ -3146,6 +3148,103 @@ func _build_guide() -> void:
 	box.add_child(brow)
 
 
+# ---------------------------------------------------------------------
+# 武馆：武道试炼 · 悬赏榜（对应未来 Steam 成就）
+# ---------------------------------------------------------------------
+
+func hide_trials() -> void:
+	if trials_panel:
+		trials_panel.queue_free()
+		trials_panel = null
+
+
+func show_trials(msg: String = "", is_err: bool = false) -> void:
+	hide_trials()
+	var pb := _panel_box()
+	trials_panel = pb[0]
+	var box: VBoxContainer = pb[1]
+	box.add_theme_constant_override("separation", 10)
+
+	var done_cnt := 0
+	for t0 in Trials.LIST:
+		if Trials.is_done(str(t0["id"])):
+			done_cnt += 1
+	box.add_child(_label("武道试炼 · 悬赏榜（%d / %d 已达成）" % [done_cnt, Trials.LIST.size()], 32, Color("#ffe8a3")))
+	box.add_child(_label("完成江湖历练与武馆试锋即可领取银两与珍稀草药；全试炼将来直接对接 Steam 成就系统。", 15, Color("#cfc6ae")))
+
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(960, 420)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var list_v := VBoxContainer.new()
+	list_v.add_theme_constant_override("separation", 8)
+	sc.add_child(list_v)
+	box.add_child(sc)
+
+	for t in Trials.LIST:
+		var tid := str(t["id"])
+		var done := Trials.is_done(tid)
+		var claimed := Save.is_trial_claimed(tid)
+		var pc := PanelContainer.new()
+		var st := StyleBoxFlat.new()
+		st.bg_color = Color(0.11, 0.14, 0.10, 0.92) if (done and not claimed) else Color(0.10, 0.08, 0.07, 0.88)
+		st.border_color = Color("#7ee898") if (done and not claimed) else (Color("#c9a227", 0.55) if claimed else Color(0.45, 0.40, 0.32, 0.55))
+		st.set_border_width_all(2 if (done and not claimed) else 1)
+		st.set_corner_radius_all(6)
+		st.content_margin_left = 14
+		st.content_margin_right = 14
+		st.content_margin_top = 8
+		st.content_margin_bottom = 8
+		pc.add_theme_stylebox_override("panel", st)
+		pc.custom_minimum_size = Vector2(932, 68)
+
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 14)
+		pc.add_child(row)
+
+		var cat_l := _label("【%s】" % str(t["cat"]), 15, Color("#ffd866"))
+		cat_l.custom_minimum_size = Vector2(68, 0)
+		row.add_child(cat_l)
+
+		var mid := VBoxContainer.new()
+		mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mid.add_theme_constant_override("separation", 2)
+		var tl := _label(str(t["title"]), 18, Color("#ffe8a3") if done else Color("#dfd6be"))
+		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		mid.add_child(tl)
+		var dl := _label("%s　·　奖励：%s" % [str(t["desc"]), Trials.reward_text(t)], 14, Color("#c8bea6"))
+		dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		mid.add_child(dl)
+		row.add_child(mid)
+
+		if claimed:
+			var cl := _label("已领取", 16, Color("#9ad0a0"))
+			cl.custom_minimum_size = Vector2(124, 0)
+			row.add_child(cl)
+		elif done:
+			var cb := _button("领取奖励", Vector2(124, 38), 16)
+			cb.add_theme_color_override("font_color", Color("#90f0a4"))
+			cb.pressed.connect(func():
+				var res := Save.claim_trial(tid)
+				Sfx.play("level_up" if bool(res["ok"]) else "gear_fail")
+				show_trials(str(res["msg"]), not bool(res["ok"])))
+			row.add_child(cb)
+		else:
+			var ul := _label("未达成", 15, Color("#8d8670"))
+			ul.custom_minimum_size = Vector2(124, 0)
+			row.add_child(ul)
+		list_v.add_child(pc)
+
+	trials_status = _label(msg, 15, Color("#f08070") if is_err else Color("#9ad0a0"))
+	trials_status.custom_minimum_size = Vector2(0, 22)
+	box.add_child(trials_status)
+	var back := _button("返回  [Esc]", Vector2(180, 42), 18)
+	back.pressed.connect(func(): modal_closed.emit())
+	var brow := _center_row()
+	brow.add_child(back)
+	box.add_child(brow)
+	trials_panel.visible = true
+
+
 ## 村子里的提示：顶部水墨匾额 / 左上可点侠客名帖 + 主线指引 / 右上快捷直达 / 底部操作条
 func show_town_hud(on: bool) -> void:
 	if town_layer == null:
@@ -4176,6 +4275,15 @@ func _draw_hud() -> void:
 		canvas.draw_rect(Rect2(px, by + 4.0, pw, 24.0), Color(0.08, 0.06, 0.05, 0.84))
 		canvas.draw_rect(Rect2(px, by + 4.0, pw, 24.0), pcol, false, 1.5)
 		canvas.draw_string(font, Vector2(px, by + 21.0), full, HORIZONTAL_ALIGNMENT_CENTER, pw, 14, Color("#fff2cc"))
+
+	if w.dojo_mode:
+		var m_lbl := "单木桩" if w.dojo_preset == "single" else ("重甲桩（40%甲）" if w.dojo_preset == "armor" else "五连群桩")
+		var dw := 540.0
+		var dx := vw * 0.5 - dw * 0.5
+		canvas.draw_rect(Rect2(dx, 48.0, dw, 58.0), Color(0.08, 0.06, 0.05, 0.88))
+		canvas.draw_rect(Rect2(dx, 48.0, dw, 58.0), Color("#d4aa3a"), false, 2.0)
+		canvas.draw_string(font, Vector2(dx, 70.0), "演武场 · %s　|　5秒秒伤：%.0f /s　|　峰值：%.0f /s" % [m_lbl, w.dojo_dps, w.dojo_peak_dps], HORIZONTAL_ALIGNMENT_CENTER, dw, 16, Color("#ffe89c"))
+		canvas.draw_string(font, Vector2(dx, 95.0), "[1]单桩 [2]重甲桩 [3]五连桩  ·  [U]升级凑招  ·  [R]重置统计  ·  [Esc]回竹溪村", HORIZONTAL_ALIGNMENT_CENTER, dw, 13, Color("#cfc6ae"))
 
 	# 装备栏：技能 / 心法 / 轻功（Tab 展开 / 收起；收起时只显示图标，不挡视线）
 	if not hud_expanded:

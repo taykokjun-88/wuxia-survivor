@@ -208,6 +208,20 @@ func _unhandled_input(event: InputEvent) -> void:
 			if hud.boss_intro_active() and event.is_action_pressed("ui_accept"):
 				hud.hide_boss_intro()
 				get_viewport().set_input_as_handled()
+			elif world.dojo_mode and event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_1, KEY_2, KEY_3, KEY_R, KEY_U]:
+				match event.keycode:
+					KEY_1: world.set_dojo_preset("single")
+					KEY_2: world.set_dojo_preset("armor")
+					KEY_3: world.set_dojo_preset("crowd")
+					KEY_R: world.reset_dojo_stats()
+					KEY_U:
+						world.pending_levels += 1
+						_check_pending()
+				get_viewport().set_input_as_handled()
+			elif world.dojo_mode and event.is_action_pressed("ui_cancel"):
+				world.dojo_mode = false
+				_enter_town()
+				get_viewport().set_input_as_handled()
 			elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_Q:
 				world.use_gourd()
 				get_viewport().set_input_as_handled()
@@ -841,8 +855,14 @@ func _talk(npc: Dictionary) -> void:
 			var mp := Meta.progress(Save.meta_exp())
 			var free_pts: int = Meta.points_total(int(mp["level"])) - Meta.points_used(Save.meta_alloc())
 			var free_t: int = Talents.total_points(int(mp["level"])) - Talents.spent(Save.meta_talents(), Save.school())
-			greet += "\n\n你现在是局外 Lv%d，未分配属性点 %d、天赋点 %d。" % [mp["level"], free_pts, free_t]
-			opts = [{"label": "属性与天赋（角色成长）", "action": "meta"}, {"label": "告辞", "action": "close"}]
+			var c_cnt := Trials.claimable_count()
+			greet += "\n\n如今属性与天赋按 [C] 随时可调；武馆专门留作「演武试招」与「武道试炼悬赏」！你当前局外 Lv%d，未分配属性点 %d、天赋点 %d。" % [mp["level"], free_pts, free_t]
+			opts = [
+				{"label": "演武试招（木人桩 · 实测秒伤与合璧手感）", "action": "dojo"},
+				{"label": "武道试炼 · 悬赏榜" + ("（%d 项可领奖！）" % c_cnt if c_cnt > 0 else ""), "action": "trials"},
+				{"label": "打开角色状态（属性 / 天赋 / 装备）[C]", "action": "meta"},
+				{"label": "告辞", "action": "close"},
+			]
 		"innkeeper":
 			var online := Net.configured() and Net.logged_in()
 			opts = [{"label": "江湖排行榜" + ("" if online else "（需要登录）"), "action": "board", "enabled": online},
@@ -929,7 +949,7 @@ func _on_dialog_option(i: int) -> void:
 			hud.hide_dialog()
 			state = State.TOWN
 			_on_switch_char()
-		"gear", "enhance", "alchemy", "meta", "board", "feedback", "guide", "logout":
+		"gear", "enhance", "alchemy", "meta", "dojo", "trials", "board", "feedback", "guide", "logout":
 			hud.hide_dialog()
 			state = State.TOWN
 			match act:
@@ -937,12 +957,44 @@ func _on_dialog_option(i: int) -> void:
 				"enhance": _open_smith()
 				"alchemy": _open_alchemy()
 				"meta": _open_meta()
+				"dojo": _enter_dojo()
+				"trials": _open_trials()
 				"board": _open_board()
 				"feedback": _open_feedback()
 				"guide":
 					_open_modal()
 					hud.show_guide()
 				"logout": _on_account_requested()
+
+
+func _enter_dojo() -> void:
+	var sc := Save.school() if Save.school() != "" else "fist"
+	var starter := Save.last_starter()
+	if starter == "" or not Data.skills.has(starter) or str(Data.skills[starter].get("school", "")) != sc:
+		for sid in Data.skills:
+			var sd: Dictionary = Data.skills[sid]
+			if bool(sd.get("starter", false)) and str(sd.get("school", "")) == sc:
+				starter = str(sid)
+				break
+	if starter == "":
+		starter = "chain_fist"
+	Build.apply_to(world, Save.meta_alloc(), Save.meta_talents(), Save.equip(), sc)
+	world.meta_level = int(Meta.progress(Save.meta_exp())["level"])
+	hud.clear_banter()
+	hud.hide_boss_intro()
+	stage_bgm = "town"
+	world.start_dojo(starter, "tashue", "", "single")
+	var al := Save.alchemy()
+	world.setup_alchemy("", int(al["gourd_lv"]), str(al["gourd_brew"]))
+	_show_game(true)
+	state = State.PLAY
+
+
+func _open_trials() -> void:
+	if state != State.TOWN:
+		return
+	_open_modal()
+	hud.show_trials()
 
 
 func _on_town_quick_action(act: String) -> void:
@@ -1135,6 +1187,7 @@ func _close_modal() -> void:
 	hud.hide_gear()
 	hud.hide_smith()
 	hud.hide_alchemy()
+	hud.hide_trials()
 	hud.hide_guide()
 	state = modal_return
 	if modal_return == State.LOADOUT:
