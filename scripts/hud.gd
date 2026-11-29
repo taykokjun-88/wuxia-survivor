@@ -4759,21 +4759,71 @@ func _draw_hud() -> void:
 	canvas.draw_string(font, Vector2(0, 14), "Lv %d　经验 %d / %d　（%d%%）" % [w.level, w.exp_now, w.exp_next, int(exp_frac * 100.0)],
 		HORIZONTAL_ALIGNMENT_CENTER, vw, 13, Color("#2a1d05"))
 
-	# 半透明宣纸底板：地图是深色的，HUD 的深色文字要有底
-	var plate_h := 140.0 - 22.0 + 20.0 + w.skills.size() * (ICON + 14.0) + 8.0 + 20.0 + w.xinfa.size() * 26.0 + w.synergies.size() * 19.0 + 4.0 + 26.0 + _shi_extra_h()
+	# 职业专属状态栏（缩小 / 展示：武者 / 剑侠 / 剑侠·无迹九变 / 刀客 / 杨家将）
+	var hud_key := "dugu" if (w.school_id == "sword" and w.skills.has("dugu")) else w.school_id
+	var plate_h := 178.0 + 20.0 + w.skills.size() * (ICON + 12.0) + 8.0 + 20.0 + w.xinfa.size() * 24.0 + w.synergies.size() * 19.0 + 4.0 + 48.0 + _shi_extra_h()
+	plate_h = maxf(plate_h, 430.0)
 	if not hud_expanded:
-		plate_h = 108.0 - 22.0 + ICON + 6.0 + (30.0 if not w.xinfa.is_empty() else 0.0) + 20.0 + (22.0 if w.skills.has("dugu") else 0.0)
-	_plate(Rect2(6, 22, 292, plate_h))
+		var c_tex := _load_tex("res://assets/ui/hud/hud_compact_%s.png" % hud_key)
+		var c_rect := Rect2(8.0, 22.0, 282.0, 96.0)
+		if c_tex != null:
+			canvas.draw_texture_rect(c_tex, c_rect, false)
+		else:
+			_plate(c_rect)
+	else:
+		var e_tex := _load_tex("res://assets/ui/hud/hud_expanded_%s.png" % hud_key)
+		var e_rect := Rect2(6.0, 20.0, 296.0, plate_h)
+		if e_tex != null:
+			canvas.draw_texture_rect(e_tex, e_rect, false)
+		else:
+			_plate(e_rect)
 	_plate(Rect2(vw * 0.5 - 70.0, 22, 140, 40))
 	_plate(Rect2(vw - 176.0, 22, 170, 30))
 	_plate(Rect2(6, canvas.size.y - 40.0, 700, 34))
 	_draw_minimap(Vector2(vw - 176.0, 58.0), 164.0)
 	var max_hp := w.st("max_hp")
 	var max_n := w.st("max_neili")
-	_bar(Vector2(16, 26), Vector2(236, 20), w.hp / max_hp, GameWorld.VERMILION, "气血 %d/%d" % [int(w.hp), int(max_hp)])
 	var realm := w.realm()
 	var realm_col: Color = [Color("#6f86a8"), Color("#3aa6a0"), Color("#3fe0cf")][realm]
-	_bar(Vector2(16, 52), Vector2(236, 20), w.neili / max_n, realm_col, "内力 %d/%d" % [int(w.neili), int(max_n)])
+	var bold := Data.font_bold
+	var realm_char: String = ["虚", "平", "盈"][realm]
+	var realm_light: Color = [Color("#9bb8e8"), Color("#e8d4a2"), Color("#5ef0e0")][realm]
+	if not hud_expanded:
+		# 缩小模式：左侧圆章内嵌等级与境界印记，右侧精简气血/内力条
+		var scx := 42.0
+		var scy := 69.0
+		canvas.draw_arc(Vector2(scx, scy), 21.0, 0.0, TAU, 28, Color(realm_light, 0.85), 2.0)
+		canvas.draw_string(bold, Vector2(scx - 20.0, scy - 2.0), "Lv%d" % w.level, HORIZONTAL_ALIGNMENT_CENTER, 40.0, 14, Color("#ffe89c"))
+		canvas.draw_string(bold, Vector2(scx - 16.0, scy + 15.0), realm_char + ("定" if w.meditating() else ""), HORIZONTAL_ALIGNMENT_CENTER, 32.0, 14, realm_light)
+		_bar(Vector2(78.0, 42.0), Vector2(194.0, 16.0), w.hp / max_hp, GameWorld.VERMILION, "气血 %d/%d%s" % [int(w.hp), int(max_hp), (" 盾%d" % int(w.shield)) if w.shield > 0.0 else ""])
+		_bar(Vector2(78.0, 63.0), Vector2(194.0, 14.0), w.neili / max_n, realm_col, "内力 %d/%d" % [int(w.neili), int(max_n)])
+		for t in [Data.T("xu_below"), w.ying_at()]:
+			canvas.draw_line(Vector2(78.0 + 194.0 * float(t), 63.0), Vector2(78.0 + 194.0 * float(t), 77.0), Color(1, 1, 1, 0.85), 1.6)
+		if hud_key == "dugu":
+			# 无迹九变专属：底部九变星印进度条（9 颗星印随层数逐一点亮，9/18/27 破境变色）
+			var tot := w.shi_total()
+			var stg := w.dugu_stage()
+			var scol := Color("#ff4d6a") if stg >= 3 else (Color("#ffd866") if stg >= 2 else (Color("#70e8ff") if w.dugu_micro() else Color("#b8a888")))
+			for si in 9:
+				var sx := 86.0 + float(si) * 14.5
+				var sy := 88.0
+				var lit := tot >= (si + 1) * 3
+				canvas.draw_circle(Vector2(sx, sy), 4.0, Color(0.05, 0.04, 0.04, 0.9))
+				canvas.draw_circle(Vector2(sx, sy), 2.8, scol if lit else Color(0.32, 0.28, 0.24, 0.65))
+			canvas.draw_string(bold, Vector2(218.0, 92.0), "%d/%d" % [tot, w.shi_th(3)], HORIZONTAL_ALIGNMENT_RIGHT, 54.0, 12, scol)
+		else:
+			canvas.draw_string(font, Vector2(78.0, 92.0), "攻+%d%%  防%.1f" % [int(w.st("damage_pct") * 100.0), w.st("armor")], HORIZONTAL_ALIGNMENT_LEFT, 150.0, 12, Color("#dfd4ba"))
+	else:
+		# 展示模式：顶部冠饰留空，内容居中排在深色古卷内
+		_bar(Vector2(30.0, 68.0), Vector2(214.0, 18.0), w.hp / max_hp, GameWorld.VERMILION, "气血 %d/%d" % [int(w.hp), int(max_hp)])
+		_bar(Vector2(30.0, 92.0), Vector2(214.0, 18.0), w.neili / max_n, realm_col, "内力 %d/%d" % [int(w.neili), int(max_n)])
+		for t in [Data.T("xu_below"), w.ying_at()]:
+			canvas.draw_line(Vector2(30.0 + 214.0 * float(t), 92.0), Vector2(30.0 + 214.0 * float(t), 110.0), Color(1, 1, 1, 0.85), 1.8)
+		canvas.draw_string(bold, Vector2(249.0, 107.0), realm_char, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, realm_light)
+		if w.meditating():
+			canvas.draw_string(bold, Vector2(268.0, 107.0), "定", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#ffd866"))
+		if w.shield > 0.0:
+			canvas.draw_string(font, Vector2(249.0, 82.0), "盾%d" % int(w.shield), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#8ce4ff"))
 	if w.school_id == "blade":                       # 刀魂条：屏幕下方居中，文字在条内；满了提示「霸刀破岳」
 		var sfull := w.soul >= 100.0
 		var bx := vw * 0.5 - 190.0
@@ -4813,25 +4863,13 @@ func _draw_hud() -> void:
 		canvas.draw_rect(Rect2(qx, qy, 380.0 * w.fist_qi / 100.0, 18), Color("#7ff5e0") if qfull else Color("#3fb8c8"))
 		canvas.draw_rect(Rect2(qx, qy, 380, 18), Color(0, 0, 0, 0.85), false, 2.0)
 		canvas.draw_string(Data.font_bold if Data.font_bold != null else font, Vector2(qx, qy + 14.0), "拳掌无敌！真伤 +30%%　%.1fs" % w.fist_ult_t if w.fist_ult_t > 0.0 else ("寸劲已蓄满！下一击震爆" if qfull else "劲力 %d / 100" % int(w.fist_qi)), HORIZONTAL_ALIGNMENT_CENTER, 380, 14, Color("#063038") if (qfull and w.fist_ult_t <= 0.0) else Color.WHITE)
-	# 三境分界线：虚 | 平 | 盈
-	for t in [Data.T("xu_below"), w.ying_at()]:
-		canvas.draw_line(Vector2(16 + 236 * float(t), 52), Vector2(16 + 236 * float(t), 72), Color(1, 1, 1, 0.9), 2.0)
-	# 内力境界：收起时只显示一个字（盈 / 平 / 虚，入定时再加「定」）；详细说明在展开模式里
-	var bold := Data.font_bold
-	var realm_char: String = ["虚", "平", "盈"][realm]
-	var realm_ink: Color = [Color("#3a5a8a"), Color("#6a5a3a"), Color("#0f8a7e")][realm]
-	canvas.draw_string(bold, Vector2(258, 69), realm_char, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, realm_ink)
-	if w.meditating():
-		canvas.draw_string(bold, Vector2(279, 69), "定", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#a0521d"))
-	if w.shield > 0.0:
-		canvas.draw_string(font, Vector2(258, 43), "盾%d" % int(w.shield), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#2a6f9a"))
 	# 随身药葫芦（玉雕葫芦圆章 + 药液余量 + 冷却扇面 + 口数珠 + 低血脉动 + 药效持续条）与出征丹徽章
 	var gbd := Alchemy.brew_def(w.gourd_brew)
 	var gcol := Color(str(gbd.get("color", "#6fe090")))
 	var g_ready := w.gourd_charges > 0 and w.gourd_cd <= 0.0
 	var g_low_hp := g_ready and (w.hp / maxf(1.0, w.st("max_hp"))) <= 0.45
-	var gcx := 334.0
-	var gcy := 44.0
+	var gcx := 332.0
+	var gcy := 54.0
 	var gr := 26.0
 	# 低血提醒光晕 / 就绪外环
 	if g_low_hp:
@@ -4916,12 +4954,11 @@ func _draw_hud() -> void:
 			GameWorld.Realm.PING: detail = "平境：没有加成"
 			GameWorld.Realm.XU: detail = "虚境：回气加快，不能催动"
 		if w.meditating():
-			detail += "　入定中：回气更快、减伤"
-		canvas.draw_string(font, Vector2(16, 120), detail, HORIZONTAL_ALIGNMENT_LEFT, 280, 13, Color("#1f6f6a"))
-
-	canvas.draw_string(font, Vector2(16, 98), "Lv %d" % w.level, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, ink)
-	canvas.draw_string(font, Vector2(86, 98), "攻击 +%d%%　防御 %.1f" % [int(w.st("damage_pct") * 100.0), w.st("armor")],
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#6a5a3a"))
+			detail += "　入定中"
+		canvas.draw_string(font, Vector2(30, 152), detail, HORIZONTAL_ALIGNMENT_LEFT, 248, 12, Color("#7fe8d8"))
+		canvas.draw_string(bold, Vector2(30, 132), "Lv %d" % w.level, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color("#ffe89c"))
+		canvas.draw_string(font, Vector2(96, 132), "攻击 +%d%%　防御 %.1f" % [int(w.st("damage_pct") * 100.0), w.st("armor")],
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#dfd4ba"))
 
 	# 计时 / 击杀
 	canvas.draw_string(font, Vector2(vw * 0.5 - 60, 40), _fmt_time(w.time), HORIZONTAL_ALIGNMENT_CENTER, 120, 32, ink)
@@ -5007,72 +5044,87 @@ func _draw_hud() -> void:
 		canvas.draw_string(font, Vector2(dx, 70.0), "演武场 · %s　|　5秒秒伤：%.0f /s　|　峰值：%.0f /s" % [m_lbl, w.dojo_dps, w.dojo_peak_dps], HORIZONTAL_ALIGNMENT_CENTER, dw, 16, Color("#ffe89c"))
 		canvas.draw_string(font, Vector2(dx, 95.0), "[1]单桩 [2]重甲桩 [3]五连桩  ·  [U]升级凑招  ·  [R]重置统计  ·  [Esc]回竹溪村", HORIZONTAL_ALIGNMENT_CENTER, dw, 13, Color("#cfc6ae"))
 
-	# 装备栏：技能 / 心法 / 轻功（Tab 展开 / 收起；收起时只显示图标，不挡视线）
+	# 装备栏：技能 / 心法 / 轻功（Tab 展开 / 收起；缩小模式仅保留一行紧凑迷你徽章，不挡视线）
 	if not hud_expanded:
-		var cx := 16.0
+		var strip_y := 122.0
+		var cx := 14.0
+		var mini_s := 28.0
 		for s2: SkillBase in w.skills.values():
-			_draw_skill_icon(Vector2(cx, 108.0), s2, s2.upgrades.size() >= Data.max_upgrades)
-			cx += ICON + 6.0
-		var ry := 108.0 + ICON + 8.0
-		cx = 16.0
-		for id in w.xinfa:
-			var xt2 := Data.icon("xinfa", id)
-			if xt2 != null:
-				canvas.draw_texture_rect(xt2, Rect2(cx, ry, 24, 24), false)
-			canvas.draw_string(font, Vector2(cx + 16.0, ry + 25.0), str(w.xinfa[id]), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#2a1d05"))
-			cx += 34.0
+			var mr := Rect2(cx, strip_y, mini_s, mini_s)
+			var stex := Data.icon("skills", s2.id)
+			var maxed2 := s2.upgrades.size() >= Data.max_upgrades
+			canvas.draw_rect(mr, Color(0.08, 0.07, 0.06, 0.88))
+			if stex != null:
+				canvas.draw_texture_rect(stex, mr.grow(-1.0), false)
+			canvas.draw_rect(mr, GameWorld.GOLD if maxed2 else Color("#7a6a4a", 0.85), false, 2.0 if maxed2 else 1.3)
+			_draw_cd_sweep(mr, s2.cd_frac(), s2.cd_secs())
+			cx += mini_s + 4.0
+		if not w.xinfa.is_empty():
+			cx += 4.0
+			for id in w.xinfa:
+				var xr := Rect2(cx, strip_y + 2.0, 24.0, 24.0)
+				var xt2 := Data.icon("xinfa", id)
+				canvas.draw_rect(xr, Color(0.08, 0.07, 0.06, 0.88))
+				if xt2 != null:
+					canvas.draw_texture_rect(xt2, xr.grow(-1.0), false)
+				canvas.draw_rect(xr, Color("#9a8658", 0.8), false, 1.2)
+				canvas.draw_string(bold, Vector2(xr.position.x + 12.0, xr.position.y + 22.0), str(w.xinfa[id]), HORIZONTAL_ALIGNMENT_RIGHT, 11.0, 11, Color("#ffe89c"))
+				cx += 28.0
 		for sy2 in w.synergies:
-			canvas.draw_string(font, Vector2(cx, ry + 18.0), "★" if bool(sy2["harmony"]) else "◇", HORIZONTAL_ALIGNMENT_LEFT, -1, 16,
-				Color("#a0521d") if bool(sy2["harmony"]) else Color("#1f6f6a"))
-			cx += 18.0
-		if w.skills.has("dugu"):
-			canvas.draw_string(font, Vector2(16, ry + (30.0 if not w.xinfa.is_empty() else 0.0) + 14.0), "变 %d/%d　%s" % [w.shi_total(), w.shi_th(3), _stage_name()],
-				HORIZONTAL_ALIGNMENT_LEFT, -1, 13, GameWorld.VERMILION)
-		canvas.draw_string(font, Vector2(16, plate_h + 22.0 - 6.0), ("点「详」展开详情" if touch_mode else "[Tab] 展开详情"), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#7a6a3a"))
+			canvas.draw_string(bold, Vector2(cx, strip_y + 20.0), "★" if bool(sy2["harmony"]) else "◇", HORIZONTAL_ALIGNMENT_LEFT, -1, 16,
+				Color("#ffd866") if bool(sy2["harmony"]) else Color("#6ee8d8"))
+			cx += 17.0
+		# 右侧极简 [Tab] 展开提示丸
+		var tab_txt := "详" if touch_mode else "[Tab]"
+		var tw_tab := 36.0 if touch_mode else 44.0
+		var tx_tab := maxf(cx + 2.0, 244.0)
+		canvas.draw_rect(Rect2(tx_tab, strip_y + 4.0, tw_tab, 20.0), Color(0.08, 0.07, 0.06, 0.78))
+		canvas.draw_rect(Rect2(tx_tab, strip_y + 4.0, tw_tab, 20.0), Color("#c9a227", 0.65), false, 1.0)
+		canvas.draw_string(font, Vector2(tx_tab, strip_y + 18.0), tab_txt, HORIZONTAL_ALIGNMENT_CENTER, tw_tab, 11, Color("#e8d49c"))
 	else:
-		# 装备栏：技能 / 心法 / 轻功
-		var y := 140.0
-		canvas.draw_string(font, Vector2(16, y), "招式 %d/%d" % [w.skills.size(), GameWorld.MAX_SKILLS],
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#7a6a3a"))
-		y += 20.0
+		# 展示模式：古风长卷内部高对比浅色排版
+		var y := 174.0
+		canvas.draw_string(font, Vector2(30, y), "招式 %d/%d" % [w.skills.size(), GameWorld.MAX_SKILLS],
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#e8c468"))
+		y += 18.0
 		for s: SkillBase in w.skills.values():
 			var maxed := s.upgrades.size() >= Data.max_upgrades
-			var icon_pos := Vector2(16, y + 4.0)
+			var icon_pos := Vector2(30, y + 2.0)
 			_draw_skill_icon(icon_pos, s, maxed)
 			var star := " ★%d" % w.enhance_level if w.enhance_id == s.id else ""
-			canvas.draw_string(font, icon_pos + Vector2(ICON + 8.0, 18.0), s.display_name(),
-				HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#2a2a2a"))
-			canvas.draw_string(font, icon_pos + Vector2(ICON + 8.0, 36.0), "Lv%s%s" % ["极" if maxed else str(s.level), star],
-				HORIZONTAL_ALIGNMENT_LEFT, -1, 14, GameWorld.VERMILION if star != "" else Color("#6a5a3a"))
-			y += ICON + 14.0
+			canvas.draw_string(font, icon_pos + Vector2(ICON + 8.0, 17.0), s.display_name(),
+				HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#f5eedc"))
+			canvas.draw_string(font, icon_pos + Vector2(ICON + 8.0, 35.0), "Lv%s%s" % ["极" if maxed else str(s.level), star],
+				HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#ffd866") if star != "" else Color("#cfc6ae"))
+			y += ICON + 12.0
 		if w.skills.has("dugu"):
-			canvas.draw_string(font, Vector2(16, y + 8.0), "变 总层 %d（≥%d 破兵微步 · ≥%d 万法皆破 · ≥%d 真·无迹九变剑）" % [w.shi_total(), w.shi_th(1), w.shi_th(2), w.shi_th(3)],
-				HORIZONTAL_ALIGNMENT_LEFT, -1, 12, GameWorld.VERMILION)
-			y += 28.0
+			canvas.draw_string(bold, Vector2(30, y + 10.0), "九变总层 %d · %s" % [w.shi_total(), _stage_name()],
+				HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#ff7a66"))
+			y += 26.0
 			for sid in w.shi:
 				var sit := Data.icon("shi", str(sid))
 				if sit != null:
-					canvas.draw_texture_rect(sit, Rect2(22, y - 15, 20, 20), false)
-				canvas.draw_string(font, Vector2(48 if sit != null else 24, y), "%s　Lv%d%s" % [w.shi_name(str(sid)), int(w.shi[sid]), (" +%d" % int(float(w.shi_bonus.get(sid, 0.0)))) if float(w.shi_bonus.get(sid, 0.0)) >= 1.0 else ""], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#2a2a2a"))
+					canvas.draw_texture_rect(sit, Rect2(32, y - 15, 20, 20), false)
+				canvas.draw_string(font, Vector2(56 if sit != null else 34, y), "%s  Lv%d%s" % [w.shi_name(str(sid)), int(w.shi[sid]), (" +%d" % int(float(w.shi_bonus.get(sid, 0.0)))) if float(w.shi_bonus.get(sid, 0.0)) >= 1.0 else ""], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#f3ead2"))
 				y += 22.0
 		y += 8.0
-		canvas.draw_string(font, Vector2(16, y), "心法 %d/%d" % [w.xinfa.size(), GameWorld.MAX_XINFA],
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#7a6a3a"))
-		y += 20.0
+		canvas.draw_string(font, Vector2(30, y), "心法 %d/%d" % [w.xinfa.size(), GameWorld.MAX_XINFA],
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#e8c468"))
+		y += 18.0
 		for id in w.xinfa:
 			var xt := Data.icon("xinfa", id)
 			if xt != null:
-				canvas.draw_texture_rect(xt, Rect2(14, y - 15, 22, 22), false)
-			canvas.draw_string(font, Vector2(42 if xt != null else 16, y), "%s Lv%d" % [Data.xinfa[id]["name"], w.xinfa[id]],
-				HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#2a2a2a"))
-			y += 26.0 if xt != null else 21.0
+				canvas.draw_texture_rect(xt, Rect2(28, y - 15, 22, 22), false)
+			canvas.draw_string(font, Vector2(56 if xt != null else 30, y), "%s Lv%d" % [Data.xinfa[id]["name"], w.xinfa[id]],
+				HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#f5eedc"))
+			y += 24.0 if xt != null else 20.0
 		for sy in w.synergies:
-			canvas.draw_string(font, Vector2(16, y), ("★ " if bool(sy["harmony"]) else "◇ ") + str(sy["name"]),
-				HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#a0521d") if bool(sy["harmony"]) else Color("#1f6f6a"))
+			canvas.draw_string(font, Vector2(30, y), ("★ " if bool(sy["harmony"]) else "◇ ") + str(sy["name"]),
+				HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#ffd866") if bool(sy["harmony"]) else Color("#7fe8d8"))
 			y += 19.0
-		y += 4.0
-		canvas.draw_string(font, Vector2(16, y), "轻功：%s" % w.qg["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#1f6f6a"))
-		canvas.draw_string(font, Vector2(16, plate_h + 22.0 - 6.0), ("点「详」收起" if touch_mode else "[Tab] 收起"), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#7a6a3a"))
+		y += 6.0
+		canvas.draw_string(font, Vector2(30, y), "轻功：%s" % w.qg["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#7fe8d8"))
+		canvas.draw_string(font, Vector2(30, plate_h + 20.0 - 22.0), ("点「详」收起" if touch_mode else "[Tab] 收起详情"), HORIZONTAL_ALIGNMENT_CENTER, 248.0, 12, Color("#cfc6ae"))
 
 	# 操作提示 + 轻功次数
 	var charges := int(w.qg.get("charges", 1))
