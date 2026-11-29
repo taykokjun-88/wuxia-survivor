@@ -236,6 +236,38 @@ static func sword_dugu_step(step: int) -> Dictionary:
 	return {}
 
 
+## 8a-2. 剑侠专属 2.5D 水墨电影剧场分镜（配合 assets/cutscenes/sword_dugu_1~3 与 CutscenePlayer）
+static func sword_dugu_cutscene() -> Array:
+	return [
+		{
+			"title": "竹林夜悟 · 一　月夜拭剑",
+			"image": "res://assets/cutscenes/sword_dugu_1",
+			"text": "凯旋回村，夜色渐沉。竹溪畔晚风穿林，你独坐青石拭去剑锋尘血。\n「无论疾影快剑，抑或凌霜劲剑，皆有定式……万招皆有定式，便意味着万招皆有可破之处。」",
+			"duration": 7.0,
+			"scale0": 1.02, "scale1": 1.12,
+			"pan0": Vector2(-18, 6), "pan1": Vector2(18, -6),
+		},
+		{
+			"title": "竹林夜悟 · 二　九叶浮溪",
+			"image": "res://assets/cutscenes/sword_dugu_2",
+			"text": "山风骤起，九片竹叶飘落急流盘旋而不相撞。你并指为剑，随风势水势瞬息生变——\n分锋、贯甲、掠空、折锋、滞步、震浪、落矢、化劲、总纲……「无招胜有招，一念生九变！」",
+			"duration": 7.5,
+			"scale0": 1.04, "scale1": 1.15,
+			"pan0": Vector2(16, -8), "pan1": Vector2(-16, 10),
+		},
+		{
+			"title": "竹林夜悟 · 三　一剑破空",
+			"image": "res://assets/cutscenes/sword_dugu_3",
+			"text": "清越剑鸣划破竹林夜空！九道无形剑气掠过竹梢，飘叶尽数一分为二，竹身却毫发无损。\n★ 剑侠隐藏起手【无迹九变剑】已自悟解锁，前往驿站出征即可选用！",
+			"duration": 7.0,
+			"scale0": 1.14, "scale1": 1.02,
+			"pan0": Vector2(0, 12), "pan1": Vector2(0, -4),
+			"climax": true,
+			"seal": "无迹九变剑 · 已悟",
+		},
+	]
+
+
 ## 8b. 村口老村长常驻闲聊：随救匠 / 通关进度动态变化
 static func chief_chat(school: String, rescued: bool, cleared_bw: bool, cleared_gm: bool, cleared_th: bool, cleared_tr: bool = false) -> Dictionary:
 	var h := honorific(school, cleared_th)

@@ -20,6 +20,8 @@ var world: GameWorld
 var cam: Camera2D
 var touch: TouchControls
 var guard: OrientationGuard
+var cutscene: CutscenePlayer
+var _cutscene_unlock_dugu := false
 var hud: GameHud
 var choices: Array = []
 var choice_title := ""
@@ -56,6 +58,9 @@ func _ready() -> void:
 			_open_town_menu())
 	guard = OrientationGuard.new()
 	add_child(guard)
+	cutscene = CutscenePlayer.new()
+	add_child(cutscene)
+	cutscene.finished.connect(_on_cutscene_finished)
 	hud.end_continue_requested.connect(func() -> void:
 		if state == State.END and not _uploading:
 			_end_to_town())
@@ -154,7 +159,8 @@ func _desired_bgm() -> String:
 
 func _process(_dt: float) -> void:
 	Bgm.play(_desired_bgm())
-	touch.set_mode("play" if state == State.PLAY else ("town" if state == State.TOWN else ""))
+	var in_cs := cutscene != null and cutscene.is_playing()
+	touch.set_mode("" if in_cs else ("play" if state == State.PLAY else ("town" if state == State.TOWN else "")))
 	GameHud.touch_mode = touch.is_active() or (touch.touch_seen and not touch.keyboard_seen)
 	if town.visible:
 		cam.position = Vector2(town.player_pos.x, town.player_pos.y * Depth.tilt)
@@ -170,6 +176,8 @@ func _process(_dt: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if cutscene != null and cutscene.is_playing():
+		return
 	if event is InputEventJoypadButton and event.pressed:
 		Settings.gamepad_mode = true
 	elif event is InputEventJoypadMotion and absf(event.axis_value) > 0.4:
@@ -499,17 +507,23 @@ func _check_town_milestones() -> void:
 			return
 
 
-func _start_sword_dugu_story(step: int) -> void:
-	var st := Story.sword_dugu_step(step)
-	if st.is_empty():
+func _start_sword_dugu_story(_step: int = 1) -> void:
+	if cutscene != null:
+		_cutscene_unlock_dugu = true
+		hud.show_town_hud(false)
+		cutscene.play_slides(Story.sword_dugu_cutscene())
 		return
-	if step == 3:
+	Save.mark_story_flag("sword_dugu_enlighten")
+	hud.sel_starter = "dugu"
+
+
+func _on_cutscene_finished() -> void:
+	if _cutscene_unlock_dugu:
+		_cutscene_unlock_dugu = false
 		Save.mark_story_flag("sword_dugu_enlighten")
 		hud.sel_starter = "dugu"
-		Sfx.play("dugu_awaken", 0.0, -2.0)
-	var tex: Texture2D = load(str(st["tex"])) if ResourceLoader.exists(str(st["tex"])) else null
-	_dlg({"id": "sword_dugu_%d" % step, "name": str(st["speaker"]), "title": str(st["title"]), "tex": tex},
-		str(st["text"]), [{"label": str(st["opt"]), "action": str(st["action"])}])
+	if state == State.TOWN:
+		hud.show_town_hud(true)
 
 
 ## 仅限开发：后端指向本机时，地址里的 ?npc=<id> 让主角一进村就站在那个 NPC 面前（端到端测试用）
