@@ -393,9 +393,9 @@ static func npc_has_alert(npc_id: String) -> bool:
 		"smith":
 			return rescued and not thanked
 		"chief":
-			return has_unseen_run or (Save.is_cleared("taohua") and not Save.has_qinggong("suodi"))
+			return has_unseen_run or (Save.story_flag("feat_bagua_perfect") and not Save.has_qinggong("suodi"))
 		"sage":
-			return Save.is_cleared("guangming") and not Save.has_qinggong("lingshe")
+			return Save.story_flag("feat_lingshe_trial") and not Save.has_qinggong("lingshe")
 		"herbalist":
 			var al := Save.alchemy()
 			return (al["pills"] as Dictionary).is_empty() and Save.silver() >= 60 and not Save.story_flag("herbalist_visited")

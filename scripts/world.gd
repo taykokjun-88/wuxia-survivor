@@ -2236,6 +2236,9 @@ func _boss_guard(e: Enemy, amount: float, emp: bool, bd: bool = false) -> float:
 		e.weak_t = Data.T("break_t")
 		e.guard_regen = Data.T("guard_regen_t")
 		break_count += 1
+		if break_count >= 3 and not Save.story_flag("feat_lingshe_trial"):
+			Save.mark_story_flag("feat_lingshe_trial")
+			banter_emitted.emit("江湖奇遇 · 破罡悟步", "单局三破强敌罡气，身法已臻化境！回竹溪村寻茶馆老包，似有失传「游蛇巧步」残谱相赠！", "res://assets/town/npc/sage.png", Color("#ffe47a"))
 		if bd and st("t_podun") > 0.0:
 			stun_enemy(e, st("t_podun"))
 		Sfx.play("armor_break")
@@ -3054,6 +3057,9 @@ func _bagua_finale() -> void:
 	if not bagua_on or bagua_finale_done or bagua_shuffles < 1 or bagua_broke_count < bagua_shuffles:
 		return
 	bagua_finale_done = true
+	if not Save.story_flag("feat_bagua_perfect"):
+		Save.mark_story_flag("feat_bagua_perfect")
+		banter_emitted.emit("江湖奇遇 · 完整破阵", "竟将海棠屿八卦迷阵彻头彻尾看破！回竹溪村向老村长告知破阵之悟，或可得传无冷却绝学「缩步移形」！", "res://assets/town/npc/chief.png", Color("#ffe47a"))
 	if school_id == "spear":
 		_finale_q.append({"t": 0.1, "text": "杨家将：「我已经看破了你的阵法。且看看我的阵法如何」", "size": 26, "color": Color("#f3ead2"), "life": 3.4, "dy": -110.0})
 		_finale_q.append({"t": 3.0, "text": "阵法·杨家无敌", "size": 64, "color": Color("#f0b429"), "life": 3.0, "dy": -150.0, "shake": true})
@@ -4724,6 +4730,9 @@ func _shatter_tr_bell() -> void:
 	tr_shatter_t = 8.0
 	tr_broke_count += 1
 	Save.mark_trial_stat("max_tr_broke", float(tr_broke_count))
+	if tr_broke_count >= 3 and not Save.story_flag("feat_lingshe_trial"):
+		Save.mark_story_flag("feat_lingshe_trial")
+		banter_emitted.emit("江湖奇遇 · 破阵悟步", "单局三震少林佛印金钟，步法灵动如游蛇！回竹溪村寻茶馆老包，似有失传「游蛇巧步」残谱相赠！", "res://assets/town/npc/sage.png", Color("#ffe47a"))
 	tr_stacks = mini(int(tr_cfg.get("max_stacks", 5)), tr_stacks + 1)
 	var stun_r := float(tr_cfg.get("bell_r", 250.0)) * 2.2
 	for e in enemies:

@@ -866,8 +866,8 @@ func _talk(npc: Dictionary) -> void:
 				if react != "":
 					greet = react + "\n\n" + greet
 			opts = (cc["opts"] as Array).duplicate()
-			if Save.is_cleared("taohua") and not Save.has_qinggong("suodi"):
-				opts.push_front({"label": "【隐藏奇遇】奇门秘录 · 缩步移形", "action": "story_qg_suodi"})
+			if Save.story_flag("feat_bagua_perfect") and not Save.has_qinggong("suodi"):
+				opts.push_front({"label": "【隐藏奇遇】完整破阵 · 奇门缩步秘录", "action": "story_qg_suodi"})
 		"herbalist":
 			Save.mark_story_flag("herbalist_visited")
 			var al := Save.alchemy()
@@ -903,8 +903,8 @@ func _talk(npc: Dictionary) -> void:
 				{"label": "告辞", "action": "close"}]
 		"sage":
 			opts = [{"label": "翻阅江湖手札（玩法 / 招式 / 心法 / 轻功）", "action": "guide"}, {"label": "告辞", "action": "close"}]
-			if Save.is_cleared("guangming") and not Save.has_qinggong("lingshe"):
-				opts.push_front({"label": "【隐藏奇遇】古卷残页 · 游蛇步法", "action": "story_qg_lingshe"})
+			if Save.story_flag("feat_lingshe_trial") and not Save.has_qinggong("lingshe"):
+				opts.push_front({"label": "【隐藏奇遇】三破强敌 · 游蛇残谱", "action": "story_qg_lingshe"})
 		_:
 			opts = [{"label": "告辞", "action": "close"}]
 	_dlg(npc, greet, opts)
