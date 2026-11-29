@@ -72,14 +72,24 @@ static func items_for(slot: String, school_id: String) -> Array:
 	return sd["items"]
 
 
-## 本局掉落：每个被击败的小 Boss 固定 1 件；大 Boss（通关）1 件，另有 boss_extra_chance 的几率再 +1（共 1~2 件）
-## 稀有度按 60 / 30 / 9 / 1 抽取，综合难度越高，特别 / 稀有 / 传说的权重按比例提高（见 rarity_weight）
+## 本局掉落：每个被击败的小 Boss 有 mini_chance（50%）几率掉落 1 件；大 Boss（通关）保底 1 件，最多 3 件（1~3 件）
+## 稀有度按关卡权重抽取，综合难度越高，特别 / 稀有 / 传说的权重按比例提高（见 rarity_weight）
 static func run_drops(rng: RandomNumberGenerator, minis: int, won: bool, comp: float = 1.0, map_id: String = "") -> Array:
 	var wts: Array = Data.maps.get(map_id, {}).get("drop_weights", [])
 	var dd: Dictionary = Data.gear["drops"]
-	var n := minis * int(dd["mini"])
+	var mini_ch := float(dd.get("mini_chance", 0.5))
+	var n := 0
+	for _m in minis:
+		if rng.randf() < mini_ch:
+			n += int(dd.get("mini", 1))
 	if won:
-		n += int(dd["boss_min"]) + (1 if rng.randf() < float(dd["boss_extra_chance"]) else 0)
+		var bmin := int(dd.get("boss_min", 1))
+		var bmax := int(dd.get("boss_max", 3))
+		var extra_ch := float(dd.get("boss_extra_chance", 0.5))
+		n += bmin
+		for _e in maxi(0, bmax - bmin):
+			if rng.randf() < extra_ch:
+				n += 1
 	var out := []
 	for i in n:
 		out.append(roll_code(rng, 0, comp, wts))

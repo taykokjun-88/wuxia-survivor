@@ -670,8 +670,8 @@ func _on_end(won: bool) -> void:
 	Save.add_herbs(world.run_herbs)
 	hud.show_end(won)
 	Sfx.play("win_jingle" if won else "lose_jingle", 0.0, -2.0, 1.0)
-	if not Net.configured():
-		# 单机：本地直接结算修为，通关掉落装备
+	if not Net.configured() or not Net.logged_in():
+		# 单机 / 未登录离线：本地直接结算修为、银两与 Boss 装备掉落
 		if world.time >= 30.0:
 			var sm := world.run_summary()
 			var local := Save.add_run_exp(sm)
@@ -691,7 +691,7 @@ func _on_end(won: bool) -> void:
 		elif not world.run_herbs.is_empty():
 			hud.set_end_extra(_herbs_line(world.run_herbs))
 		return
-	if not Net.logged_in() or world.time < 30.0:
+	if world.time < 30.0:
 		if not world.run_herbs.is_empty():
 			hud.set_end_extra(_herbs_line(world.run_herbs))
 		return
@@ -738,6 +738,7 @@ func _apply_submit(res: Dictionary) -> void:
 	Save.store_meta(Net.exp, Save.meta_alloc())
 	if res.get("drops", []) is Array:
 		Save.add_items(res["drops"])
+		Net.items = Save.items()
 	Save.store_silver_enh(int(res.get("silver", Net.silver)), Save.enh())
 	Save.set_cleared(Net.cleared)
 	if state == State.TOWN or state == State.DIALOG:
@@ -789,7 +790,7 @@ func _exp_line(r: Dictionary) -> String:
 			var it := Gear.make(str(c), Save.school())
 			if not it.is_empty():
 				names.append("【%s】%s" % [it["rarity_name"], it["name"]])
-		line += "\n大 Boss 掉落：" + "　".join(names) + "（开局界面「装备」里穿戴）"
+		line += "\n本局掉落装备：" + "　".join(names) + "（在「装备」界面穿戴）"
 	var hb: Variant = r.get("herbs", {})
 	if hb is Dictionary and not (hb as Dictionary).is_empty():
 		var hl := _herbs_line(hb)

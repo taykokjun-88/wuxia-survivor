@@ -3786,8 +3786,11 @@ func run_summary() -> Dictionary:
 	var build: Array = []
 	for s: SkillBase in skills.values():
 		build.append({"id": s.id, "lv": s.level})
+	var sec := int(time)
+	if won and time >= float(_timeline()["final"]["t"]):
+		sec = maxi(sec, int(_timeline().get("min_win", sec)))
 	return {
-		"won": won, "seconds": int(time), "level": level, "kills": kills, "bosses": bosses_killed,
+		"won": won, "seconds": sec, "level": level, "kills": kills, "bosses": bosses_killed,
 		"school": school_id, "map": map_id, "difficulty": {"count": int(round(float(difficulty["count"]) * 100.0)), "hp": int(round(float(difficulty["hp"]) * 100.0)), "speed": int(round(float(difficulty["speed"]) * 100.0))}, "starter": starter_id, "qinggong": qinggong_id,
 		"enhance": "%s:%d" % [enhance_id, enhance_level] if enhance_id != "" else "",
 		"rerolls": rerolls_used, "cunjin": cunjin_count, "true_blade": tb_count, "fist_ult": fist_ult_count, "rid": run_id, "build": build, "version": str(ProjectSettings.get_setting("application/config/version", "0")),

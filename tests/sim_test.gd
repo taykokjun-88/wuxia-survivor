@@ -3697,12 +3697,26 @@ func _build_test() -> void:
 	_check(float(legend["stats"]["damage_pct"]) > float(common["stats"]["damage_pct"]) * 2.4, "传说的基础属性远高于普通")
 	_check(legend["affixes"].size() == 2 and common["affixes"].is_empty(), "传说 2 条词条，凡品没有")
 	var dr := Gear.run_drops(rng, 0, true)
-	_check(dr.size() >= 1 and dr.size() <= 2, "大 Boss 掉 1~2 件")
-	_check(Gear.run_drops(rng, 1, false).size() == 1 and Gear.run_drops(rng, 3, false).size() == 3 and Gear.run_drops(rng, 0, false).is_empty(), "小 Boss 固定 1 件（阵亡也掉），没击败不掉")
-	var nb := 0
+	_check(dr.size() >= 1 and dr.size() <= 3, "大 Boss 掉 1~3 件")
+	_check(Gear.run_drops(rng, 0, false).is_empty(), "没击败 Boss 不掉")
+	var mini_tot := 0
 	for i in 200:
-		nb += Gear.run_drops(rng, 3, true).size() - 3
-	_check(nb >= 200 and nb <= 400 and nb > 260 and nb < 340, "大 Boss 1~2 件，约一半是 2 件（共 %d / 200 次）" % nb)
+		var md := Gear.run_drops(rng, 3, false).size()
+		_check(md >= 0 and md <= 3, "3 个小 Boss 几率掉落 0~3 件")
+		mini_tot += md
+	_check(mini_tot > 200 and mini_tot < 400, "小 Boss 50%% 几率掉 1 件（200 局共 %d / 600）" % mini_tot)
+	var nb := 0
+	var b1 := 0
+	var b3 := 0
+	for i in 200:
+		var bc := Gear.run_drops(rng, 0, true).size()
+		_check(bc >= 1 and bc <= 3, "大 Boss 掉落 1~3 件")
+		nb += bc
+		if bc == 1:
+			b1 += 1
+		elif bc == 3:
+			b3 += 1
+	_check(nb > 340 and nb < 460 and b1 > 20 and b3 > 20, "大 Boss 1~3 件（200 次共 %d 件，1件 %d / 3件 %d）" % [nb, b1, b3])
 	# 装备清单：每个部位 10 件，武器按流派（拳套类 / 剑类）各 10 件
 	for slot in Gear.slot_ids():
 		for sch in ["fist", "sword"]:

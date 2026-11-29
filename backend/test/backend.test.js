@@ -359,7 +359,7 @@ test('装备：通关掉落（服务器发放）、穿戴 / 丢弃校验、不�
   const r0 = submit(e, me, RUN());
   assert.deepStrictEqual(JSON.parse(JSON.stringify(r0.drops)), [], '阵亡不掉落');
   const w = submit(e, me, WIN());
-  assert.ok(w.drops.length >= 4 && w.drops.length <= 5, '通关（3 个小 Boss + 大 Boss）掉 4~5 件');
+  assert.ok(w.drops.length >= 1 && w.drops.length <= 6, '通关（3 个小 Boss 几率 0~3 + 大 Boss 1~3）掉 1~6 件');
   w.drops.forEach((c) => assert.ok(e.ctx.gearValid(c), c));
   let l = e.call({ action: 'login', nick: '装备君', pin: '4815' });
   assert.deepStrictEqual(JSON.parse(JSON.stringify(l.items)), JSON.parse(JSON.stringify(w.drops)), '背包 = 掉落');
@@ -529,19 +529,26 @@ test('装备：四档稀有度按 60 / 30 / 9 / 1 掉落；难度按比例提高
   assert.ok(hard[0] < base[0], '普通相应减少');
 });
 
-test('装备：小 Boss 固定掉 1 件，大 Boss（通关）掉 1~2 件；小 Boss 数量不能超过用时内已刷出的个数', (e) => {
+test('装备：小 Boss 几率掉 1 件，大 Boss（通关）掉 1~3 件；小 Boss 数量不能超过用时内已刷出的个数', (e) => {
   const me = reg(e, '掉落君');
-  const r1 = submit(e, me, RUN({ seconds: 200, bosses: 1, level: 12, kills: 800 }));         // 3:00 的小 Boss 已刷出
-  assert.strictEqual(r1.drops.length, 1, '阵亡也掉：1 个小 Boss = 1 件');
-  const r2 = submit(e, me, RUN({ seconds: 420, bosses: 2, level: 20, kills: 1500 }));        // 6:30 后两个
-  assert.strictEqual(r2.drops.length, 2);
+  let miniGot = 0;
+  for (let i = 0; i < 40; i++) {
+    const r = submit(e, me, RUN({ seconds: 420, bosses: 2, level: 20, kills: 1500 }));
+    assert.ok(r.drops.length >= 0 && r.drops.length <= 2, '2 个小 Boss 掉 0~2 件');
+    miniGot += r.drops.length;
+  }
+  assert.ok(miniGot > 15 && miniGot < 65, '小 Boss 50% 几率掉落（40 次共 ' + miniGot + ' / 80）');
   const r3 = submit(e, me, RUN({ seconds: 100, bosses: 3, level: 8, kills: 300 }));          // 才 100 秒不可能杀 3 个小 Boss
   assert.strictEqual(r3.drops.length, 0, '用时不够，不掉');
   const r4 = submit(e, me, RUN({ seconds: 250, bosses: 0, level: 10, kills: 500 }));
   assert.strictEqual(r4.drops.length, 0, '没杀 Boss 不掉');
-  let ones = 0, twos = 0;
-  for (let i = 0; i < 60; i++) { const w = submit(e, me, WIN()); const n = w.drops.length - 3; /* WIN：bosses 4 = 3 小 + 1 大 */ if (n === 1) ones++; else if (n === 2) twos++; else assert.fail('大 Boss 掉落 ' + n); }
-  assert.ok(ones > 10 && twos > 10, '大 Boss 1 件 / 2 件都会出现 ' + ones + '/' + twos);
+  let ones = 0, twos = 0, threes = 0;
+  for (let i = 0; i < 80; i++) {
+    const w = submit(e, me, Object.assign(WIN(), { bosses: 1 }));                             // 只算大 Boss（0 小 + 1 大）
+    const n = w.drops.length;
+    if (n === 1) ones++; else if (n === 2) twos++; else if (n === 3) threes++; else assert.fail('大 Boss 掉落 ' + n);
+  }
+  assert.ok(ones > 5 && twos > 15 && threes > 5, '大 Boss 1~3 件都会出现 ' + ones + '/' + twos + '/' + threes);
 });
 
 test('装备：旧存档里的 5 档稀有度编码自动降到第 4 档', (e) => {

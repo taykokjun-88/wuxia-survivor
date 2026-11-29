@@ -288,6 +288,9 @@ func submit_run(summary: Dictionary, for_char: String = "") -> Dictionary:
 		silver = int(res.get("silver", silver))
 		if res.get("cleared", null) is Dictionary:
 			cleared = res["cleared"]
+		if res.get("drops", null) is Array and not (res["drops"] as Array).is_empty():
+			for c in res["drops"]:
+				items.append(str(c))
 	return res
 
 

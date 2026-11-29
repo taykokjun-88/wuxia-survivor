@@ -25,7 +25,7 @@ def block() -> str:
         nodes[tr["ji"]["id"]] = ["ji", 10, tr["ji"]["max"], grp, 0, [], 0, 0]
     g = d["gear"]
     gear = {"slots": [s["id"] for s in g["slots"]], "weights": [r["weight"] for r in g["rarity"]],
-            "invMax": g["inventory_max"], "mini": g["drops"]["mini"], "bossMin": g["drops"]["boss_min"], "bossExtra": g["drops"]["boss_extra_chance"],
+            "invMax": g["inventory_max"], "mini": g["drops"]["mini"], "miniChance": g["drops"]["mini_chance"], "bossMin": g["drops"]["boss_min"], "bossMax": g["drops"]["boss_max"], "bossExtra": g["drops"]["boss_extra_chance"],
             "enh": {"max": g["enhance"]["max"], "bonus": g["enhance"]["bonus"], "costBase": g["enhance"]["cost_base"], "costExp": g["enhance"]["cost_exp"]},
             "silver": {"perScore": g["silver"]["per_score"], "cap": g["silver"]["cap"], "winBonus": g["silver"]["win_bonus"], "comp": g["silver"]["comp"], "discard": g["silver"]["discard"], "max": g["silver"]["max"]}}
     maps = {k: {"minTimes": [m["t"] for m in v["timeline"]["minis"]], "finalT": v["timeline"]["final"]["t"], "minWin": v["timeline"]["min_win"], "requires": v.get("requires_clear", ""), "expMult": v.get("exp", {}).get("mult", 1.0), "runCap": v.get("exp", {}).get("run_cap", 400), "capLevel": v.get("exp", {}).get("cap_level", 0), "dropWeights": v.get("drop_weights", [])} for k, v in d["maps"].items() if "timeline" in v}
