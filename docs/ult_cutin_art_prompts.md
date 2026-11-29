@@ -58,3 +58,44 @@ Dramatic 16:9 widescreen 2D Chinese wuxia anime ultimate skill cut-in illustrati
 ```text
 Dramatic 16:9 widescreen 2D Chinese wuxia anime ultimate skill cut-in illustration. Heroic close-up bust shot of a noble Song-dynasty general in gleaming silver-and-gold dragon-scale armor with a billowing crimson cape positioned on the left half of the frame, determined fierce eyes blazing with golden light, thrusting his silver dragon-spear with bright crimson tassel forward. Spectral silver warhorse silhouettes and golden-white dragon-qi lightning streaks charge dynamically across the dark storm sky toward the right half, leaving darker atmospheric space on the right for calligraphy text. Epic painterly anime-wuxia style, NO text, NO letters, NO watermark, NO UI.
 ```
+
+---
+
+## 二、五套奥义大招「战场爆发特效」（共 5 张，与上方 5 张特写一起上传至 `wuxia-survivor-ult-cutin`）
+
+> **特效统一规格**：必须选择 **`1:1` 正方形比例**、**纯黑 `#000000` 背景**（方便程序无损提取发光透明通道，叠加在战场上无黑边、发光通透），画面居中构图、四周留少许纯黑边缘避免裁切，**严禁出现任何人物或文字**。
+
+### 6. 武者奥义战场特效 → `ult_vfx_fist.jpg`
+- **对应效果**：混元太极全屏震波冲击环
+- **Gemini Prompt (`1:1`)**：
+```text
+2D game VFX spell effect top-down circular burst, isolated on pure solid black #000000 background, centered with dark margin around edges. Luminous Chinese martial arts Taiji Bagua shockwave explosion: glowing emerald-jade and antique gold yin-yang swirl at the center, radiating concentric jade qi ripples, mystical octagonal Bagua energy ring, flying golden sparks and ink-wash mist wisps. Radiant additive game effect art, NO character, NO text, NO border.
+```
+
+### 7. 剑侠（常规）奥义战场特效 → `ult_vfx_sword.jpg`
+- **对应效果**：青霜万剑归宗放射剑阵
+- **Gemini Prompt (`1:1`)**：
+```text
+2D game VFX spell effect top-down circular burst, isolated on pure solid black #000000 background, centered with dark margin around edges. Luminous Chinese wuxia Ten-Thousand Swords burst: eighteen sleek glowing frost-silver and pale-cyan ethereal jian sword-beams radiating symmetrically outward from a bright cyan lotus-star core, accompanied by icy wind rings and shimmering silver sword-qi trails. Radiant additive game effect art, NO character, NO text, NO border.
+```
+
+### 8. 剑侠 · 无迹九变（觉醒）奥义战场特效 → `ult_vfx_dugu.jpg`
+- **对应效果**：九变归一 · 剑破天下九道交错斩阵
+- **Gemini Prompt (`1:1`)**：
+```text
+2D game VFX spell effect top-down circular burst, isolated on pure solid black #000000 background, centered with dark margin around edges. Legendary Chinese swordmaster "Nine Variations" supreme slash mandala: nine razor-sharp intersecting crimson-gold and cyan-gold sword-slash arcs forming a mystical star-constellation web across the center, with blazing golden sparks, calligraphic ink-gold shockwaves, and radiant starlight fractures. Radiant additive game effect art, NO character, NO text, NO border.
+```
+
+### 9. 刀客奥义战场特效 → `ult_vfx_blade.jpg`
+- **对应效果**：霸刀破岳 · 血月斩天烈焰刀阵
+- **Gemini Prompt (`1:1`)**：
+```text
+2D game VFX spell effect top-down circular burst, isolated on pure solid black #000000 background, centered with dark margin around edges. Fierce Chinese heavy-saber blood-moon explosion: a blazing crimson blood-moon ring surrounded by five massive intersecting molten-gold and fiery-red crescent saber slashes tearing outward, erupting volcanic embers, searing flame arcs, and dark crimson shockwaves. Radiant additive game effect art, NO character, NO text, NO border.
+```
+
+### 10. 杨家将奥义战场特效 → `ult_vfx_spear.jpg`
+- **对应效果**：杨家忠烈 · 金龙盘棍全屏震波
+- **Gemini Prompt (`1:1`)**：
+```text
+2D game VFX spell effect top-down circular burst, isolated on pure solid black #000000 background, centered with dark margin around edges. Heroic Chinese general golden-dragon shockwave: a coiled luminous silver-and-gold spectral dragon energy ring surging around a radiant imperial-gold ground impact crest, shooting out gleaming white-gold spear-lightning rays and crimson war-aura sparks. Radiant additive game effect art, NO character, NO text, NO border.
+```
