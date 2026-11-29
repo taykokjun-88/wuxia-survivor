@@ -130,6 +130,9 @@ func _physics_process(dt: float) -> void:
 		world.input_dash = true
 	if Input.is_action_just_pressed("ult"):
 		world.input_ult = true
+	if world.hitstop_t > 0.0:
+		world.hitstop_t = maxf(0.0, world.hitstop_t - dt)
+		return
 	world.step(dt * 0.15 if hud.boss_intro_active() else dt)
 	if not world.over:
 		_check_pending()

@@ -211,6 +211,12 @@ var gourd_hot_rate := 0.0          # 回春玉露每秒回血量
 var gourd_emp_t := 0.0             # 聚气琼浆减催动耗内剩余时间
 var gourd_guard_t := 0.0           # 金钟护体饮减伤剩余时间
 var gourd_fury_t := 0.0            # 烈火狂暴酒增伤暴击剩余时间
+var hitstop_t := 0.0               # 打击微顿帧剩余时间（仅画面表现，不影响无头测试）
+var kill_streak := 0               # 当前连斩数（3.5 秒内持续击杀递增）
+var kill_streak_t := 0.0           # 连斩维持倒计时
+var max_kill_streak := 0           # 本局最高连斩数
+var kill_streak_tier := 0          # 连斩档位：0 / 1(30) / 2(80) / 3(150) / 4(300)
+var max_hit_dmg := 0.0             # 本局最高单次伤害
 var run_herbs: Dictionary = {}     # 本局自动采集的草药：{herb_id: count}
 var burn_t := 0.0
 var break_count := 0              # 打破 Boss 罡气的次数（测试用）
@@ -517,6 +523,12 @@ func start_run(p_starter: String = "chain_fist", p_qinggong: String = "tashue", 
 	gourd_emp_t = 0.0
 	gourd_guard_t = 0.0
 	gourd_fury_t = 0.0
+	hitstop_t = 0.0
+	kill_streak = 0
+	kill_streak_t = 0.0
+	max_kill_streak = 0
+	kill_streak_tier = 0
+	max_hit_dmg = 0.0
 	run_herbs.clear()
 	last_attacker_name = ""
 	ys_buff = 0.0
@@ -1059,6 +1071,43 @@ func use_gourd() -> bool:
 	return true
 
 
+func trigger_hitstop(dur: float) -> void:
+	if DisplayServer.get_name() == "headless" or not Settings.hitstop_enabled():
+		return
+	hitstop_t = maxf(hitstop_t, dur)
+
+
+func kill_streak_speed_bonus() -> float:
+	return [0.0, 0.05, 0.08, 0.10, 0.12][clampi(kill_streak_tier, 0, 4)]
+
+
+func kill_streak_pickup_bonus() -> float:
+	return [0.0, 0.0, 0.20, 0.35, 0.50][clampi(kill_streak_tier, 0, 4)]
+
+
+func kill_streak_crit_bonus() -> float:
+	return [0.0, 0.0, 0.0, 0.05, 0.08][clampi(kill_streak_tier, 0, 4)]
+
+
+func _note_kill_streak(e: Enemy) -> void:
+	kill_streak += 1
+	kill_streak_t = 3.5
+	if kill_streak > max_kill_streak:
+		max_kill_streak = kill_streak
+	var new_tier := 4 if kill_streak >= 300 else (3 if kill_streak >= 150 else (2 if kill_streak >= 80 else (1 if kill_streak >= 30 else 0)))
+	if new_tier > kill_streak_tier:
+		kill_streak_tier = new_tier
+		var labels := ["", "30 斩 · 势如破竹！", "80 斩 · 所向披靡！", "150 斩 · 杀意沸腾！", "300 斩 · 万人敌！"]
+		var cols := [Color.WHITE, Color("#ffe89c"), Color("#ffb347"), Color("#ff5a3c"), Color("#ff2d55")]
+		add_fx("text", player_pos + Vector2(0, -96), 1.35, {"text": labels[new_tier], "size": 24 + new_tier * 3, "color": cols[new_tier]})
+		Sfx.play("hit_crit", 0.06 * float(new_tier), -3.0)
+	if (e.is_boss or e.is_elite) and effects.size() < MAX_EFFECTS - 8:
+		for k in 5:
+			var ang := rng.randf() * TAU
+			var dist := rng.randf_range(10.0, 34.0)
+			add_fx("splat", e.pos + Vector2.from_angle(ang) * dist, 0.38, {"r": rng.randf_range(5.0, 11.0), "color": Color(0.08, 0.07, 0.07, 0.85)})
+
+
 func _update_player(dt: float) -> void:
 	invuln = maxf(0.0, invuln - dt)
 	player_slow_t = maxf(0.0, player_slow_t - dt)
@@ -1075,6 +1124,11 @@ func _update_player(dt: float) -> void:
 		gourd_fury_t = maxf(0.0, gourd_fury_t - dt)
 		if gourd_fury_t <= 0.0:
 			recalc()
+	if kill_streak_t > 0.0:
+		kill_streak_t = maxf(0.0, kill_streak_t - dt)
+		if kill_streak_t <= 0.0:
+			kill_streak = 0
+			kill_streak_tier = 0
 	if player_knock.length() > 8.0:
 		player_pos += player_knock * dt
 		player_knock *= maxf(0.0, 1.0 - 8.0 * dt)
@@ -1139,7 +1193,7 @@ func _update_player(dt: float) -> void:
 		if dash_t <= 0.0:
 			_end_dash()
 	else:
-		var spd_pct := st("speed_pct") + bagua_spd + 0.03 * float(tr_stacks) + (float(qg.get("buff_speed", 0.0)) if buff_t > 0.0 else 0.0) + (tal_spd_v if tal_spd_t > 0.0 else 0.0) + (0.3 if (fist_ult_t > 0.0 and st("t_jinshen") > 0.0) else 0.0) + (0.25 if st("ji_sword") > 0.0 and time < ji_haste_until else 0.0)
+		var spd_pct := st("speed_pct") + bagua_spd + kill_streak_speed_bonus() + 0.03 * float(tr_stacks) + (float(qg.get("buff_speed", 0.0)) if buff_t > 0.0 else 0.0) + (tal_spd_v if tal_spd_t > 0.0 else 0.0) + (0.3 if (fist_ult_t > 0.0 and st("t_jinshen") > 0.0) else 0.0) + (0.25 if st("ji_sword") > 0.0 and time < ji_haste_until else 0.0)
 		player_pos += move * st("move_speed") * (1.0 + spd_pct) * (0.55 if player_slow_t > 0.0 else 1.0) * (1.0 - bagua_slow) * dt
 	if map_art != null and map_art.has_blockers:        # 残墙 / 石柱挡人（含冲刺、击退）
 		player_pos = map_art.push_out(player_pos, PLAYER_RADIUS)
@@ -1923,6 +1977,7 @@ func _kill(e: Enemy) -> void:
 		_break_prop(e)
 		return
 	kills += 1
+	_note_kill_streak(e)
 	if school_id == "spear" and st("t_wmzm") > 0.0:
 		wm_boost = 0.25 * st("t_wmzm")
 	if school_id == "blade":
@@ -2171,6 +2226,8 @@ func hit_enemy(e: Enemy, base: float, tags: Array, knock_vec: Vector2, sid: Stri
 	if sk != null and float(sk.mods["heal"]) > 0.0:
 		hp = minf(st("max_hp"), hp + minf(0.6 * heal_mult(), amount * float(sk.mods["heal"]) * heal_mult()))       # 吸血要克制：每次命中最多回 0.6
 	skill_dmg[sid] = float(skill_dmg.get(sid, 0.0)) + amount
+	if amount > max_hit_dmg:
+		max_hit_dmg = amount
 	if dojo_mode and amount > 0.0:
 		dojo_hits.append([time, amount])
 		dojo_total_dmg += amount
@@ -2268,6 +2325,10 @@ func _boss_guard(e: Enemy, amount: float, emp: bool, bd: bool = false) -> float:
 			stun_enemy(e, st("t_podun"))
 		Sfx.play("armor_break")
 		shake = maxf(shake, 9.0)
+		trigger_hitstop(0.045)
+		for k in 5:
+			var ang := TAU * float(k) / 5.0 + 0.25
+			add_fx("splat", e.pos + Vector2.from_angle(ang) * 28.0, 0.42, {"r": 12.0, "color": Color(0.07, 0.08, 0.09, 0.88)})
 		add_fx("text", e.pos + Vector2(0, -e.radius - 30), 1.4, {"text": "破罡！", "size": 30, "color": Color("#4fe0d0")})
 		add_fx("ring", e.pos, 0.5, {"r0": 20.0, "r1": 130.0, "color": Color("#4fe0d0"), "vfx": "burst_break"})
 	return amount * Data.T("guard_reduce")
@@ -4058,6 +4119,7 @@ func _tick_true_blade(dt: float) -> void:
 		tb_cd = maxf(0.0, tb_cd - dt)
 	elif hp > 0.0 and not over and hp <= st("max_hp") * (Data.T("true_blade_hp_pct") + 0.05 * st("t_juejing")):
 		tb_t = Data.T("true_blade_dur") + st("t_xushib") + (5.0 if st("ji_blade") > 0.0 else 0.0)
+		trigger_hitstop(0.030)
 		tb_count += 1
 		invuln = maxf(invuln, Data.T("true_blade_invuln"))
 		add_fx("text", player_pos + Vector2(0, -60), 1.6, {"text": "真·霸刀破岳！", "size": 34, "color": Color("#ff6030")})

@@ -3868,11 +3868,17 @@ func show_settings() -> void:
 			show_settings())
 		qrow.add_child(sb)
 	var dn_on := Settings.show_dmg_nums()
-	var dnb := _button("伤害飘字：%s" % ("开启" if dn_on else "关闭"), Vector2(180, 36), 16)
+	var dnb := _button("伤害飘字：%s" % ("开启" if dn_on else "关闭"), Vector2(160, 36), 15)
 	dnb.pressed.connect(func():
 		Settings.set_val("show_dmg_nums", not dn_on)
 		show_settings())
 	qrow.add_child(dnb)
+	var hs_on := Settings.hitstop_enabled()
+	var hsb := _button("打击顿帧：%s" % ("开启" if hs_on else "关闭"), Vector2(160, 36), 15)
+	hsb.pressed.connect(func():
+		Settings.set_val("hitstop", not hs_on)
+		show_settings())
+	qrow.add_child(hsb)
 	dv.add_child(qrow)
 	box.add_child(disp_pc)
 
@@ -4154,6 +4160,22 @@ func _populate_stats_chart(w: GameWorld) -> void:
 	kpi.add_child(_stats_pill("破甲 / 冷却", "%d%% / -%d%%" % [int(roundf(w.st("armor_pierce") * 100.0)), int(roundf(w.st("cd_reduce") * 100.0))], Color("#b8e0a8")))
 	kpi.add_child(_stats_pill("防御 / 格挡", "%.1f / %d%%" % [w.st("armor"), int(roundf(w.block_chance() * 100.0))], Color("#a8c8f0")))
 	root.add_child(kpi)
+
+	# 战局高光战报栏（最高单击 / 最高连斩 / 破罡次数 / 核心构筑）
+	var hi := HBoxContainer.new()
+	hi.alignment = BoxContainer.ALIGNMENT_CENTER
+	hi.add_theme_constant_override("separation", 6)
+	hi.add_child(_stats_pill("最高单击", _commas(int(roundf(w.max_hit_dmg))), Color("#ff7a5c")))
+	hi.add_child(_stats_pill("最高连斩", "%d 斩" % w.max_kill_streak, Color("#ffd866")))
+	hi.add_child(_stats_pill("打破罡气", "%d 次" % w.break_count, Color("#5ef0e0")))
+	var xf_names: Array = []
+	for xid in w.xinfa:
+		xf_names.append(str(Data.xinfa.get(xid, {}).get("name", xid)))
+	var b_str := str(Data.skills.get(w.starter_id, {}).get("name", w.starter_id))
+	if not xf_names.is_empty():
+		b_str += " · " + "/".join(xf_names)
+	hi.add_child(_stats_pill("核心构筑", b_str, Color("#e8d49c")))
+	root.add_child(hi)
 
 	# 阴阳体质 / 心法合璧徽章
 	if not w.synergies.is_empty():
@@ -4960,9 +4982,23 @@ func _draw_hud() -> void:
 		canvas.draw_string(font, Vector2(96, 132), "攻击 +%d%%　防御 %.1f" % [int(w.st("damage_pct") * 100.0), w.st("armor")],
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#dfd4ba"))
 
-	# 计时 / 击杀
+	# 计时 / 击杀 / 动态连斩条
 	canvas.draw_string(font, Vector2(vw * 0.5 - 60, 40), _fmt_time(w.time), HORIZONTAL_ALIGNMENT_CENTER, 120, 32, ink)
 	canvas.draw_string(font, Vector2(vw - 160, 36), "击杀 %d" % w.kills, HORIZONTAL_ALIGNMENT_RIGHT, 144, 20, ink)
+	if w.kill_streak >= 15 and w.kill_streak_t > 0.0:
+		var kt := clampi(w.kill_streak_tier, 0, 4)
+		var kcol: Color = [Color("#dfd4ba"), Color("#ffe89c"), Color("#ffb347"), Color("#ff5a3c"), Color("#ff2d55")][kt]
+		var ktag: String = ["连斩中", "势如破竹", "所向披靡", "杀意沸腾", "万人敌！"][kt]
+		var kx := vw - 176.0
+		var ky := 228.0
+		var kw := 164.0
+		var kh := 44.0
+		canvas.draw_rect(Rect2(kx, ky, kw, kh), Color(0.08, 0.06, 0.06, 0.86))
+		canvas.draw_rect(Rect2(kx, ky, kw, kh), Color(kcol, 0.90), false, 1.8)
+		canvas.draw_string(bold, Vector2(kx + 8.0, ky + 20.0), "%d 连斩" % w.kill_streak, HORIZONTAL_ALIGNMENT_LEFT, 90.0, 17, kcol)
+		canvas.draw_string(font, Vector2(kx + 76.0, ky + 19.0), ktag, HORIZONTAL_ALIGNMENT_RIGHT, 80.0, 12, Color("#fff2cc"))
+		var kfrac := clampf(w.kill_streak_t / 3.5, 0.0, 1.0)
+		canvas.draw_rect(Rect2(kx + 6.0, ky + kh - 9.0, (kw - 12.0) * kfrac, 4.0), kcol)
 
 	# Boss 血条
 	var by := 84.0

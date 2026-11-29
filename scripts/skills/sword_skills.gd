@@ -592,6 +592,7 @@ class Dugu extends SkillBase:
 			size = 58
 			col = Color("#ff2d55")
 			w.shake = maxf(w.shake, 8.5)
+			w.trigger_hitstop(0.030)
 			w.add_fx("ring", w.player_pos, 0.55, {"r0": 14.0, "r1": R * 1.75, "color": Color("#ff2d55")})
 			w.add_fx("ring", w.player_pos, 0.45, {"r0": 8.0, "r1": R * 1.30, "color": Color("#ffe066")})
 			for k in 9:

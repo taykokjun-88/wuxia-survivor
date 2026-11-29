@@ -13,6 +13,7 @@ const DEFAULTS := {
 	"vsync": true,
 	"shake_scale": 1.0,           # 0.0 / 0.4 / 1.0
 	"show_dmg_nums": true,
+	"hitstop": true,
 }
 
 
@@ -52,6 +53,10 @@ static func shake_scale() -> float:
 
 static func show_dmg_nums() -> bool:
 	return bool(get_val("show_dmg_nums"))
+
+
+static func hitstop_enabled() -> bool:
+	return bool(get_val("hitstop"))
 
 
 static func _apply_bus(bus_name: String, vol: float, base_db: float = 0.0) -> void:
