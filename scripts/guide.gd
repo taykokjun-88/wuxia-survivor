@@ -151,7 +151,7 @@ static func _play_visuals(title: String) -> Dictionary:
 		"杨家将":
 			return _school_play_visual("spear", "枪棍双绝 · 铁壁格挡 · 游龙与横扫", "杨家将立绘", "忠烈长兵", "wuming_spear", "隐藏绝学")
 		"剑侠与无迹九变剑":
-			return _school_play_visual("sword", "白衣酒剑 · 轻灵连斩 · 九剑真传", "剑侠立绘", "白衣剑客")
+			return _school_play_visual("sword", "白衣酒剑 · 轻灵连斩 · 九变真传", "剑侠立绘", "白衣剑客")
 		"账号与角色":
 			return {
 				"icon_path": "res://assets/town/npc/innkeeper.png",

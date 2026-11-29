@@ -4375,7 +4375,7 @@ func add_shi(id: String, n: int) -> int:
 	if dugu_micro() and not old_micro:
 		add_fx("text", player_pos + Vector2(0, -60), 1.8, {"text": "破兵微步", "size": 26, "color": Color("#bfe8ff")})
 	if stage > old_stage and stage >= 2:
-		var txt := "万法皆破" if stage == 2 else "九剑真传"
+		var txt := "万法皆破" if stage == 2 else "九变真传"
 		add_fx("text", player_pos + Vector2(0, -60), 2.4, {"text": txt, "size": 30, "color": VERMILION})
 		add_fx("ring", player_pos, 0.9, {"r0": 10.0, "r1": 260.0, "color": GOLD})
 		shake = maxf(shake, 8.0)
