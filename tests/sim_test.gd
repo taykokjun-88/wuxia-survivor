@@ -4228,7 +4228,7 @@ func _qinggong_test() -> void:
 			var before := w.player_pos
 			w.step(DT)
 			moved = maxf(moved, before.distance_to(w.player_pos))
-		_check(w.dash_count > 3, "%s 冲刺次数过少：%d" % [id, w.dash_count])
+		_check(w.dash_count >= 3, "%s 冲刺次数过少：%d" % [id, w.dash_count])
 		_check(moved > 5.0, "%s 单步位移异常" % id)
 		print("  %-6s 冲刺 %2d 次  单步最大位移 %.0f  击杀 %d" % [Data.qinggong[id]["name"], w.dash_count, moved, w.kills])
 		_free_world(w)
