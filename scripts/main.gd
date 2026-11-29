@@ -89,6 +89,7 @@ func _ready() -> void:
 	hud.gear_saved.connect(_on_gear_saved)
 	hud.enhance_requested.connect(_on_enhance)
 	hud.reforge_requested.connect(_on_reforge)
+	hud.town_quick_action.connect(_on_town_quick_action)
 	world.player_died.connect(_on_end.bind(false))
 	world.victory.connect(_on_end.bind(true))
 	_show_game(false)
@@ -184,6 +185,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				var npc := town.near_npc()
 				if not npc.is_empty():
 					_talk(npc)
+			elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_C:
+				_open_meta()
+				get_viewport().set_input_as_handled()
 			elif event.is_action_pressed("ui_cancel"):
 				_open_town_menu()
 		State.DIALOG:
@@ -941,7 +945,38 @@ func _on_dialog_option(i: int) -> void:
 				"logout": _on_account_requested()
 
 
+func _on_town_quick_action(act: String) -> void:
+	if state != State.TOWN:
+		return
+	match act:
+		"char":
+			_open_meta()
+		"depart":
+			for n in town.npcs:
+				if str(n["id"]) == "clerk":
+					dialog_npc = n
+					dialog_actions = ["depart"]
+					state = State.DIALOG
+					_on_dialog_option(0)
+					return
+		"smith":
+			if Save.is_smith_rescued():
+				_open_smith()
+		"alchemy":
+			_open_alchemy()
+		"guide":
+			_open_modal()
+			hud.show_guide()
+		"menu":
+			_open_town_menu()
+
+
 func _open_meta() -> void:
+	if state == State.MODAL:
+		hud.hide_talents()
+		hud.hide_gear()
+		hud.show_meta()
+		return
 	if state != State.TOWN and state != State.LOADOUT:
 		return
 	_open_modal()
@@ -962,9 +997,14 @@ func _on_meta_saved(alloc: Dictionary) -> void:
 
 
 func _open_talents() -> void:
-	if state != State.MODAL:
+	if state == State.MODAL:
+		hud.hide_meta()
+		hud.hide_gear()
+		hud.show_talents()
 		return
-	hud.hide_meta()
+	if state != State.TOWN and state != State.LOADOUT:
+		return
+	_open_modal()
 	hud.show_talents()
 
 
@@ -982,6 +1022,11 @@ func _on_talents_saved(t: Dictionary) -> void:
 
 
 func _open_gear() -> void:
+	if state == State.MODAL:
+		hud.hide_meta()
+		hud.hide_talents()
+		hud.show_gear()
+		return
 	if state != State.TOWN and state != State.LOADOUT:
 		return
 	_open_modal()

@@ -32,6 +32,7 @@ signal gear_open_requested
 signal gear_saved(equip: Dictionary, discard: Array)
 signal enhance_requested(code: String)
 signal reforge_requested(code: String)
+signal town_quick_action(action: String)
 
 var world: GameWorld
 var canvas: Control
@@ -1675,80 +1676,191 @@ func _meta_add(attr_id: String, delta: int, free_pts: int) -> void:
 	meta_panel.visible = true
 
 
+## 角色状态中心统一 3 标签顶栏：属性状态 / 门派天赋 / 装备整备（任意页面一键秒切）
+func _char_sheet_tabs(active: String) -> HBoxContainer:
+	var exp := Save.meta_exp() if not Net.logged_in() else Net.exp
+	var level := int(Meta.progress(exp)["level"])
+	var sc_id := Save.school() if Save.school() != "" else "fist"
+	var free_attr := maxi(0, Meta.points_total(level) - Meta.points_used(Save.meta_alloc()))
+	var free_tal := maxi(0, Talents.total_points(level) - Talents.spent(Save.meta_talents(), sc_id))
+	var gscore := Gear.total_score(Save.equip(), Save.enh(), sc_id, Save.last_starter(), Save.reforge())
+	var row := _center_row(12)
+	var specs := [
+		["meta", "属性状态" + (" (+%d)" % free_attr if free_attr > 0 else ""), func(): meta_open_requested.emit()],
+		["talents", "门派天赋" + (" (+%d)" % free_tal if free_tal > 0 else ""), func(): talents_open_requested.emit()],
+		["gear", "装备整备（%d分）" % gscore, func(): gear_open_requested.emit()],
+	]
+	for sp in specs:
+		var k: String = sp[0]
+		var b := _button(str(sp[1]), Vector2(210, 40), 17)
+		b.toggle_mode = true
+		b.button_pressed = (active == k)
+		if active == k:
+			b.add_theme_color_override("font_color", Color("#ffe89c"))
+		var cb: Callable = sp[2]
+		b.pressed.connect(func():
+			if active != k:
+				cb.call())
+		row.add_child(b)
+	return row
+
+
 func _build_meta() -> void:
 	if meta_panel:
 		meta_panel.queue_free()
 	var pb := _panel_box()
 	meta_panel = pb[0]
 	var box: VBoxContainer = pb[1]
+	box.add_theme_constant_override("separation", 10)
 	var exp := Save.meta_exp() if not Net.logged_in() else Net.exp
 	var mp := Meta.progress(exp)
 	var level: int = mp["level"]
+	var sc_id := Save.school() if Save.school() != "" else "fist"
 	var free_pts := Meta.points_total(level) - Meta.points_used(meta_work)
-	box.add_child(_label("角色成长", 44))
-	var head := "局外等级 Lv %d%s" % [level, "（满级）" if level >= Meta.MAX_LEVEL else ""]
-	box.add_child(_label(head, 24, Color("#c9a227")))
+
+	box.add_child(_char_sheet_tabs("meta"))
+
+	# 双栏布局：左 = 侠客名片 + 实时总战力，右 = 五维属性精修
+	var cols := HBoxContainer.new()
+	cols.alignment = BoxContainer.ALIGNMENT_CENTER
+	cols.add_theme_constant_override("separation", 18)
+	box.add_child(cols)
+
+	# ---- 左栏：侠客立绘 + 等级修为 + 实时总属性 ----
+	var left_pc := PanelContainer.new()
+	var lst := StyleBoxFlat.new()
+	lst.bg_color = Color(0.10, 0.08, 0.07, 0.92)
+	lst.border_color = Color(0.79, 0.64, 0.22, 0.65)
+	lst.set_border_width_all(1)
+	lst.set_corner_radius_all(8)
+	lst.set_content_margin_all(14)
+	left_pc.add_theme_stylebox_override("panel", lst)
+	left_pc.custom_minimum_size = Vector2(300, 0)
+	cols.add_child(left_pc)
+
+	var lv := VBoxContainer.new()
+	lv.add_theme_constant_override("separation", 6)
+	left_pc.add_child(lv)
+
+	var htex := _load_tex("res://assets/char_select/%s.png" % sc_id)
+	if htex != null:
+		var hc := CenterContainer.new()
+		var tr := TextureRect.new()
+		tr.texture = htex
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.custom_minimum_size = Vector2(148, 174)
+		hc.add_child(tr)
+		lv.add_child(hc)
+
+	var cname := Save.char_name() if Save.char_name() != "" else str(Data.schools.get(sc_id, {}).get("name", "少侠"))
+	var stitle := Story.honorific(sc_id, Save.is_cleared("taohua"))
+	lv.add_child(_label(cname, 24, Color("#ffe8a3")))
+	lv.add_child(_label("%s　·　局外 Lv %d%s" % [stitle, level, "（满级）" if level >= Meta.MAX_LEVEL else ""], 15, Color("#d8c8a0")))
+
 	var bar := ProgressBar.new()
-	bar.custom_minimum_size = Vector2(560, 22)
+	bar.custom_minimum_size = Vector2(260, 14)
 	bar.max_value = maxf(1.0, float(mp["need"]))
 	bar.value = float(mp["into"]) if level < Meta.MAX_LEVEL else bar.max_value
 	bar.show_percentage = false
-	var brow := _center_row()
-	brow.add_child(bar)
-	box.add_child(brow)
-	box.add_child(_label(("修为 %s / %s" % [_commas(mp["into"]), _commas(mp["need"])]) if level < Meta.MAX_LEVEL else "修为已满", 16, Color("#cfc6ae")))
-	box.add_child(_label("未分配属性点：%d　　天赋点：%d（天赋树开发中）" % [free_pts, level], 20,
-		Color("#9ad0a0") if free_pts > 0 else Color("#f3ead2")))
+	lv.add_child(bar)
+	lv.add_child(_label(("修为 %s / %s" % [_commas(mp["into"]), _commas(mp["need"])]) if level < Meta.MAX_LEVEL else "修为已满", 13, Color("#b8ad94")))
+
+	# 实时总属性卡（汇总属性点 + 装备 + 洗髓仙丹）
+	var mstat := Meta.stats_for(meta_work)
+	var perm := Alchemy.perm_stats(Save.alchemy())
+	var gscore := Gear.total_score(Save.equip(), Save.enh(), sc_id, Save.last_starter(), Save.reforge())
+	var sgrid := GridContainer.new()
+	sgrid.columns = 2
+	sgrid.add_theme_constant_override("h_separation", 8)
+	sgrid.add_theme_constant_override("v_separation", 6)
+	var hp_add := float(mstat.get("max_hp", 0.0)) + float(perm.get("max_hp", 0.0))
+	var dmg_add := (float(mstat.get("damage_pct", 0.0)) + float(perm.get("damage_pct", 0.0))) * 100.0
+	var crit_add := (float(mstat.get("crit_chance", 0.0)) + float(perm.get("crit_chance", 0.0))) * 100.0
+	var spd_add := (float(mstat.get("speed_pct", 0.0)) + float(perm.get("speed_pct", 0.0))) * 100.0
+	var arm_add := float(mstat.get("armor", 0.0)) + float(perm.get("armor", 0.0))
+	var dodge_add := float(mstat.get("dodge_chance", 0.0)) * 100.0
+	sgrid.add_child(_stats_pill("气血加成", "+%.0f" % hp_add, Color("#7ee098")))
+	sgrid.add_child(_stats_pill("伤害加成", "+%.1f%%" % dmg_add, Color("#ff9c70")))
+	sgrid.add_child(_stats_pill("暴击率", "+%.1f%%" % crit_add, Color("#ffd866")))
+	sgrid.add_child(_stats_pill("身法移速", "+%.1f%%" % spd_add, Color("#8ad8ff")))
+	sgrid.add_child(_stats_pill("护甲 / 闪避", "+%.1f / %.1f%%" % [arm_add, dodge_add], Color("#c8c0ff")))
+	sgrid.add_child(_stats_pill("装备总分", "%d 分" % gscore, Color("#f0c050")))
+	lv.add_child(sgrid)
+
+	# ---- 右栏：五维属性精修 ----
+	var right_pc := PanelContainer.new()
+	right_pc.add_theme_stylebox_override("panel", lst)
+	right_pc.custom_minimum_size = Vector2(670, 0)
+	cols.add_child(right_pc)
+
+	var rv := VBoxContainer.new()
+	rv.add_theme_constant_override("separation", 10)
+	right_pc.add_child(rv)
+
+	var rh := HBoxContainer.new()
+	rh.add_theme_constant_override("separation", 16)
+	var rtitle := _label("五维属性精修", 24, Color("#ffe8a3"))
+	rtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	rh.add_child(rtitle)
+	var fpts_l := _label("未分配属性点：%d" % free_pts, 20, Color("#9ad0a0") if free_pts > 0 else Color("#cfc6ae"))
+	fpts_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fpts_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	rh.add_child(fpts_l)
+	rv.add_child(rh)
+
 	for a in Meta.ATTRS:
 		var id: String = a["id"]
 		var pts := int(meta_work[id])
-		var row := _center_row(8)
-		var nm := _label(str(a["name"]), 22)
-		nm.custom_minimum_size = Vector2(64, 0)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		var nm := _label(str(a["name"]), 20)
+		nm.custom_minimum_size = Vector2(54, 0)
 		row.add_child(nm)
 		var pbar := ProgressBar.new()
-		pbar.custom_minimum_size = Vector2(150, 18)
+		pbar.custom_minimum_size = Vector2(126, 16)
 		pbar.max_value = Meta.ATTR_CAP
 		pbar.value = pts
 		pbar.show_percentage = false
 		var pc := CenterContainer.new()
 		pc.add_child(pbar)
 		row.add_child(pc)
-		var val := _label(str(pts), 22, Color("#c9a227"))
-		val.custom_minimum_size = Vector2(40, 0)
+		var val := _label(str(pts), 20, Color("#ffd866"))
+		val.custom_minimum_size = Vector2(36, 0)
 		row.add_child(val)
 		for spec in [["−", -1], ["+", 1], ["+5", 5]]:
 			var d: int = spec[1]
-			var bt := _button(str(spec[0]), Vector2(48, 34), 18)
+			var bt := _button(str(spec[0]), Vector2(44, 34), 17)
 			bt.disabled = (d < 0 and pts <= 0) or (d > 0 and (free_pts <= 0 or pts >= Meta.ATTR_CAP))
 			bt.pressed.connect(_meta_add.bind(id, d, free_pts))
 			row.add_child(bt)
-		var fx := _label(Meta.effect_text(id, pts), 15, Color("#cfc6ae"))
+		var fx := _label(Meta.effect_text(id, pts), 14, Color("#dfd6be"))
 		fx.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		fx.custom_minimum_size = Vector2(330, 0)
+		fx.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(fx)
-		box.add_child(row)
-	box.add_child(_label("越往后每点效果越小：前 30 点满效，31~60 点 60%，61~99 点 30%。随时可以免费重置。", 15, Color("#8d8670")))
-	meta_status = _label("", 16, Color("#cfc6ae"))
-	meta_status.custom_minimum_size = Vector2(0, 24)
-	box.add_child(meta_status)
-	var btns := _center_row(16)
-	var reset := _button("全部重置", Vector2(150, 46), 18)
+		rv.add_child(row)
+
+	var tip := _label("收益递减规则：前 30 点满效，31~60 点 60%，61~99 点 30%。随时可免费洗点重配。", 14, Color("#9a927c"))
+	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	rv.add_child(tip)
+	meta_status = _label("", 15, Color("#9ad0a0"))
+	meta_status.custom_minimum_size = Vector2(0, 22)
+	rv.add_child(meta_status)
+
+	var btns := _center_row(14)
+	var reset := _button("全部重置", Vector2(140, 42), 17)
 	reset.pressed.connect(func():
 		meta_work = Meta.clean_alloc({})
 		_build_meta()
 		meta_panel.visible = true)
-	var tal := _button("天赋树（%d 点可用）" % maxi(0, Talents.total_points(level) - Talents.spent(Save.meta_talents(), Save.school())), Vector2(200, 46), 18)
-	tal.pressed.connect(func(): talents_open_requested.emit())
-	var save := _button("保存", Vector2(160, 46), 22)
+	var save := _button("保存加点", Vector2(160, 42), 20)
 	save.pressed.connect(func(): meta_saved.emit(meta_work.duplicate()))
-	var cancel := _button("返回  [Esc]", Vector2(160, 46), 18)
+	var cancel := _button("返回  [Esc]", Vector2(150, 42), 17)
 	cancel.pressed.connect(func(): modal_closed.emit())
 	btns.add_child(reset)
-	btns.add_child(tal)
 	btns.add_child(save)
 	btns.add_child(cancel)
-	box.add_child(btns)
+	rv.add_child(btns)
 
 
 # ---------------------------------------------------------------------
@@ -1780,11 +1892,12 @@ func _build_talents() -> void:
 	var box: VBoxContainer = pb[1]
 	box.add_theme_constant_override("separation", 8)
 	var level := Meta.level_of(Save.meta_exp())
+	box.add_child(_char_sheet_tabs("talents"))
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 24)
 	top.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_child(top)
-	top.add_child(_label("天赋树", 36))
+	top.add_child(_label("门派天赋", 26, Color("#ffe8a3")))
 	talents_info_points = _label("", 18)
 	talents_info_points.add_theme_constant_override("outline_size", 3)
 	talents_info_points.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
@@ -1975,7 +2088,8 @@ func _build_gear() -> void:
 	var box: VBoxContainer = pb[1]
 	box.add_theme_constant_override("separation", 8)
 	var sc_id := Save.school() if Save.school() != "" else "fist"
-	box.add_child(_label("装备　　银两 %d　　装备分数 %d" % [Save.silver(), Gear.total_score(gear_equip, Save.enh(), sc_id, Save.last_starter(), Save.reforge())], 36))
+	box.add_child(_char_sheet_tabs("gear"))
+	box.add_child(_label("装备整备　　银两 %d　　装备总分 %d" % [Save.silver(), Gear.total_score(gear_equip, Save.enh(), sc_id, Save.last_starter(), Save.reforge())], 28, Color("#ffe8a3")))
 	box.add_child(_label("大 Boss（通关）掉落，只会是本流派的装备。★ 是特殊词条，可在铁匠铺「洗练词条」重随。背包内会自动与当前已穿戴同部位对比分数（↑ 提升 / ↓ 降低）。", 15, Color("#cfc6ae")))
 	# 五个部位
 	var srow := _center_row(8)
@@ -3032,40 +3146,90 @@ func _build_guide() -> void:
 	box.add_child(brow)
 
 
-## 村子里的提示：村名 / 玩家信息 / 操作提示
+## 村子里的提示：顶部水墨匾额 / 左上可点侠客名帖 + 主线指引 / 右上快捷直达 / 底部操作条
 func show_town_hud(on: bool) -> void:
 	if town_layer == null:
 		town_layer = Control.new()
 		town_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
 		town_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(town_layer)
-		var title := Label.new()
-		title.text = str(Data.town["name"])
-		title.add_theme_font_size_override("font_size", 34)
-		title.add_theme_color_override("font_color", Color("#f3ead2"))
-		title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-		title.add_theme_constant_override("outline_size", 8)
-		title.set_anchors_preset(Control.PRESET_TOP_WIDE)
-		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		title.position = Vector2(0, 10)
-		town_layer.add_child(title)
-		var hint := Label.new()
-		hint.name = "Hint"
-		hint.text = "WASD 移动　　靠近 NPC 按 E 交谈"
-		hint.add_theme_font_size_override("font_size", 17)
-		hint.add_theme_color_override("font_color", Color("#f3ead2"))
-		hint.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-		hint.add_theme_constant_override("outline_size", 6)
-		hint.position = Vector2(16, 684)
-		town_layer.add_child(hint)
-		var who := Label.new()
-		who.name = "Who"
-		who.add_theme_font_size_override("font_size", 17)
-		who.add_theme_color_override("font_color", Color("#f3ead2"))
-		who.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-		who.add_theme_constant_override("outline_size", 6)
-		who.position = Vector2(16, 12)
-		town_layer.add_child(who)
+
+		# 1. 顶部居中水墨金边匾额
+		var tpl := PanelContainer.new()
+		tpl.name = "TitlePlaque"
+		tpl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var tst := StyleBoxFlat.new()
+		tst.bg_color = Color(0.08, 0.06, 0.05, 0.84)
+		tst.border_color = Color(0.84, 0.66, 0.22, 0.88)
+		tst.set_border_width_all(2)
+		tst.set_corner_radius_all(8)
+		tst.content_margin_left = 24
+		tst.content_margin_right = 24
+		tst.content_margin_top = 4
+		tst.content_margin_bottom = 4
+		tpl.add_theme_stylebox_override("panel", tst)
+		tpl.position = Vector2(530, 10)
+		tpl.custom_minimum_size = Vector2(220, 44)
+		var tlbl := _label("〔 %s 〕" % str(Data.town["name"]), 26, Color("#ffe8a3"))
+		tlbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tpl.add_child(tlbl)
+		town_layer.add_child(tpl)
+
+		# 2. 左上角：可点击「侠客名帖卡」（点击或按 C 直接打开角色状态中心）
+		var hcard := PanelContainer.new()
+		hcard.name = "HeroCard"
+		var hst := StyleBoxFlat.new()
+		hst.bg_color = Color(0.08, 0.06, 0.05, 0.86)
+		hst.border_color = Color(0.84, 0.66, 0.22, 0.88)
+		hst.set_border_width_all(2)
+		hst.set_corner_radius_all(8)
+		hst.content_margin_left = 10
+		hst.content_margin_right = 12
+		hst.content_margin_top = 8
+		hst.content_margin_bottom = 8
+		hcard.add_theme_stylebox_override("panel", hst)
+		hcard.position = Vector2(16, 12)
+		hcard.custom_minimum_size = Vector2(360, 68)
+		hcard.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		hcard.gui_input.connect(func(ev: InputEvent):
+			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+				town_quick_action.emit("char"))
+		var hrow := HBoxContainer.new()
+		hrow.name = "HR"
+		hrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hrow.add_theme_constant_override("separation", 10)
+		var hicon := TextureRect.new()
+		hicon.name = "Icon"
+		hicon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		hicon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		hicon.custom_minimum_size = Vector2(48, 52)
+		hicon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hrow.add_child(hicon)
+		var hcol := VBoxContainer.new()
+		hcol.name = "HC"
+		hcol.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hcol.add_theme_constant_override("separation", 2)
+		hcol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var hname := _label("", 17, Color("#ffe8a3"))
+		hname.name = "Name"
+		hname.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		hname.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hcol.add_child(hname)
+		var hsub := _label("", 14, Color("#dfd6be"))
+		hsub.name = "Sub"
+		hsub.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		hsub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hcol.add_child(hsub)
+		var hbadge := _label("", 13, Color("#7ee898"))
+		hbadge.name = "Badge"
+		hbadge.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		hbadge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hcol.add_child(hbadge)
+		hrow.add_child(hcol)
+		hcard.add_child(hrow)
+		town_layer.add_child(hcard)
+
+		# 3. 主线目标指引卡（紧接侠客名帖下方）
 		var qbox := PanelContainer.new()
 		qbox.name = "QuestBox"
 		qbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -3082,34 +3246,91 @@ func show_town_hud(on: bool) -> void:
 		qst.content_margin_top = 5
 		qst.content_margin_bottom = 5
 		qbox.add_theme_stylebox_override("panel", qst)
-		qbox.position = Vector2(16, 44)
+		qbox.position = Vector2(16, 92)
 		var qv := VBoxContainer.new()
 		qv.name = "QV"
 		qv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		qv.add_theme_constant_override("separation", 2)
 		var qstep := _label("", 13, Color("#ffd866"))
 		qstep.name = "Step"
+		qstep.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		qstep.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		qv.add_child(qstep)
 		var qtxt := Label.new()
 		qtxt.name = "Text"
 		qtxt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		qtxt.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-		qtxt.custom_minimum_size = Vector2(340, 0)
-		qtxt.add_theme_font_size_override("font_size", 15)
+		qtxt.custom_minimum_size = Vector2(336, 0)
+		qtxt.add_theme_font_size_override("font_size", 14)
 		qtxt.add_theme_color_override("font_color", Color("#f5edd8"))
 		qv.add_child(qtxt)
 		qbox.add_child(qv)
 		town_layer.add_child(qbox)
-	(town_layer.get_node("Hint") as Label).text = "左半屏拖动移动　　靠近 NPC 点右下「交谈」　　右上「菜单」" if touch_mode else "WASD 移动　　靠近 NPC 按 E 交谈"
-	var w := town_layer.get_node("Who") as Label
+
+		# 4. 右上角：紧凑「小村快捷直达栏」
+		var qbar := PanelContainer.new()
+		qbar.name = "QuickBar"
+		var qbst := StyleBoxFlat.new()
+		qbst.bg_color = Color(0.08, 0.06, 0.05, 0.82)
+		qbst.border_color = Color(0.79, 0.64, 0.22, 0.72)
+		qbst.set_border_width_all(1)
+		qbst.set_corner_radius_all(7)
+		qbst.set_content_margin_all(6)
+		qbar.add_theme_stylebox_override("panel", qbst)
+		qbar.position = Vector2(822, 12)
+		var qrow := HBoxContainer.new()
+		qrow.name = "Row"
+		qrow.add_theme_constant_override("separation", 6)
+		for sp in [["char", "角色[C]"], ["depart", "出征"], ["smith", "铁匠"], ["alchemy", "药铺"], ["guide", "手札"], ["menu", "菜单"]]:
+			var act: String = sp[0]
+			var qb := _button(str(sp[1]), Vector2(68, 34), 14)
+			qb.name = "Btn_" + act
+			qb.pressed.connect(func(): town_quick_action.emit(act))
+			qrow.add_child(qb)
+		qbar.add_child(qrow)
+		town_layer.add_child(qbar)
+
+		# 5. 底部柔光操作条
+		var hpill := PanelContainer.new()
+		hpill.name = "HintPill"
+		hpill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var hpst := StyleBoxFlat.new()
+		hpst.bg_color = Color(0.06, 0.05, 0.04, 0.72)
+		hpst.border_color = Color(0.79, 0.64, 0.22, 0.45)
+		hpst.set_border_width_all(1)
+		hpst.set_corner_radius_all(5)
+		hpst.content_margin_left = 12
+		hpst.content_margin_right = 12
+		hpst.content_margin_top = 4
+		hpst.content_margin_bottom = 4
+		hpill.add_theme_stylebox_override("panel", hpst)
+		hpill.position = Vector2(16, 678)
+		var hint := _label("", 15, Color("#f3ead2"))
+		hint.name = "Hint"
+		hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hpill.add_child(hint)
+		town_layer.add_child(hpill)
+
+	(town_layer.get_node("HintPill/Hint") as Label).text = "左半屏拖动移动 · 靠近 NPC 点「交谈」 · 点左上名帖看角色状态" if touch_mode else "WASD 移动 · E 交谈 · C 角色状态（属性/天赋/装备） · Esc 菜单"
+	var sc_id := Save.school() if Save.school() != "" else "fist"
 	var lv := int(Meta.progress(Save.meta_exp())["level"])
-	var line := "银两 %d　局外 Lv%d" % [Save.silver(), lv]
-	if Save.char_name() != "":
-		line = "%s　" % Save.char_name() + line
+	var free_a := maxi(0, Meta.points_total(lv) - Meta.points_used(Save.meta_alloc()))
+	var free_t := maxi(0, Talents.total_points(lv) - Talents.spent(Save.meta_talents(), sc_id))
+	var cname := Save.char_name() if Save.char_name() != "" else str(Data.schools.get(sc_id, {}).get("name", "少侠"))
+	(town_layer.get_node("HeroCard/HR/Icon") as TextureRect).texture = _load_tex("res://assets/char_select/%s.png" % sc_id)
+	(town_layer.get_node("HeroCard/HR/HC/Name") as Label).text = "%s　Lv%d" % [cname, lv]
+	var sub_txt := "银两 %d　·　%s" % [Save.silver(), Story.honorific(sc_id, Save.is_cleared("taohua"))]
 	if Net.logged_in():
-		line = "账号：%s　" % Net.nick + (("群：%s　" % Net.group_name) if Net.group_name != "" else "") + line
-	w.text = line
+		sub_txt += "　·　%s" % Net.nick
+	(town_layer.get_node("HeroCard/HR/HC/Sub") as Label).text = sub_txt
+	var b_lbl := town_layer.get_node("HeroCard/HR/HC/Badge") as Label
+	if free_a + free_t > 0:
+		b_lbl.text = "● 有 %d 属性点 / %d 天赋点可用（点此或按 C 打开）" % [free_a, free_t]
+		b_lbl.add_theme_color_override("font_color", Color("#7ee898"))
+	else:
+		b_lbl.text = "点击或按 [C] 打开角色状态 / 天赋 / 装备"
+		b_lbl.add_theme_color_override("font_color", Color("#c8ba98"))
+	(town_layer.get_node("QuickBar/Row/Btn_smith") as Button).disabled = not Save.is_smith_rescued()
 	var q := Story.current_quest(Save.is_smith_rescued(), Save.story_flag("smith_thanked"), Save.is_cleared("black_wind"), Save.is_cleared("guangming"), Save.is_cleared("taohua"), Save.is_cleared("tongren"))
 	(town_layer.get_node("QuestBox/QV/Step") as Label).text = "◆ " + str(q["step"])
 	(town_layer.get_node("QuestBox/QV/Text") as Label).text = str(q["text"])

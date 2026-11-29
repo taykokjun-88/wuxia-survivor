@@ -2550,11 +2550,11 @@ func _town_test() -> void:
 		if Rect2(r.position + Vector2(0, 44), r.size - Vector2(0, 44)).grow(-2.0).has_point(t.player_pos):
 			inside_building = true
 	_check(not inside_building, "走不进建筑里")
-	t.player_pos = Vector2(-430, -100)       # 铁匠铺门前：往上走会被房子挡住
+	t.player_pos = Vector2(-410, -80)        # 铁匠铺门前：往上走会被房子挡住
 	t.input_move = Vector2.UP
 	for i in 120:
 		t.step(1.0 / 60.0)
-	_check(t.player_pos.y > -330.0, "被铁匠铺挡住（y=%.0f）" % t.player_pos.y)
+	_check(t.player_pos.y > -240.0, "被铁匠铺挡住（y=%.0f）" % t.player_pos.y)
 	remove_child(t)
 	t.free()
 	# 图鉴：内容完整、没有未替换的占位符
