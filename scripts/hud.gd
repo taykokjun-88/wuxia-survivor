@@ -572,143 +572,182 @@ func _build_create() -> void:
 
 
 ## 每局开局：左边是关卡（背景 + Boss + 会出现的怪物），右边是起手招式 / 轻功 / 难度
+func _loadout_card_style(border: Color = Color(0.79, 0.64, 0.22, 0.58), bg: Color = Color(0.09, 0.08, 0.07, 0.92), bw: int = 1, pad_x: int = 10, pad_y: int = 8) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(bw)
+	sb.set_corner_radius_all(7)
+	sb.content_margin_left = pad_x
+	sb.content_margin_right = pad_x
+	sb.content_margin_top = pad_y
+	sb.content_margin_bottom = pad_y
+	return sb
+
+
 func _build_loadout() -> void:
 	if loadout_panel:
 		loadout_panel.queue_free()
 	var pb := _panel_box()
 	loadout_panel = pb[0]
 	var outer: VBoxContainer = pb[1]
+	outer.add_theme_constant_override("separation", 8)
+
+	# 全屏淡墨关卡画卷底衬（位于中心内容之后、暗幕之上）
+	var m_cur: Dictionary = Data.maps[loadout_map]
+	var bg_tex := _load_tex(str(m_cur.get("banner", "")))
+	if bg_tex != null:
+		var wash := TextureRect.new()
+		wash.set_anchors_preset(Control.PRESET_FULL_RECT)
+		wash.texture = bg_tex
+		wash.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		wash.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		wash.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		wash.modulate = Color(0.32, 0.28, 0.24, 0.26)
+		wash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		loadout_panel.add_child(wash)
+		loadout_panel.move_child(wash, 1)
+
+	# -----------------------------------------------------------------
+	# 1. 顶栏：江湖出征 + 关卡直切标签 + 战力银两徽章（高 44px）
+	# -----------------------------------------------------------------
+	var top_pc := PanelContainer.new()
+	top_pc.add_theme_stylebox_override("panel", _loadout_card_style(Color(0.82, 0.66, 0.26, 0.65), Color(0.08, 0.07, 0.06, 0.94), 1, 14, 5))
+	top_pc.custom_minimum_size = Vector2(1236, 44)
+	outer.add_child(top_pc)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 10)
+	top.alignment = BoxContainer.ALIGNMENT_CENTER
+	top_pc.add_child(top)
+	var hdr := _label("〔 江湖出征 〕", 20, Color("#ffe8a3"))
+	hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	top.add_child(hdr)
+
+	var lv_now := int(Meta.progress(Save.meta_exp())["level"])
+	var stage_row := HBoxContainer.new()
+	stage_row.add_theme_constant_override("separation", 6)
+	stage_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stage_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	top.add_child(stage_row)
+	for mid in Data.maps:
+		var md: Dictionary = Data.maps[mid]
+		if not bool(md.get("enabled", false)):
+			continue
+		var mid_s := str(mid)
+		var unlocked := lv_now >= int(md["min_meta_level"]) and Save.map_unlocked(mid_s)
+		var short_name := str(md["name"]).split("·")[0]
+		var cleared := Save.is_cleared(mid_s)
+		var sb_btn := _button(("%s%s" % ["● " if cleared else "", short_name]) if unlocked else ("未解锁 · %s" % short_name), Vector2(138, 30), 14)
+		sb_btn.toggle_mode = true
+		sb_btn.button_pressed = (mid_s == loadout_map)
+		sb_btn.disabled = not unlocked
+		if mid_s == loadout_map:
+			sb_btn.add_theme_color_override("font_color", Color("#ffe89c"))
+		elif not unlocked:
+			sb_btn.add_theme_color_override("font_color", Color("#7c7464"))
+		sb_btn.pressed.connect(func():
+			if mid_s != loadout_map:
+				loadout_map = mid_s
+				_build_loadout()
+				loadout_panel.visible = true)
+		stage_row.add_child(sb_btn)
+
+	var gscore := Gear.total_score(Save.equip(), Save.enh(), school, Save.last_starter(), Save.reforge())
+	var top_stat := _label("Lv.%d　·　战力 %d　·　银两 %d" % [lv_now, gscore, Save.silver()], 14, Color("#e2d4b0"))
+	top_stat.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	top.add_child(top_stat)
+
+	# -----------------------------------------------------------------
+	# 2. 主体三栏：左 侠客立绘卡(236) | 中 关卡画卷+强敌立绘廊(448) | 右 武学与难度(528)
+	# -----------------------------------------------------------------
 	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 26)
+	cols.add_theme_constant_override("separation", 12)
+	cols.alignment = BoxContainer.ALIGNMENT_CENTER
 	outer.add_child(cols)
-	var left := VBoxContainer.new()
-	left.add_theme_constant_override("separation", 8)
-	left.custom_minimum_size = Vector2(580, 0)
-	cols.add_child(left)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 5)
-	box.custom_minimum_size = Vector2(600, 0)
-	cols.add_child(box)
-	_build_stage_info(left)
 
-	box.add_child(_label("角色流派：%s　　WASD 移动（自动攻击）　空格 轻功　E 真气爆发" % Data.schools[school]["name"], 13, Color("#cfc6ae")))
+	# === 左栏：侠客大立绘 + 随身药葫芦/出征丹 ===
+	var hero_col := VBoxContainer.new()
+	hero_col.add_theme_constant_override("separation", 8)
+	hero_col.custom_minimum_size = Vector2(236, 566)
+	cols.add_child(hero_col)
 
-	# 起手招式（3 选 1）。天赋加点（刚/柔/灵）是独立的局外系统，不在这里选。
-	box.add_child(_label("起手招式（3 选 1）", 17, Color("#c9a227")))
-	var sgroup := ButtonGroup.new()
-	for id in Data.schools[school]["starters"]:
-		var sd: Dictionary = Data.skills[id]
-		var b := Button.new()
-		b.text = "%s　【%s】\n%s" % [sd["name"], Data.tags_text(id), sd["desc"]]
-		b.icon = Data.icon("skills", id)
-		b.expand_icon = true
-		b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.add_theme_constant_override("icon_max_width", 42)
-		b.add_theme_constant_override("h_separation", 8)
-		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		b.clip_text = true
-		b.custom_minimum_size = Vector2(600, 56)
-		b.toggle_mode = true
-		b.button_group = sgroup
-		b.button_pressed = id == sel_starter
-		b.focus_mode = Control.FOCUS_NONE
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.add_theme_font_size_override("font_size", 13)
-		b.pressed.connect(func(): sel_starter = id)
-		box.add_child(b)
+	var hcard := PanelContainer.new()
+	hcard.add_theme_stylebox_override("panel", _loadout_card_style(Color(0.84, 0.68, 0.28, 0.72), Color(0.08, 0.07, 0.06, 0.94), 2, 4, 4))
+	hcard.custom_minimum_size = Vector2(236, 366)
+	hero_col.add_child(hcard)
+	var hbox := Control.new()
+	hbox.custom_minimum_size = Vector2(224, 354)
+	hbox.clip_contents = true
+	hcard.add_child(hbox)
+	var htex := _school_portrait(school)
+	if htex == null:
+		htex = _load_tex("res://assets/char_select/%s.png" % school)
+	if htex != null:
+		var htr := TextureRect.new()
+		htr.set_anchors_preset(Control.PRESET_FULL_RECT)
+		htr.texture = htex
+		htr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		htr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		htr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		hbox.add_child(htr)
+	# 立绘底部墨影名牌
+	var hscrim := ColorRect.new()
+	hscrim.color = Color(0.05, 0.04, 0.03, 0.80)
+	hscrim.position = Vector2(0, 272)
+	hscrim.size = Vector2(224, 82)
+	hbox.add_child(hscrim)
+	var cname := Save.char_name() if Save.char_name() != "" else str(Data.schools[school]["name"])
+	var h_nm := _label(cname, 20, Color("#ffe8a3"))
+	h_nm.position = Vector2(8, 278)
+	h_nm.size = Vector2(208, 26)
+	hbox.add_child(h_nm)
+	var h_sc := _label("%s · %s" % [Data.schools[school]["name"], Story.honorific(school, Save.is_cleared("taohua"))], 13, Color("#dfd4b8"))
+	h_sc.position = Vector2(8, 306)
+	h_sc.size = Vector2(208, 20)
+	hbox.add_child(h_sc)
+	var h_lv := _label("局外 Lv.%d　|　装备 %d 分" % [lv_now, gscore], 12, Color("#9fd8a8"))
+	h_lv.position = Vector2(8, 328)
+	h_lv.size = Vector2(208, 18)
+	hbox.add_child(h_lv)
 
-	# 轻功
-	box.add_child(_label("轻功（6 选 1）", 17, Color("#c9a227")))
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 4)
-	box.add_child(grid)
-	var qgroup := ButtonGroup.new()
-	for id in Data.qinggong:
-		var qd: Dictionary = Data.qinggong[id]
-		var b := Button.new()
-		b.text = "%s　%s" % [qd["name"], qd["desc"]]
-		b.icon = Data.icon("qinggong", id)
-		b.expand_icon = true
-		b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.add_theme_constant_override("icon_max_width", 30)
-		b.add_theme_constant_override("h_separation", 6)
-		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		b.custom_minimum_size = Vector2(296, 44)
-		b.toggle_mode = true
-		b.button_group = qgroup
-		b.button_pressed = id == sel_qg
-		b.focus_mode = Control.FOCUS_NONE
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.clip_text = true
-		b.add_theme_font_size_override("font_size", 12)
-		b.pressed.connect(func(): sel_qg = id)
-		grid.add_child(b)
+	# 左栏下方：随身药葫芦与出征丹卡片
+	var al_pc := PanelContainer.new()
+	al_pc.add_theme_stylebox_override("panel", _loadout_card_style(Color(0.55, 0.68, 0.45, 0.62), Color(0.08, 0.09, 0.07, 0.92), 1, 10, 8))
+	al_pc.custom_minimum_size = Vector2(236, 192)
+	hero_col.add_child(al_pc)
+	var al_v := VBoxContainer.new()
+	al_v.add_theme_constant_override("separation", 6)
+	al_pc.add_child(al_v)
+	al_v.add_child(_label("随身携行 · 丹药葫芦", 15, Color("#c9a227")))
+	var al_gourd_lbl := _label("", 13, Color("#9fd8a8"))
+	al_gourd_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	al_gourd_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	al_v.add_child(al_gourd_lbl)
+	var al_pill_lbl := _label("", 13, Color("#f2d488"))
+	al_pill_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	al_pill_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	al_v.add_child(al_pill_lbl)
+	var al_btns := HBoxContainer.new()
+	al_btns.add_theme_constant_override("separation", 6)
+	al_btns.alignment = BoxContainer.ALIGNMENT_CENTER
+	var al_brew_btn := _button("换药酒", Vector2(102, 28), 12)
+	var al_pill_btn := _button("换出征丹", Vector2(102, 28), 12)
+	al_btns.add_child(al_brew_btn)
+	al_btns.add_child(al_pill_btn)
+	al_v.add_child(al_btns)
+	var ctrl_hint := _label("WASD 移动 · 空格 轻功\nE 真气爆发 · Q 饮药葫芦", 11, Color("#9a927c"))
+	ctrl_hint.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	ctrl_hint.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	al_v.add_child(ctrl_hint)
 
-	# 初始心法（可选 1 本，自带 1 级入局）
-	box.add_child(_label("初始心法（可选 1 本，自带 1 级入局）", 17, Color("#c9a227")))
-	var xgrid := GridContainer.new()
-	xgrid.columns = 6
-	xgrid.add_theme_constant_override("h_separation", 4)
-	xgrid.add_theme_constant_override("v_separation", 4)
-	box.add_child(xgrid)
-	var xgroup := ButtonGroup.new()
-	var xinfo := _label("", 12, Color("#dfd6be"))
-	xinfo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	xinfo.custom_minimum_size = Vector2(600, 32)
-	var upd_xinfo := func() -> void:
-		if sel_xinfa == "" or not Data.xinfa.has(sel_xinfa):
-			xinfo.text = "当前：不带初始心法（局内前 3 次升级必出心法三选一）"
-		else:
-			var xd: Dictionary = Data.xinfa[sel_xinfa]
-			xinfo.text = "【%s·%s】%s" % [xd["name"], "阳" if str(xd.get("yy", "")) == "yang" else "阴", str(xd["desc"])]
-	var x_none := Button.new()
-	x_none.text = "随机/不带"
-	x_none.custom_minimum_size = Vector2(96, 32)
-	x_none.toggle_mode = true
-	x_none.button_group = xgroup
-	x_none.button_pressed = sel_xinfa == ""
-	x_none.focus_mode = Control.FOCUS_NONE
-	x_none.add_theme_font_size_override("font_size", 12)
-	x_none.pressed.connect(func():
-		sel_xinfa = ""
-		upd_xinfo.call())
-	xgrid.add_child(x_none)
-	for xid in Data.xinfa:
-		var xd: Dictionary = Data.xinfa[xid]
-		var xb := Button.new()
-		xb.text = "%s%s" % [str(xd["name"]).substr(0, 2), "阳" if str(xd.get("yy", "")) == "yang" else "阴"]
-		xb.icon = Data.icon("xinfa", xid)
-		xb.expand_icon = true
-		xb.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		xb.add_theme_constant_override("icon_max_width", 20)
-		xb.add_theme_constant_override("h_separation", 4)
-		xb.custom_minimum_size = Vector2(96, 32)
-		xb.toggle_mode = true
-		xb.button_group = xgroup
-		xb.button_pressed = xid == sel_xinfa
-		xb.focus_mode = Control.FOCUS_NONE
-		xb.add_theme_font_size_override("font_size", 12)
-		xb.pressed.connect(func():
-			sel_xinfa = xid
-			upd_xinfo.call())
-		xgrid.add_child(xb)
-	upd_xinfo.call()
-	box.add_child(xinfo)
-
-	# 随身药葫芦与战前出征丹（出发前快捷切换）
-	var al_row := _center_row(10)
-	var al_lbl := _label("", 13, Color("#9fd8a8"))
-	var al_pill_btn := _button("切换出征丹", Vector2(126, 30), 12)
-	var al_brew_btn := _button("切换药酒", Vector2(110, 30), 12)
 	var upd_al := func():
 		var al := Save.alchemy()
 		var gdef := Alchemy.gourd_level_def(int(al["gourd_lv"]))
 		var bdef := Alchemy.brew_def(str(al["gourd_brew"]))
 		var ap := str(al.get("active_pill", ""))
 		var p_txt := "%s（余 %d）" % [Alchemy.pill_name(ap), int((al["pills"] as Dictionary).get(ap, 0))] if ap != "" else "未携带"
-		al_lbl.text = "药葫芦：Lv%d %s（%d口 · %s）　|　出征丹：%s" % [int(al["gourd_lv"]), str(gdef["name"]), int(gdef["charges"]), str(bdef["name"]), p_txt]
+		al_gourd_lbl.text = "药葫芦：Lv.%d %s\n%d口 · %s" % [int(al["gourd_lv"]), str(gdef["name"]), int(gdef["charges"]), str(bdef["name"])]
+		al_pill_lbl.text = "出征丹：%s" % p_txt
 		al_pill_btn.disabled = (al["pills"] as Dictionary).is_empty()
 		al_brew_btn.disabled = (al["unlocked_brews"] as Array).size() <= 1
 	al_pill_btn.pressed.connect(func():
@@ -728,34 +767,173 @@ func _build_loadout() -> void:
 			Save.unlock_or_select_brew(str(ub[(idx + 1) % ub.size()]))
 			upd_al.call())
 	upd_al.call()
-	al_row.add_child(al_lbl)
-	al_row.add_child(al_pill_btn)
-	al_row.add_child(al_brew_btn)
-	box.add_child(al_row)
 
-	# 难度调节：三个滑条（怪物数量 / 血量 / 移动速度），100% ~ 300%
+	# === 中栏：关卡画卷 + 4 大强敌高清立绘廊 + 关内喽啰 ===
+	var mid := VBoxContainer.new()
+	mid.add_theme_constant_override("separation", 8)
+	mid.custom_minimum_size = Vector2(448, 566)
+	cols.add_child(mid)
+	_build_stage_info(mid)
+
+	# === 右栏：起手招式 / 轻功 / 初始心法 / 难度调节 ===
+	var right_pc := PanelContainer.new()
+	right_pc.add_theme_stylebox_override("panel", _loadout_card_style(Color(0.79, 0.64, 0.22, 0.58), Color(0.09, 0.08, 0.07, 0.93), 1, 12, 8))
+	right_pc.custom_minimum_size = Vector2(528, 566)
+	cols.add_child(right_pc)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 5)
+	right_pc.add_child(box)
+
+	# 起手招式（3 选 1）
+	var sh_l := _label("起手招式（3 选 1）", 15, Color("#e8c468"))
+	sh_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	box.add_child(sh_l)
+	var sgroup := ButtonGroup.new()
+	for id in Data.schools[school]["starters"]:
+		var sd: Dictionary = Data.skills[id]
+		var b := Button.new()
+		b.text = "%s　【%s】\n%s" % [sd["name"], Data.tags_text(id), sd["desc"]]
+		b.icon = Data.icon("skills", id)
+		b.expand_icon = true
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.add_theme_constant_override("icon_max_width", 36)
+		b.add_theme_constant_override("h_separation", 8)
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.clip_text = true
+		b.custom_minimum_size = Vector2(502, 48)
+		b.toggle_mode = true
+		b.button_group = sgroup
+		b.button_pressed = id == sel_starter
+		b.focus_mode = Control.FOCUS_NONE
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.add_theme_font_size_override("font_size", 12)
+		b.pressed.connect(func(): sel_starter = id)
+		box.add_child(b)
+
+	# 轻功（6 选 1）
+	var qh_l := _label("轻功身法（6 选 1）", 15, Color("#e8c468"))
+	qh_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	box.add_child(qh_l)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 4)
+	box.add_child(grid)
+	var qgroup := ButtonGroup.new()
+	for id in Data.qinggong:
+		var qd: Dictionary = Data.qinggong[id]
+		var b := Button.new()
+		b.text = "%s　%s" % [qd["name"], qd["desc"]]
+		b.icon = Data.icon("qinggong", id)
+		b.expand_icon = true
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.add_theme_constant_override("icon_max_width", 26)
+		b.add_theme_constant_override("h_separation", 5)
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.custom_minimum_size = Vector2(248, 38)
+		b.toggle_mode = true
+		b.button_group = qgroup
+		b.button_pressed = id == sel_qg
+		b.focus_mode = Control.FOCUS_NONE
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.clip_text = true
+		b.add_theme_font_size_override("font_size", 11)
+		b.pressed.connect(func(): sel_qg = id)
+		grid.add_child(b)
+
+	# 初始心法（可选 1 本，自带 1 级入局）
+	var xh_l := _label("初始心法（可选 1 本，自带 1 级入局）", 15, Color("#e8c468"))
+	xh_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	box.add_child(xh_l)
+	var xgrid := GridContainer.new()
+	xgrid.columns = 6
+	xgrid.add_theme_constant_override("h_separation", 4)
+	xgrid.add_theme_constant_override("v_separation", 4)
+	box.add_child(xgrid)
+	var xgroup := ButtonGroup.new()
+	var xinfo_pc := PanelContainer.new()
+	xinfo_pc.add_theme_stylebox_override("panel", _loadout_card_style(Color(0.55, 0.45, 0.25, 0.45), Color(0.06, 0.05, 0.04, 0.88), 1, 8, 3))
+	xinfo_pc.custom_minimum_size = Vector2(502, 30)
+	var xinfo := _label("", 12, Color("#dfd6be"))
+	xinfo.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	xinfo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	xinfo_pc.add_child(xinfo)
+	var upd_xinfo := func() -> void:
+		if sel_xinfa == "" or not Data.xinfa.has(sel_xinfa):
+			xinfo.text = "当前：不带初始心法（局内前 3 次升级必出心法三选一）"
+		else:
+			var xd: Dictionary = Data.xinfa[sel_xinfa]
+			xinfo.text = "【%s·%s】%s" % [xd["name"], "阳" if str(xd.get("yy", "")) == "yang" else "阴", str(xd["desc"])]
+	var x_none := Button.new()
+	x_none.text = "随机"
+	x_none.custom_minimum_size = Vector2(80, 28)
+	x_none.toggle_mode = true
+	x_none.button_group = xgroup
+	x_none.button_pressed = sel_xinfa == ""
+	x_none.focus_mode = Control.FOCUS_NONE
+	x_none.add_theme_font_size_override("font_size", 11)
+	x_none.pressed.connect(func():
+		sel_xinfa = ""
+		upd_xinfo.call())
+	xgrid.add_child(x_none)
+	for xid in Data.xinfa:
+		var xd: Dictionary = Data.xinfa[xid]
+		var xb := Button.new()
+		xb.text = "%s%s" % [str(xd["name"]).substr(0, 2), "阳" if str(xd.get("yy", "")) == "yang" else "阴"]
+		xb.icon = Data.icon("xinfa", xid)
+		xb.expand_icon = true
+		xb.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		xb.add_theme_constant_override("icon_max_width", 18)
+		xb.add_theme_constant_override("h_separation", 3)
+		xb.custom_minimum_size = Vector2(80, 28)
+		xb.toggle_mode = true
+		xb.button_group = xgroup
+		xb.button_pressed = xid == sel_xinfa
+		xb.focus_mode = Control.FOCUS_NONE
+		xb.add_theme_font_size_override("font_size", 11)
+		xb.pressed.connect(func():
+			sel_xinfa = xid
+			upd_xinfo.call())
+		xgrid.add_child(xb)
+	upd_xinfo.call()
+	box.add_child(xinfo_pc)
+
+	# 难度调节：三个滑条（100% ~ 300%）
 	_load_difficulty()
-	box.add_child(_label("难度调节（100% = 标准）", 17, Color("#c9a227")))
-	var drow := _center_row(14)
-	var sum_lbl := _label("", 15, Color("#cfc6ae"))
+	var diff_pc := PanelContainer.new()
+	diff_pc.add_theme_stylebox_override("panel", _loadout_card_style(Color(0.55, 0.45, 0.25, 0.45), Color(0.06, 0.05, 0.04, 0.85), 1, 10, 6))
+	box.add_child(diff_pc)
+	var dv := VBoxContainer.new()
+	dv.add_theme_constant_override("separation", 4)
+	diff_pc.add_child(dv)
+	var dh_row := HBoxContainer.new()
+	var dh_l := _label("难度调节（100% = 标准）", 14, Color("#e8c468"))
+	dh_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	dh_row.add_child(dh_l)
+	var sum_lbl := _label("", 12, Color("#9fd8a8"))
+	sum_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sum_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	dh_row.add_child(sum_lbl)
+	dv.add_child(dh_row)
+	var drow := _center_row(12)
 	var upd := func():
 		var avg := (float(diff["count"]) + float(diff["hp"]) + float(diff["speed"])) / 300.0
 		var rew := ""
 		if avg > 1.0:
-			rew = "　→　局内经验 +%d%%　修为 +%d%%　装备更多更好" % [int(round((avg - 1.0) * float(Data.difficulty["exp_in_run"]) * 100.0)), int(round((avg - 1.0) * float(Data.difficulty["exp_meta"]) * 100.0))]
-		sum_lbl.text = "综合难度 ×%.1f%s" % [avg, rew]
+			rew = "　经验+%d%% · 修为+%d%% · 掉宝↑" % [int(round((avg - 1.0) * float(Data.difficulty["exp_in_run"]) * 100.0)), int(round((avg - 1.0) * float(Data.difficulty["exp_meta"]) * 100.0))]
+		sum_lbl.text = "综合 ×%.1f%s" % [avg, rew]
 	for spec in [["count", "怪物数量"], ["hp", "怪物血量"], ["speed", "移动速度"]]:
 		var key: String = spec[0]
 		var col := VBoxContainer.new()
 		col.add_theme_constant_override("separation", 2)
-		var val := _label("%s　%d%%" % [spec[1], int(diff[key])], 16, Color("#f3ead2"))
+		var val := _label("%s %d%%" % [spec[1], int(diff[key])], 13, Color("#f3ead2"))
 		col.add_child(val)
 		var sl := HSlider.new()
 		sl.min_value = 100
 		sl.max_value = 300
 		sl.step = 10
 		sl.value = int(diff[key])
-		sl.custom_minimum_size = Vector2(186, 22)
+		sl.custom_minimum_size = Vector2(150, 20)
 		sl.focus_mode = Control.FOCUS_NONE
 		var track := StyleBoxFlat.new()
 		track.bg_color = Color("#4a4438")
@@ -770,34 +948,41 @@ func _build_loadout() -> void:
 		sl.add_theme_stylebox_override("grabber_area_highlight", fill)
 		sl.value_changed.connect(func(v: float):
 			diff[key] = int(v)
-			val.text = "%s　%d%%" % [spec[1], int(v)]
+			val.text = "%s %d%%" % [spec[1], int(v)]
 			upd.call())
 		col.add_child(sl)
 		drow.add_child(col)
-	box.add_child(drow)
+	dv.add_child(drow)
 	upd.call()
-	sum_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	sum_lbl.custom_minimum_size = Vector2(600, 0)
-	box.add_child(sum_lbl)
+
+	# -----------------------------------------------------------------
+	# 3. 底栏：主操作按钮（高 48px）
+	# -----------------------------------------------------------------
 	var start := Button.new()
 	start.text = "开始闯荡  [Enter]"
-	start.custom_minimum_size = Vector2(260, 48)
+	start.custom_minimum_size = Vector2(280, 46)
 	start.focus_mode = Control.FOCUS_NONE
-	start.add_theme_font_size_override("font_size", 22)
+	start.add_theme_font_size_override("font_size", 21)
+	start.add_theme_color_override("font_color", Color("#fff6da"))
+	var st_norm := _loadout_card_style(Color("#e8b949"), Color("#7c241b"), 2, 14, 6)
+	var st_hov := _loadout_card_style(Color("#ffe27a"), Color("#992e22"), 2, 14, 6)
+	start.add_theme_stylebox_override("normal", st_norm)
+	start.add_theme_stylebox_override("hover", st_hov)
+	start.add_theme_stylebox_override("pressed", st_hov)
 	start.pressed.connect(func() -> void: Sfx.play("ui_confirm", 0.04, -3.0))
 	start.pressed.connect(confirm_loadout)
-	var back := _button("返回村子  [Esc]", Vector2(190, 48), 18)
+	var back := _button("返回村子  [Esc]", Vector2(180, 46), 17)
 	back.pressed.connect(func(): loadout_cancelled.emit())
 	var srow := HBoxContainer.new()
 	srow.alignment = BoxContainer.ALIGNMENT_CENTER
-	srow.add_theme_constant_override("separation", 16)
+	srow.add_theme_constant_override("separation", 18)
 	srow.add_child(start)
 	srow.add_child(back)
-	box.add_child(srow)
+	outer.add_child(srow)
 
 
 # ---------------------------------------------------------------------
-# 关卡信息：背景图 + Boss + 会出现的怪物
+# 关卡信息：横幅画卷 + 4 大强敌高清立绘廊 + 关内喽啰
 # ---------------------------------------------------------------------
 
 var _stage_earts: EnemyArt = null
@@ -816,14 +1001,15 @@ func _load_tex(path: String) -> Texture2D:
 	return null
 
 
-## 怪物 / Boss 的图：优先高清立绘（assets/maps/<地图>/portrait_<id>.png），其次像素精灵第一帧，最后是色块占位
-func _monster_icon(map_id: String, id: String, size: Vector2) -> Control:
+## 怪物 / Boss 的图：优先高清立绘（assets/maps/<地图>/portrait_<id>.png，线性平滑采样），其次像素精灵第一帧（邻近锐利采样），最后是色块占位
+func _monster_icon(map_id: String, id: String, size: Vector2, cover: bool = false) -> Control:
 	var tex := _load_tex("res://assets/maps/%s/portrait_%s.png" % [map_id, id])
+	var is_portrait := tex != null
 	if tex == null:
 		var ea := _stage_art()
 		var akey := id
 		if not ea.has(akey) and Data.enemies.has(id) and ea.has(str(Data.enemies[id].get("art", ""))):
-			akey = str(Data.enemies[id]["art"])        # 没有专属素材：借用别的怪的图（赤焰巅占位）
+			akey = str(Data.enemies[id]["art"])
 		if ea.has(akey):
 			var d: Dictionary = ea.sprites[akey]
 			var at := AtlasTexture.new()
@@ -835,8 +1021,8 @@ func _monster_icon(map_id: String, id: String, size: Vector2) -> Control:
 		tr.texture = tex
 		tr.custom_minimum_size = size
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED if (cover and is_portrait) else TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if (is_portrait or tex.get_width() > 160) else CanvasItem.TEXTURE_FILTER_NEAREST
 		return tr
 	# 没有素材：用敌人的代表色画一个剪影圆
 	var col := Color("#6b5a48")
@@ -864,102 +1050,149 @@ func _monster_icon(map_id: String, id: String, size: Vector2) -> Control:
 	return holder
 
 
-func _build_stage_info(left: VBoxContainer) -> void:
+func _build_stage_info(mid: VBoxContainer) -> void:
 	var m: Dictionary = Data.maps[loadout_map]
-	# 横幅：地图背景 + 三个 Boss 的立绘 + 关卡名
+	# 1. 关卡画卷横幅（448 × 206）
+	var bframe := PanelContainer.new()
+	bframe.add_theme_stylebox_override("panel", _loadout_card_style(Color(0.84, 0.68, 0.28, 0.72), Color(0.06, 0.05, 0.04, 0.96), 2, 3, 3))
+	bframe.custom_minimum_size = Vector2(448, 206)
+	mid.add_child(bframe)
 	var banner := Control.new()
-	banner.custom_minimum_size = Vector2(580, 326)
+	banner.custom_minimum_size = Vector2(438, 196)
 	banner.clip_contents = true
-	left.add_child(banner)
+	bframe.add_child(banner)
 	var bg := TextureRect.new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	bg.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	var full := _load_tex(str(m.get("banner", "")))
-	var composed := full == null
 	if full != null:
 		bg.texture = full
 		bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	else:
-		bg.texture = _load_tex("res://assets/maps/%s/stage_bg.jpg" % loadout_map)
-		if bg.texture != null:
-			bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		else:
-			bg.texture = _load_tex("res://assets/maps/%s/ground_0.png" % loadout_map)
-			bg.stretch_mode = TextureRect.STRETCH_TILE
+		bg.texture = _load_tex("res://assets/maps/%s/ground_0.png" % loadout_map)
+		bg.stretch_mode = TextureRect.STRETCH_TILE
 	banner.add_child(bg)
 	var shade := ColorRect.new()
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	shade.color = Color(0.05, 0.04, 0.03, 0.55 if composed else 0.25)
+	shade.color = Color(0.04, 0.03, 0.02, 0.48)
 	banner.add_child(shade)
-	if composed:
-		var ids: Array = m.get("banner_bosses", [])
-		var x := 580.0 - 150.0 * ids.size() - 10.0
-		for i in ids.size():
-			var ic := _monster_icon(loadout_map, str(ids[i]), Vector2(150, 190))
-			ic.position = Vector2(x + 150.0 * i, 70.0 + (0.0 if i == 1 else 14.0))
-			banner.add_child(ic)
 	var logo := _load_tex("res://assets/maps/%s/title_logo.png" % loadout_map)
 	if logo != null:
 		var lg := TextureRect.new()
-		lg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE          # 必须先设置：否则贴图的原始尺寸（1326×378）会把控件撑得铺满整张横幅
+		lg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		lg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
+		lg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		lg.texture = logo
-		lg.custom_minimum_size = Vector2(250, 62)
-		lg.size = Vector2(250, 62)
-		lg.position = Vector2(12, 4)
+		lg.custom_minimum_size = Vector2(210, 52)
+		lg.size = Vector2(210, 52)
+		lg.position = Vector2(12, 8)
 		banner.add_child(lg)
 	else:
-		var title := _label(str(m["name"]), 46)
-		title.position = Vector2(18, 10)
+		var title := _label(str(m["name"]), 28, Color("#ffe8a3"))
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		title.position = Vector2(14, 10)
 		banner.add_child(title)
-	var stars := _label("★".repeat(int(m["stars"])) + "☆".repeat(maxi(0, 5 - int(m["stars"]))), 22, Color("#c9a227"))
-	stars.position = Vector2(20, 68)
+	var stars := _label("★".repeat(int(m["stars"])) + "☆".repeat(maxi(0, 5 - int(m["stars"]))), 18, Color("#e8b949"))
+	stars.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	stars.position = Vector2(14, 62)
 	banner.add_child(stars)
-	var desc := _label(str(m["desc"]), 15, Color("#e8dfc8"))
+	var desc := _label(str(m["desc"]), 13, Color("#eee5ce"))
 	desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc.custom_minimum_size = Vector2(250, 0)
-	desc.size = Vector2(250, 80)
-	desc.position = Vector2(20, 104)
+	desc.size = Vector2(410, 52)
+	desc.position = Vector2(14, 88)
 	banner.add_child(desc)
-	var rec_y := 206.0
+	var rec_row := HBoxContainer.new()
+	rec_row.add_theme_constant_override("separation", 12)
+	rec_row.position = Vector2(14, 156)
+	banner.add_child(rec_row)
 	for r in Save.recommend_status(loadout_map):
-		var rl := _label("%s 推荐 %s" % ["●" if bool(r["ok"]) else "×", r["label"]], 15, Color("#9ad0a0") if bool(r["ok"]) else Color("#f0c050"))
+		var rl := _label("%s %s" % ["●" if bool(r["ok"]) else "×", r["label"]], 13, Color("#9ad0a0") if bool(r["ok"]) else Color("#f0c050"))
 		rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		rl.position = Vector2(20, rec_y)
-		banner.add_child(rl)
-		rec_y += 22.0
+		rec_row.add_child(rl)
 
-	left.add_child(_label("会出现的怪物", 20, Color("#c9a227")))
-	var grid := GridContainer.new()
-	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
-	left.add_child(grid)
+	# 拆分：强敌头目（含高清立绘） vs 关内喽啰（像素精灵）
+	var bosses: Array = []
+	var mobs: Array = []
 	for mon in m.get("monsters", []):
+		var mid_id := str(mon["id"])
+		if mid_id.find("boss") >= 0 or mid_id.find("mini") >= 0:
+			bosses.append(mon)
+		else:
+			mobs.append(mon)
+
+	# 2. 强敌立绘廊（3 精英头目 + 1 关底霸主，大尺寸高清立绘）
+	var bh_l := _label("关卡强敌 · 头目立绘", 15, Color("#e8c468"))
+	bh_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	mid.add_child(bh_l)
+	var brow := HBoxContainer.new()
+	brow.add_theme_constant_override("separation", 6)
+	brow.alignment = BoxContainer.ALIGNMENT_CENTER
+	mid.add_child(brow)
+	for bi in bosses.size():
+		var bd: Dictionary = bosses[bi]
+		var bid := str(bd["id"])
+		var is_final := bid == "boss" or bid.ends_with("_boss")
+		var cw := 130 if is_final else 100
+		var bcard := PanelContainer.new()
+		bcard.add_theme_stylebox_override("panel", _loadout_card_style(
+			Color("#d95342") if is_final else Color("#8a6f3a"),
+			Color(0.14, 0.06, 0.05, 0.94) if is_final else Color(0.09, 0.08, 0.07, 0.92),
+			2 if is_final else 1, 4, 4))
+		bcard.custom_minimum_size = Vector2(cw, 200)
+		var bv := VBoxContainer.new()
+		bv.add_theme_constant_override("separation", 3)
+		bcard.add_child(bv)
+		var pwrap := Control.new()
+		pwrap.custom_minimum_size = Vector2(cw - 10, 140)
+		pwrap.clip_contents = true
+		var pic := _monster_icon(loadout_map, bid, Vector2(cw - 10, 140), true)
+		pic.set_anchors_preset(Control.PRESET_FULL_RECT)
+		pwrap.add_child(pic)
+		if is_final:
+			var badge := PanelContainer.new()
+			badge.add_theme_stylebox_override("panel", _loadout_card_style(Color("#ff9078"), Color(0.68, 0.14, 0.10, 0.92), 1, 5, 1))
+			badge.position = Vector2(3, 3)
+			badge.add_child(_label("关底霸主", 10, Color("#fff5dc")))
+			pwrap.add_child(badge)
+		bv.add_child(pwrap)
+		var nm := _label(str(bd["name"]), 13 if is_final else 12, Color("#ffe49e") if is_final else Color("#f3ead2"))
+		nm.clip_text = true
+		bv.add_child(nm)
+		var tg := _label(str(bd["tag"]), 10, Color("#d89a88") if is_final else Color("#b8ad90"))
+		tg.clip_text = true
+		bv.add_child(tg)
+		brow.add_child(bcard)
+
+	# 3. 关内喽啰（紧凑横向陈列）
+	var mh_l := _label("关内喽啰", 14, Color("#b8ad90"))
+	mh_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	mid.add_child(mh_l)
+	var m_pc := PanelContainer.new()
+	m_pc.add_theme_stylebox_override("panel", _loadout_card_style(Color(0.45, 0.39, 0.28, 0.50), Color(0.08, 0.07, 0.06, 0.88), 1, 6, 5))
+	m_pc.custom_minimum_size = Vector2(448, 92)
+	mid.add_child(m_pc)
+	var mrow := HBoxContainer.new()
+	mrow.add_theme_constant_override("separation", 4)
+	mrow.alignment = BoxContainer.ALIGNMENT_CENTER
+	m_pc.add_child(mrow)
+	for mon in mobs:
 		var md: Dictionary = mon
-		var card := PanelContainer.new()
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0.1, 0.09, 0.08, 0.8)
-		sb.set_border_width_all(1)
-		sb.border_color = Color("#6a5a3a") if str(md["id"]).find("boss") < 0 else Color("#a33a2a")
-		sb.set_corner_radius_all(4)
-		sb.set_content_margin_all(4)
-		card.add_theme_stylebox_override("panel", sb)
-		card.custom_minimum_size = Vector2(139, 112)
-		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", 2)
-		card.add_child(v)
-		var ic2 := _monster_icon(loadout_map, str(md["id"]), Vector2(120, 52))
-		v.add_child(ic2)
-		var nm := _label(str(md["name"]), 14, Color("#f3ead2"))
-		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(nm)
-		var tg := _label(str(md["tag"]), 11, Color("#b8ad90"))
-		tg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(tg)
-		grid.add_child(card)
+		var mv := VBoxContainer.new()
+		mv.add_theme_constant_override("separation", 2)
+		mv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var ic_c := CenterContainer.new()
+		ic_c.add_child(_monster_icon(loadout_map, str(md["id"]), Vector2(44, 44)))
+		mv.add_child(ic_c)
+		var nm := _label(str(md["name"]), 11, Color("#e8dfc8"))
+		nm.clip_text = true
+		mv.add_child(nm)
+		var tg := _label(str(md["tag"]), 10, Color("#9e947e"))
+		tg.clip_text = true
+		mv.add_child(tg)
+		mrow.add_child(mv)
+
 
 
 func confirm_create() -> void:

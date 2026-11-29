@@ -554,6 +554,9 @@ func _on_switch_char() -> void:
 func _on_loadout(starter_id: String, qinggong_id: String) -> void:
 	if state != State.LOADOUT:
 		return
+	if hud.loadout_map != "" and Data.maps.has(hud.loadout_map):
+		current_map = hud.loadout_map
+		stage_bgm = current_map if ResourceLoader.exists("res://assets/bgm/%s.ogg" % current_map) else "black_wind"
 	_flush_pending()
 	Save.set_last_starter(starter_id)
 	Build.apply_to(world, Save.meta_alloc(), Save.meta_talents(), Save.equip(), Save.school())
@@ -1040,13 +1043,8 @@ func _on_town_quick_action(act: String) -> void:
 		"char":
 			_open_meta()
 		"depart":
-			for n in town.npcs:
-				if str(n["id"]) == "clerk":
-					dialog_npc = n
-					dialog_actions = ["depart"]
-					state = State.DIALOG
-					_on_dialog_option(0)
-					return
+			hud.show_town_hud(false)
+			_enter_loadout(current_map)
 		"smith":
 			if Save.is_smith_rescued():
 				_open_smith()
