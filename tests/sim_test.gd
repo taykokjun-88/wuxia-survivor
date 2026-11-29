@@ -514,7 +514,7 @@ func _blade_test() -> void:
 	_check(okn, "刀客普通武器只出前 3 把刀")
 	_check(Gear.items_for("weapon", "blade").size() == 10, "刀客武器清单 10 把")
 	_check(Gear.items_for("weapon", "sword").size() == 10 and str(Gear.make("weapon.3.12345", "sword")["name"]) != "", "剑侠武器不受影响")
-	# 斩蛟宝刀彩蛋：灭灶掌门二阶段时触发 —— 无视 50% 防御、护盾双倍伤害、破盾后易伤
+	# 斩蛟宝刀彩蛋：赤焰剑尊二阶段时触发 —— 无视 50% 防御、护盾双倍伤害、破盾后易伤
 	var w6 := _s2_world(67)
 	w6.tulong_equipped = true
 	w6._spawn_boss("s2_boss", true)
@@ -523,7 +523,7 @@ func _blade_test() -> void:
 	fb.hp = 4e8
 	for i in 8:
 		w6.step(DT)
-	_check(w6.tulong_on and fb.phase2, "装备斩蛟宝刀，灭灶掌门二阶段触发彩蛋")
+	_check(w6.tulong_on and fb.phase2, "装备斩蛟宝刀，赤焰剑尊二阶段触发彩蛋")
 	fb.guard = 0.0
 	fb.guard_regen = 99.0
 	fb.shield = 100.0
@@ -1084,7 +1084,7 @@ func _stage2_boss_test() -> void:
 		if id == "s2_mini_1" or id == "s2_mini_2":
 			_check(zone_seen, "%s 留下毒雾 / 冰封带" % id)
 		if id == "s2_boss":
-			_check(b.phase2 and b.defense > 0.29 and b.shield_max > 0.0, "灭灶掌门进入二阶段")
+			_check(b.phase2 and b.defense > 0.29 and b.shield_max > 0.0, "赤焰剑尊进入二阶段")
 		_free_world(w)
 	# 五大派小怪：按时间表刷出；华山突刺 / 昆仑减速 / 崆峒震击 / 少林高防御 / 峨眉远程
 	var wm := _s2_world(83)
@@ -1160,9 +1160,9 @@ func _stage2_boss_test() -> void:
 	_check(w2.player_knock.length() > 100.0, "二阶段震退玩家")
 	var found_text := false
 	for fx in w2.effects:
-		if str(fx.get("text", "")) == "断云不出，谁与争锋":
+		if str(fx.get("text", "")) == "断云既出，焚尽八荒":
 			found_text = true
-	_check(found_text, "弹出「断云不出，谁与争锋」")
+	_check(found_text, "弹出「断云既出，焚尽八荒」")
 	b2.guard = 0.0
 	b2.weak_t = 0.0
 	var hp1 := b2.hp
@@ -1693,22 +1693,21 @@ func _enhance_rework_test() -> void:
 		bled += 1 if tb.bleed_stacks > 0 else 0
 	_check(bled > 10, "玄龟吐纳同修：命中有几率撕裂（%d/60）" % bled)
 	_free_world(wbl)
-	# 每个心法点名 4 个非起手招式（原 3 个 + 杨家将 1 个；可以跨流派，各自的加成不同）；每个非起手招式至少被一个心法点名
+	# 每个心法点名 5~6 个招式（含起手招式，可以跨流派，各自的加成不同）；全部招式（含起手与无迹九变剑）至少被一个心法点名同修
 	var covered := {}
 	var cross := 0
 	for id in Data.xinfa:
 		var lk: Dictionary = Data.xinfa[id]["link"]
-		_check(lk.size() == 4, "%s 点名 %d 个招式（要求 4 个）" % [id, lk.size()])
+		_check(lk.size() >= 5 and lk.size() <= 6, "%s 点名 %d 个招式（要求 5~6 个）" % [id, lk.size()])
 		var sch_set := {}
 		for sid in lk:
 			covered[sid] = true
 			sch_set[str(Data.skills[sid]["school"])] = true
-			_check(not Data.is_starter(str(sid)), "%s → %s：不能是起手招式" % [id, sid])
 		cross += 1 if sch_set.size() > 1 else 0
 	_check(cross >= 8, "心法点名的招式多数跨流派（%d / 10）" % cross)
 	for sid in Data.skills:
-		if not Data.is_starter(sid):
-			_check(covered.has(sid), "非起手招式 %s 至少被一个心法点名" % sid)
+		_check(covered.has(sid), "招式 %s 至少被一个心法点名同修" % sid)
+	_check(Data.xinfa["wuxiang"]["link"].has("dugu") and Data.xinfa["lingxi"]["link"].has("dugu"), "无迹九变剑拥有千面摹形诀与灵犀飞针录同修加成")
 	var ny := 0
 	for id in Data.xinfa:
 		ny += 1 if str(Data.xinfa[id]["yy"]) == "yang" else 0

@@ -187,13 +187,13 @@ static func town_milestone(flag: String, school: String) -> Dictionary:
 		"bw_clear":
 			return {
 				"speaker": "老村长", "title": "小村村长", "tex": "res://assets/town/npc/chief.png",
-				"text": "少侠凯旋！黑风铁锅王伏诛的消息已经传遍十里八乡，王铁匠的打铁铺也重新红火起来了！\n\n对了，方才过路的商队说起，昆仑山「赤焰巅」如今正被五大派围攻，赤焰宗灭灶掌门更是放言邀天下群雄上山。少侠若想再攀武道高峰，不妨去驿站看看。",
+				"text": "少侠凯旋！黑风铁锅王伏诛的消息已经传遍十里八乡，王铁匠的打铁铺也重新红火起来了！\n\n对了，方才过路的商队说起，昆仑山「赤焰巅」如今正被五派联军围攻，赤焰剑尊更是放言邀天下群雄上山。少侠若想再攀武道高峰，不妨去驿站看看。",
 				"opt": "昆仑赤焰巅？我去会会他们！",
 			}
 		"gm_clear":
 			return {
 				"speaker": "茶馆老包", "title": "江湖百晓生", "tex": "res://assets/town/npc/sage.png",
-				"text": "好家伙！少侠在赤焰巅连挫赤焰三堂主、力压灭灶掌门的事，茶馆里都传疯了！\n\n老包刚收到东海飞鸽传书——终年大雾的「海棠屿」近日雾散阵开，岛主千机仙子摆下八卦迷阵，专候能破阵的当世奇才。少侠可敢去东海走一遭？",
+				"text": "好家伙！少侠在赤焰巅连挫赤焰三堂主、力压赤焰剑尊的事，茶馆里都传疯了！\n\n老包刚收到东海飞鸽传书——终年大雾的「海棠屿」近日雾散阵开，岛主千机仙子摆下八卦迷阵，专候能破阵的当世奇才。少侠可敢去东海走一遭？",
 				"opt": "东海八卦迷阵，正合我意！",
 			}
 		"th_clear":
@@ -229,14 +229,14 @@ static func chief_chat(school: String, rescued: bool, cleared_bw: bool, cleared_
 		}
 	if not cleared_gm:
 		return {
-			"text": "%s平了黑风寨，全村老少总算能睡个安稳觉了！\n\n前日过路的镖师说起，昆仑「赤焰巅」如今正被五大派围攻，赤焰宗灭灶掌门更是声势骇人。%s若觉得身手精进了，不妨去北边驿站看看，顺道也在茶馆老包那儿翻翻《江湖手札》。" % [h, h],
+			"text": "%s平了黑风寨，全村老少总算能睡个安稳觉了！\n\n前日过路的镖师说起，昆仑「赤焰巅」如今正被五派联军围攻，赤焰剑尊更是声势骇人。%s若觉得身手精进了，不妨去北边驿站看看，顺道也在茶馆老包那儿翻翻《江湖手札》。" % [h, h],
 			"opts": [{"label": "前往驿站选关出征", "action": "depart"},
 				{"label": "翻阅江湖手札", "action": "guide"},
 				{"label": "告辞", "action": "close"}],
 		}
 	if not cleared_th:
 		return {
-			"text": "了不得啊，%s连昆仑赤焰巅的灭灶掌门都压下去了！如今十里八乡的娃儿们，个个都在学你练功呢。\n\n听说东海「海棠屿」的奇门八卦迷阵已经雾散阵开，岛主千机仙子难得现身，那里必定藏着更上乘的珍稀兵甲！" % h,
+			"text": "了不得啊，%s连昆仑赤焰巅的赤焰剑尊都压下去了！如今十里八乡的娃儿们，个个都在学你练功呢。\n\n听说东海「海棠屿」的奇门八卦迷阵已经雾散阵开，岛主千机仙子难得现身，那里必定藏着更上乘的珍稀兵甲！" % h,
 			"opts": [{"label": "前往驿站挑战海棠屿", "action": "depart"},
 				{"label": "翻阅江湖手札", "action": "guide"},
 				{"label": "告辞", "action": "close"}],
@@ -278,7 +278,7 @@ static func bio_entries(school: String, cleared_bw: bool, cleared_gm: bool, clea
 				["二 · 试刃黑风", cleared_bw,
 					"听闻黑风铁锅王自称刀枪不入，他提刀上山，先斩柴房铁链救出王铁匠，再以霸刀破岳一刀劈碎玄铁大锅。自此村里人虽敬畏他的冷面，却都记住了他的恩情。"],
 				["三 · 烈焰破盾", cleared_gm,
-					"劈碎黑风铁锅王的玄铁巨锅后，他孤身登上昆仑赤焰巅。面对赤焰宗层层护体罡气，他以破岳刀势连斩护盾、血爆十方，连灭灶掌门也不得不叹一声霸道。\n\n「什么护体神功，劈不开只是刀魂未满。」"],
+					"劈碎黑风铁锅王的玄铁巨锅后，他孤身登上昆仑赤焰巅。面对赤焰宗层层护体罡气，他以破岳刀势连斩护盾、血爆十方，连赤焰剑尊也不得不叹一声霸道。\n\n「什么护体神功，劈不开只是刀魂未满。」"],
 				["四 · 破岳刀皇", cleared_th,
 					"海棠屿的奇门八阵困住了无数好手，他却只凭一股一往无前的狂刀气势硬生生劈开一条血路。江湖从此敬称「破岳刀皇」，唯独小村的王铁匠知道，这位冷面刀客每次回村都会悄悄给村口添一捆干柴。"],
 			]
@@ -314,8 +314,8 @@ static func bio_entries(school: String, cleared_bw: bool, cleared_gm: bool, clea
 			{"path": "res://assets/town/npc/smith.png", "label": "营救王铁匠", "size": 92},
 			{"path": "res://assets/maps/black_wind/portrait_boss.png", "label": "黑风铁锅王", "size": 92},
 		]},
-		{"icon": "res://assets/maps/guangming/portrait_s2_boss.png", "sub": "昆仑赤焰巅 · 五大派围攻", "gallery": [
-			{"path": "res://assets/maps/guangming/portrait_s2_boss.png", "label": "灭灶掌门", "size": 100},
+		{"icon": "res://assets/maps/guangming/portrait_s2_boss.png", "sub": "昆仑赤焰巅 · 五派联军围攻", "gallery": [
+			{"path": "res://assets/maps/guangming/portrait_s2_boss.png", "label": "赤焰剑尊", "size": 100},
 			{"path": "res://assets/maps/guangming/portrait_s2_mini_1.png", "label": "焦眉护法", "size": 84},
 			{"path": "res://assets/maps/guangming/portrait_s2_mini_2.png", "label": "扇风长老", "size": 84},
 		]},
@@ -344,7 +344,7 @@ static func bio_entries(school: String, cleared_bw: bool, cleared_gm: bool, clea
 			"【从黑风铁锅王怀中搜出的焦黑账册】\n\n「十月初七，收神秘金主定银三千两，限月底前劫得手艺铁匠一名，赶铸玄铁重甲三十副，交付少林山下接应人。」\n\n王铁匠看后脸色大变——黑风寨这帮山贼原本只敢拦路抢粮，背后竟有神秘势力暗中重金收买军械！",
 			"res://assets/maps/black_wind/portrait_boss.png", "暗线残卷 · 黑风寨"],
 		["密卷二 · 赤焰焚天令", cleared_gm,
-			"【从昆仑赤焰巅灭灶掌门案头缴获的玄铁令牌】\n\n令牌背面刻着一枚半残的北疆狼头印记，附信只留八字：「搅乱五大派，牵制中原。」\n\n原来赤焰巅这场惨烈围攻，竟是幕后黑手故意挑起的烟幕，只为让中原各大门派自相消耗、无暇顾及北疆异动！",
+			"【从昆仑赤焰巅赤焰剑尊案头缴获的玄铁令牌】\n\n令牌背面刻着一枚半残的北疆狼头印记，附信只留八字：「搅乱中原五派，牵制江湖。」\n\n原来赤焰巅这场惨烈围攻，竟是幕后黑手故意挑起的烟幕，只为让中原各大门派自相消耗、无暇顾及北疆异动！",
 			"res://assets/maps/guangming/portrait_s2_boss.png", "暗线残卷 · 昆仑赤焰巅"],
 		["密卷三 · 东海星象录", cleared_th,
 			"【千机仙子赠予的八卦星象密函】\n\n「少侠既破我海棠八阵，我亦不再隐瞒。近月有大批玄铁重甲秘密运往中原古刹与北疆雁门，连少林十八铜人阵都已被暗中渗入。若想彻底查清真相，下一站，唯有闯破少林十八金银铜阵，再赴雁门关！」",
@@ -375,7 +375,7 @@ static func current_quest(rescued: bool, smith_thanked: bool, cleared_bw: bool, 
 	if not cleared_bw:
 		return {"step": "主线 · 三", "text": "整备装备与丹药，击败黑风铁锅王平定黑风寨", "target_npc": "clerk"}
 	if not cleared_gm:
-		return {"step": "主线 · 四", "text": "追查玄铁密信：前往昆仑赤焰巅力压灭灶掌门", "target_npc": "clerk"}
+		return {"step": "主线 · 四", "text": "追查玄铁密信：前往昆仑赤焰巅力压赤焰剑尊", "target_npc": "clerk"}
 	if not cleared_th:
 		return {"step": "主线 · 五", "text": "雾散阵开：前往东海海棠屿破阵问剑千机仙子", "target_npc": "clerk"}
 	if not cleared_tr:

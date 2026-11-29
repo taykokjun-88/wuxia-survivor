@@ -16,7 +16,7 @@ const LIST: Array = [
 	},
 	{
 		"id": "clear_gm", "title": "力压赤焰", "cat": "主线",
-		"desc": "击败灭灶掌门，通关第 2 关「赤焰巅」",
+		"desc": "击败赤焰剑尊，通关第 2 关「赤焰巅」",
 		"silver": 350, "herbs": {"chiyan_lian": 2},
 	},
 	{
