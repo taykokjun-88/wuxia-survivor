@@ -630,7 +630,7 @@ class Dugu extends SkillBase:
 				w.add_fx("ring", w.player_pos, 0.22, {"r0": R * 0.75, "r1": 18.0, "color": Color("#fff0b3")})
 				w.add_fx("ray", w.player_pos, 0.24, {"to": w.player_pos + Vector2.from_angle(base_a) * (R * 1.10), "width": 20.0, "color": c})
 			"掠空变":
-				# 苍穹满月风刃 + 三道旋风掠影
+				# 长空满月风刃 + 三道旋风掠影
 				w.add_fx("ring", w.player_pos, 0.30, {"r0": 20.0, "r1": R, "color": c, "vfx": "burst_wind"})
 				w.add_fx("slash", w.player_pos, 0.26, {"angle": base_a, "arc": TAU * 0.92, "r": R * 0.95, "heavy": false, "color": c})
 				for k in 3:
@@ -668,7 +668,7 @@ class Dugu extends SkillBase:
 				w.add_fx("slash", w.player_pos, 0.28, {"angle": base_a + PI, "arc": 2.8, "r": R * 0.72, "heavy": false, "color": Color("#ffd866")})
 				w.add_fx("ring", w.player_pos, 0.30, {"r0": 16.0, "r1": R * 0.96, "color": c})
 			_:
-				# 总纲变：绯红耀金双环 + 六道放射剑光
+				# 总纲变：赤红耀金双环 + 六道放射剑光
 				w.add_fx("ring", w.player_pos, 0.34, {"r0": 16.0, "r1": R * 1.08, "color": c})
 				w.add_fx("ring", w.player_pos, 0.28, {"r0": 8.0, "r1": R * 0.78, "color": Color("#ffe066")})
 				for k in 6:
