@@ -1,8 +1,14 @@
-# 第四关「少林古刹·十八金银铜阵」美术素材制作清单（Gemini 网页版专用）
+# 第四关「少林古刹·十八金银铜阵」美术素材制作计划书（Gemini 网页版 + Google Drive）
 
+> **Google Drive 专属目录**：
+> - **总目录**：`wuxia-survivor-stage4-tongren` → https://drive.google.com/drive/folders/1Y5ZgQRKH5MG8Azp1rlKoexUeNC_raBLE
+> - **第一批（横幅 + 4 张 Boss 立绘）**：`wuxia-survivor-stage4-tongren/01_banner_and_portraits` → https://drive.google.com/drive/folders/1YDJyx5cGgg3v9D_7kknb59Er9VKl_43e
+> - **第二批（4 张地面瓦片 + 8 个古刹摆件）**：`wuxia-survivor-stage4-tongren/02_ground_and_props` → https://drive.google.com/drive/folders/1WISFcehb1iSf2zQYZcX0R5TwrJWC-lz4
+> - **第三批（9 个角色 / 24 张序列帧 Sprite）**：`wuxia-survivor-stage4-tongren/03_enemy_sprites` → https://drive.google.com/drive/folders/1fObqBkoTqf76V-CaGdn-4dbPxM-3gCWU
+>
 > **使用方式**：
-> 1. 下面所有素材已按**优先级**分成 3 批，每张图都附带**中英双语可直接复制的 Prompt**、目标路径、最终尺寸与构图要求。
-> 2. **小技巧**：如果 Gemini 网页版无法直接导出透明 PNG，**请直接让它画在纯白底（`pure solid white background #FFFFFF`）或纯绿底上**，生成完后把原图上传到仓库（推荐新建 `assets/incoming/tongren/` 目录丢进去），告诉我一声，我用脚本帮你**自动抠透明通道、精准裁切对齐脚底、缩放成游戏标准尺寸并替换**，完全不用手动 PS！
+> 1. 下面所有素材已按**优先级**分成 3 批，每张图都附带**可直接复制给 Gemini 网页版的 Prompt**、建议文件名与最终尺寸。
+> 2. **小技巧**：Gemini 网页版直接画在**纯白底（`pure solid white background #FFFFFF`）**上即可，生成完后把原图直接拖进上面对应的 **Google Drive 子文件夹**并告诉我一声，我直接从 Drive 拉取，用脚本帮你**自动抠透明通道、精准裁切对齐脚底、缩放成游戏标准尺寸并替换上线**，完全不用手动 PS！
 
 ---
 
@@ -125,7 +131,11 @@ Wide 16:9 cinematic Wuxia concept art of an ancient Shaolin temple courtyard at 
 
 ---
 
-## 交付方式（最省事流程）
+## 交付方式（Google Drive 最省事流程）
 1. 你在 Gemini 网页版按批生成（建议**先做第一批 5 张**，效果立竿见影！）。
-2. 通过 GitHub 网页版把原图直接上传到仓库的 `assets/incoming/tongren/`（文件名照上面写，或随便命名但标清角色名）。
-3. 告诉我「已经上传了」，我自动执行：**去白底抠图 → 智能对齐脚底与帧格 → 缩放到游戏精确尺寸 → 更新 `meta.json` → 校验打包推送上线！**
+2. 把原图直接拖进 Google Drive 对应的子文件夹：
+   - 第一批 → `wuxia-survivor-stage4-tongren/01_banner_and_portraits`
+   - 第二批 → `wuxia-survivor-stage4-tongren/02_ground_and_props`
+   - 第三批 → `wuxia-survivor-stage4-tongren/03_enemy_sprites`
+   （文件名照上面写，或标清角色名即可，不用手动抠图或切帧）
+3. 告诉我「已经上传到 Drive 了」，我直接从 Google Drive 拉取，自动执行：**去白底抠图 → 智能对齐脚底与帧格 → 缩放到游戏精确尺寸 → 更新 `meta.json` → 校验并推送上线！**
