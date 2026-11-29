@@ -1328,6 +1328,18 @@ func _trigger_sword_break(delay: float, mult: float) -> void:
 		s.call("start_sword_break", delay, mult)
 
 
+var _ult_vfx_tex: Dictionary = {}
+
+
+func _get_ult_vfx(key: String) -> Texture2D:
+	if _ult_vfx_tex.has(key):
+		return _ult_vfx_tex[key]
+	var p := "res://assets/ui/ult_cutin/ult_vfx_%s.png" % key
+	var tex: Texture2D = load(p) as Texture2D if ResourceLoader.exists(p) else null
+	_ult_vfx_tex[key] = tex
+	return tex
+
+
 ## 自悟奥义大招是否已解锁：九变觉醒（27层）或当前角色已通关任意关卡一次
 func ult_unlocked() -> bool:
 	return dugu_true() or not Save.cleared().is_empty()
@@ -1346,6 +1358,7 @@ func _burst() -> void:
 	neili = 0.0                                   # 消耗全部内力
 	if dugu_true():
 		ult_cutin_triggered.emit("dugu", "无迹九变 · 剑破天下！", "九变归一 · 闪现九连斩", Color("#ff3355"))
+		add_fx("ult_vfx", player_pos, 0.95, {"key": "dugu", "r0": 90.0, "r1": 460.0, "spin": 0.9})
 		_trigger_sword_break(0.15, 0.7 + 0.8 * f)
 		return
 	play_anim("ult", 0.5)
@@ -1363,12 +1376,14 @@ func _burst() -> void:
 				p.life = 0.0
 		if awakened_ult:
 			ult_cutin_triggered.emit("fist", "混元归宗 · 震岳无极！", "清屏太极震波 · 拳掌无敌十秒", Color("#4fe8c8"))
+			add_fx("ult_vfx", player_pos, 0.90, {"key": "fist", "r0": 80.0, "r1": radius * 1.45, "spin": 1.0})
 			area_hit_raw(player_pos, radius * 1.25, dmg * 0.9, ["范围"], "ult", 460.0, 1.2)
 			add_fx("ring", player_pos, 0.55, {"r0": 18.0, "r1": radius * 1.25, "color": Color("#4fe8c8")})
 		else:
 			add_fx("text", player_pos + Vector2(0, -90), 1.6, {"text": "拳掌无敌！", "size": 34, "color": Color("#5fe8d0")})
 	elif awakened_ult and school_id == "blade":   # 刀客自悟奥义：「霸刀破岳 · 血月斩天！」
 		ult_cutin_triggered.emit("blade", "霸刀破岳 · 血月斩天！", "血月五连斩 · 流血双倍引爆", Color("#ff5a28"))
+		add_fx("ult_vfx", player_pos, 0.90, {"key": "blade", "r0": 90.0, "r1": radius * 1.48, "spin": -1.2})
 		invuln = maxf(invuln, 1.4)
 		for k in 5:
 			var ang := facing.angle() + (float(k) - 2.0) * 0.58
@@ -1389,6 +1404,7 @@ func _burst() -> void:
 				p.life = 0.0
 	elif awakened_ult and school_id == "spear":   # 杨家将自悟奥义：「杨家忠烈 · 龙啸千军！」
 		ult_cutin_triggered.emit("spear", "杨家忠烈 · 龙啸千军！", "七骑白马破阵 · 盘龙震晕", Color("#ffd866"))
+		add_fx("ult_vfx", player_pos, 0.90, {"key": "spear", "r0": 90.0, "r1": radius * 1.50, "spin": 0.85})
 		invuln = maxf(invuln, 1.5)
 		var base_a := facing.angle()
 		for k in 7:
@@ -1408,6 +1424,7 @@ func _burst() -> void:
 				p.life = 0.0
 	elif awakened_ult and school_id == "sword":   # 常规剑侠自悟奥义：「青霜剑影 · 万剑归宗！」
 		ult_cutin_triggered.emit("sword", "青霜剑影 · 万剑归宗！", "十八飞剑齐发 · 剑心通明", Color("#6eeeff"))
+		add_fx("ult_vfx", player_pos, 0.85, {"key": "sword", "r0": 80.0, "r1": radius * 1.42, "spin": 1.1})
 		invuln = maxf(invuln, 1.2)
 		sword_ult_t = 4.0
 		for k in 18:
@@ -4080,6 +4097,17 @@ func _draw_effects() -> void:
 				var r := lerpf(float(fx["r0"]), float(fx["r1"]), t / life)
 				var col2: Color = fx["color"]
 				draw_arc(at, r, 0.0, TAU, 48, Color(col2, a * 0.8), 5.0)
+			"ult_vfx":
+				var utex := _get_ult_vfx(str(fx.get("key", "")))
+				if utex != null:
+					var prog_u := clampf(t / maxf(0.05, life), 0.0, 1.0)
+					var ease_u := 1.0 - pow(1.0 - prog_u, 2.2)
+					var ur := lerpf(float(fx.get("r0", 80.0)), float(fx.get("r1", 400.0)), ease_u)
+					var urot := float(fx.get("spin", 1.0)) * prog_u
+					var ua := minf(1.0, prog_u * 6.0) * clampf(1.0 - maxf(0.0, prog_u - 0.55) / 0.45, 0.0, 1.0)
+					draw_set_transform(at, urot, Vector2.ONE)
+					draw_texture_rect(utex, Rect2(-ur, -ur, ur * 2.0, ur * 2.0), false, Color(1.0, 1.0, 1.0, ua * 0.92))
+					draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			"corpse":
 				var cn := enemy_art.frame_count(str(fx["art"]))
 				var cf := mini(cn - 1, int(clampf(t / (life * 0.6), 0.0, 1.0) * float(cn)))      # 前 60% 的时间播完倒地，之后停在最后一帧并渐隐
