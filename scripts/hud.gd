@@ -22,6 +22,7 @@ signal modal_closed
 signal loadout_cancelled
 signal pause_resume
 signal pause_abandon
+signal pause_guide
 signal dialog_option(index: int)
 signal meta_open_requested
 signal meta_saved(alloc: Dictionary)
@@ -221,24 +222,27 @@ func _build_overlay() -> void:
 	pause_box.add_theme_constant_override("separation", 12)
 	pause_box.visible = false
 	box.add_child(pause_box)
-	pause_main = _center_row(16)
-	var resume := _button("继续  [Esc]", Vector2(220, 48), 20)
+	pause_main = _center_row(12)
+	var resume := _button("继续  [Esc]", Vector2(180, 48), 19)
 	resume.pressed.connect(func(): pause_resume.emit())
-	var quit := _button("放弃本局", Vector2(220, 48), 20)
+	var pguide := _button("江湖手札", Vector2(160, 48), 19)
+	pguide.pressed.connect(func(): pause_guide.emit())
+	var quit := _button("放弃本局", Vector2(160, 48), 19)
 	quit.pressed.connect(func():
 		pause_main.visible = false
 		pause_confirm.visible = true
 		stats_chart_panel.visible = false
 		overlay_body.text = "确定放弃？本局按阵亡结算（得分和修为照常计算），然后返回村子")
-	var snd := _button("音效：%s" % ("开" if Sfx.enabled else "关"), Vector2(220, 48), 20)
+	var snd := _button("音效：%s" % ("开" if Sfx.enabled else "关"), Vector2(150, 48), 19)
 	snd.pressed.connect(func():
 		Sfx.set_enabled(not Sfx.enabled)
 		snd.text = "音效：%s" % ("开" if Sfx.enabled else "关"))
-	var mus := _button("音乐：%s" % ("开" if Bgm.enabled else "关"), Vector2(220, 48), 20)
+	var mus := _button("音乐：%s" % ("开" if Bgm.enabled else "关"), Vector2(150, 48), 19)
 	mus.pressed.connect(func():
 		Bgm.set_enabled(not Bgm.enabled)
 		mus.text = "音乐：%s" % ("开" if Bgm.enabled else "关"))
 	pause_main.add_child(resume)
+	pause_main.add_child(pguide)
 	pause_main.add_child(snd)
 	pause_main.add_child(mus)
 	pause_main.add_child(quit)
@@ -251,7 +255,8 @@ func _build_overlay() -> void:
 	no.pressed.connect(func():
 		pause_confirm.visible = false
 		pause_main.visible = true
-		overlay_body.text = "按 Esc 继续")
+		overlay_body.text = "点下方「继续」返回战斗" if touch_mode else "按 Esc 继续"
+		_populate_stats_chart(world))
 	pause_confirm.add_child(yes)
 	pause_confirm.add_child(no)
 	pause_box.add_child(pause_confirm)
@@ -355,6 +360,13 @@ func _build_levelup() -> void:
 		hint_lbl.add_theme_color_override("font_color", Color("#f2c864"))
 		hint_lbl.visible = false
 		cv.add_child(hint_lbl)
+		var syn_row := HFlowContainer.new()
+		syn_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		syn_row.alignment = FlowContainer.ALIGNMENT_CENTER
+		syn_row.add_theme_constant_override("h_separation", 6)
+		syn_row.add_theme_constant_override("v_separation", 4)
+		syn_row.visible = false
+		cv.add_child(syn_row)
 		var foot := Label.new()
 		foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -365,7 +377,7 @@ func _build_levelup() -> void:
 		choice_buttons.append(b)
 		choice_cards.append({
 			"badge": badge, "icon_wrap": icon_wrap, "icon_frame": icon_frame, "icon": icon_tr,
-			"title": ttl, "sep": sep, "desc": desc, "hint": hint_lbl, "foot": foot,
+			"title": ttl, "sep": sep, "desc": desc, "hint": hint_lbl, "syn_row": syn_row, "foot": foot,
 		})
 	reroll_btn = _button("另觅机缘", Vector2(280, 44), 18)        # 重抽 3 张升级卡（局外每 5 级 +3 次）
 	reroll_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -2762,6 +2774,8 @@ func show_choices(choices: Array, title: String, rerolls: int = -1) -> void:
 				hint_lbl.visible = true
 			else:
 				hint_lbl.visible = false
+			var syn_row: HFlowContainer = card["syn_row"]
+			_fill_card_synergies(syn_row, c)
 			var foot_lbl: Label = card["foot"]
 			foot_lbl.text = "点此选取" if touch_mode else ("按 [%d] 选取" % (i + 1))
 			b.add_theme_stylebox_override("normal", _choice_style(col, false))
@@ -2771,6 +2785,75 @@ func show_choices(choices: Array, title: String, rerolls: int = -1) -> void:
 		else:
 			b.visible = false
 	levelup_panel.visible = true
+
+
+func _fill_card_synergies(row: HFlowContainer, c: Dictionary) -> void:
+	for ch in row.get_children():
+		ch.queue_free()
+	if world == null:
+		row.visible = false
+		return
+	var kind := str(c.get("kind", ""))
+	var cid := str(c.get("id", ""))
+	var badges: Array = []              # [{ic, text, gold}]
+	if kind in ["new_skill", "up_skill", "enhance"] and Data.skills.has(cid):
+		var stags: Array = Data.skills[cid].get("tags", [])
+		for xid in world.xinfa:
+			var xd: Dictionary = Data.xinfa.get(xid, {})
+			if (xd.get("link", {}) as Dictionary).has(cid):
+				badges.append({"ic": Data.icon("xinfa", str(xid)), "text": "★同修·" + str(xd.get("name", xid)), "gold": true})
+			else:
+				var bonus: Dictionary = xd.get("bonus", {})
+				for tg in stags:
+					if bonus.has(tg):
+						badges.append({"ic": Data.icon("xinfa", str(xid)), "text": "◇契合·" + str(xd.get("name", xid)), "gold": false})
+						break
+	elif kind in ["new_xinfa", "up_xinfa"] and Data.xinfa.has(cid):
+		var xd: Dictionary = Data.xinfa[cid]
+		for ox in world.xinfa:
+			if str(ox) != cid:
+				var h := Data.harmony_of(str(ox), cid)
+				if not h.is_empty():
+					badges.append({"ic": Data.icon("xinfa", str(ox)), "text": "★合璧·" + str(h["name"]), "gold": true})
+		var lk: Dictionary = xd.get("link", {})
+		for sid in world.skills:
+			if lk.has(sid):
+				badges.append({"ic": Data.icon("skills", str(sid)), "text": "★同修·" + str(Data.skills[sid]["name"]), "gold": true})
+	if badges.is_empty():
+		row.visible = false
+		return
+	for i in mini(3, badges.size()):
+		var bd: Dictionary = badges[i]
+		var gold := bool(bd["gold"])
+		var pc := PanelContainer.new()
+		pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var pst := StyleBoxFlat.new()
+		pst.bg_color = Color(0.24, 0.17, 0.05, 0.92) if gold else Color(0.08, 0.16, 0.19, 0.90)
+		pst.border_color = Color("#e8c454") if gold else Color("#6ec0d4")
+		pst.set_border_width_all(1)
+		pst.set_corner_radius_all(5)
+		pst.set_content_margin_all(3)
+		pc.add_theme_stylebox_override("panel", pst)
+		var hb := HBoxContainer.new()
+		hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_theme_constant_override("separation", 4)
+		if bd["ic"] != null:
+			var tr := TextureRect.new()
+			tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			tr.texture = bd["ic"]
+			tr.custom_minimum_size = Vector2(20, 20)
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			hb.add_child(tr)
+		var lb := Label.new()
+		lb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lb.text = str(bd["text"])
+		lb.add_theme_font_size_override("font_size", 11)
+		lb.add_theme_color_override("font_color", Color("#ffe48c") if gold else Color("#bfeaf5"))
+		hb.add_child(lb)
+		pc.add_child(hb)
+		row.add_child(pc)
+	row.visible = true
 
 
 var _re_card_num: RegEx = null

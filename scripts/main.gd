@@ -73,6 +73,7 @@ func _ready() -> void:
 	hud.loadout_cancelled.connect(_on_loadout_cancel)
 	hud.pause_resume.connect(_on_pause_resume)
 	hud.pause_abandon.connect(_on_pause_abandon)
+	hud.pause_guide.connect(_on_pause_guide)
 	hud.meta_open_requested.connect(_open_meta)
 	hud.meta_saved.connect(_on_meta_saved)
 	hud.talents_open_requested.connect(_open_talents)
@@ -562,6 +563,15 @@ func _on_pause_resume() -> void:
 	if state == State.PAUSED:
 		state = State.PLAY
 		hud.hide_overlay()
+
+
+func _on_pause_guide() -> void:
+	if state != State.PAUSED:
+		return
+	modal_return = State.PAUSED
+	state = State.MODAL
+	hud.overlay.visible = false
+	hud.show_guide("skill", 0)
 
 
 ## 放弃本局：按阵亡结算（成绩 / 修为照常），再从结算界面回村
