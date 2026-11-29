@@ -1024,24 +1024,37 @@ func use_gourd() -> bool:
 	var bd := Alchemy.brew_def(gourd_brew)
 	var col := Color(str(bd.get("color", "#6fe090")))
 	var nm := str(bd.get("name", "回春玉露"))
+	var detail := ""
 	match gourd_brew:
 		"qiongjiang":
-			add_neili(st("max_neili") * 0.65)
+			var gn := st("max_neili") * 0.65
+			add_neili(gn)
 			gourd_emp_t = 5.0
+			detail = "+%d内" % int(roundf(gn))
 		"jinzhong":
-			shield = maxf(shield, st("max_hp") * 0.35)
+			var gs := st("max_hp") * 0.35
+			shield = maxf(shield, gs)
 			gourd_guard_t = 6.0
+			detail = "+%d盾" % int(roundf(gs))
 		"liejiu":
 			gourd_fury_t = 8.0
 			recalc()
+			detail = "狂暴8秒"
 		_:
 			var mhp := st("max_hp")
-			hp = minf(mhp, hp + mhp * 0.30 * heal_mult())
+			var gh := mhp * 0.30 * heal_mult()
+			hp = minf(mhp, hp + gh)
 			gourd_hot_t = 3.0
 			gourd_hot_rate = (mhp * 0.10) / 3.0
+			detail = "+%d血" % int(roundf(gh))
 	Sfx.play("pickup_heal")
-	add_fx("ring", player_pos, 0.45, {"r0": 14.0, "r1": 92.0, "color": Color(col, 0.85)})
-	add_fx("text", player_pos + Vector2(0, -64), 1.1, {"text": "%s！" % nm, "size": 24, "color": col})
+	add_fx("ring", player_pos, 0.50, {"r0": 12.0, "r1": 96.0, "color": Color(col, 0.90)})
+	add_fx("ring", player_pos, 0.35, {"r0": 6.0, "r1": 54.0, "color": Color("#fff4cc", 0.85)})
+	for k in 6:
+		var ang := TAU * float(k) / 6.0 + 0.3
+		var off := Vector2(cos(ang) * 28.0, sin(ang) * 18.0 - 12.0)
+		add_fx("ring", player_pos + off, 0.42, {"r0": 3.0, "r1": 14.0, "color": Color(col, 0.85)})
+	add_fx("text", player_pos + Vector2(0, -68), 1.25, {"text": "%s %s！" % [nm, detail], "size": 25, "color": col})
 	shake = maxf(shake, 3.5)
 	return true
 
@@ -3872,6 +3885,15 @@ func _draw_player() -> void:
 		draw_arc(player_pos, 30.0 + 2.0 * pulse, 0.0, TAU, 36, Color(GOLD, 0.35 + 0.3 * pulse), 2.0)
 	if shield > 0.0:
 		draw_arc(player_pos, 24.0, 0.0, TAU, 28, Color("#7fc8e8", 0.8), 3.0)
+	if gourd_hot_t > 0.0 or gourd_emp_t > 0.0 or gourd_guard_t > 0.0 or gourd_fury_t > 0.0:
+		var bcol := Color("#5ee88a") if gourd_hot_t > 0.0 else (Color("#5ec8ff") if gourd_emp_t > 0.0 else (Color("#ffd859") if gourd_guard_t > 0.0 else Color("#ff5e45")))
+		var gp := 0.5 + 0.5 * sin(time * 7.0)
+		draw_circle(player_pos + Vector2(0, 8), 26.0 + 4.0 * gp, Color(bcol, 0.12))
+		draw_arc(player_pos + Vector2(0, 8), 28.0 + 4.0 * gp, 0.0, TAU, 28, Color(bcol, 0.65), 2.2)
+		for k in 4:
+			var ang := time * 2.6 + float(k) * TAU * 0.25
+			var rise := fmod(time * 28.0 + float(k) * 11.0, 38.0)
+			draw_circle(player_pos + Vector2(cos(ang) * 20.0, 10.0 - rise), 2.6, Color(bcol, 0.85 * (1.0 - rise / 38.0)))
 	if has_sprite:
 		var state := _player_anim_state()
 		var tint := Color(1.0, 0.55, 0.55, alpha) if since_hit < 0.08 else Color(1.0, 1.0, 1.0, alpha)

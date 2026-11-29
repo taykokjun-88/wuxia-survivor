@@ -4818,22 +4818,90 @@ func _draw_hud() -> void:
 		canvas.draw_string(bold, Vector2(279, 69), "定", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#a0521d"))
 	if w.shield > 0.0:
 		canvas.draw_string(font, Vector2(258, 43), "盾%d" % int(w.shield), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#2a6f9a"))
-	# 随身药葫芦（[Q] 键提示 + 剩余口数/冷却）与战前出征丹徽章
+	# 随身药葫芦（玉雕葫芦圆章 + 药液余量 + 冷却扇面 + 口数珠 + 低血脉动 + 药效持续条）与出征丹徽章
 	var gbd := Alchemy.brew_def(w.gourd_brew)
 	var gcol := Color(str(gbd.get("color", "#6fe090")))
-	var gtxt := "[Q] %s ×%d" % [str(gbd.get("short", "葫芦")), w.gourd_charges] if w.gourd_cd <= 0.0 else "[Q] %s %ds" % [str(gbd.get("short", "葫芦")), int(ceilf(w.gourd_cd))]
-	var gx := 304.0
-	var gw := 112.0
-	canvas.draw_rect(Rect2(gx, 22, gw, 24), Color(0.08, 0.07, 0.06, 0.82))
-	canvas.draw_rect(Rect2(gx, 22, gw, 24), Color(gcol, 0.85 if (w.gourd_charges > 0 and w.gourd_cd <= 0.0) else 0.35), false, 1.5)
-	canvas.draw_string(font, Vector2(gx, 39), gtxt, HORIZONTAL_ALIGNMENT_CENTER, gw, 13, gcol if (w.gourd_charges > 0 and w.gourd_cd <= 0.0) else Color("#9a9280"))
+	var g_ready := w.gourd_charges > 0 and w.gourd_cd <= 0.0
+	var g_low_hp := g_ready and (w.hp / maxf(1.0, w.st("max_hp"))) <= 0.45
+	var gcx := 334.0
+	var gcy := 44.0
+	var gr := 26.0
+	# 低血提醒光晕 / 就绪外环
+	if g_low_hp:
+		var lp := 0.5 + 0.5 * sin(w.time * 8.0)
+		canvas.draw_circle(Vector2(gcx, gcy), gr + 5.0 + 3.0 * lp, Color(gcol, 0.22 + 0.22 * lp))
+		canvas.draw_arc(Vector2(gcx, gcy), gr + 4.0 + 2.0 * lp, 0.0, TAU, 32, Color("#ffe066", 0.55 + 0.4 * lp), 2.2)
+	elif g_ready:
+		canvas.draw_circle(Vector2(gcx, gcy), gr + 3.0, Color(gcol, 0.14))
+	# 圆章底盘（深漆底 + 按剩余口数填充的药液弧）
+	canvas.draw_circle(Vector2(gcx, gcy), gr, Color(0.08, 0.07, 0.06, 0.90))
+	var frac_c := clampf(float(w.gourd_charges) / maxf(1.0, float(w.gourd_max)), 0.0, 1.0)
+	if frac_c > 0.0:
+		canvas.draw_arc(Vector2(gcx, gcy), gr - 3.0, -PI * 0.5, -PI * 0.5 + TAU * frac_c, 28, Color(gcol, 0.45 if g_ready else 0.22), 5.0)
+	# 葫芦图标
+	var gtex := _load_tex("res://assets/pickups/gourd.png")
+	if gtex != null:
+		var itint := Color(1, 1, 1, 1.0) if g_ready else Color(0.55, 0.52, 0.48, 0.65)
+		canvas.draw_texture_rect(gtex, Rect2(gcx - 19.0, gcy - 20.0, 38.0, 38.0), false, itint)
+	else:
+		canvas.draw_circle(Vector2(gcx, gcy), 10.0, Color(gcol, 0.8 if g_ready else 0.35))
+	# 冷却遮罩扇面 + 居中倒计时
+	if w.gourd_cd > 0.0:
+		var cd_frac := clampf(w.gourd_cd / maxf(1.0, Alchemy.gourd_cd()), 0.0, 1.0)
+		canvas.draw_circle(Vector2(gcx, gcy), gr - 1.0, Color(0.04, 0.04, 0.05, 0.58))
+		canvas.draw_arc(Vector2(gcx, gcy), gr - 2.0, -PI * 0.5, -PI * 0.5 + TAU * cd_frac, 28, Color("#ffd866", 0.9), 3.0)
+		canvas.draw_string(bold, Vector2(gcx - 22.0, gcy + 7.0), "%d" % int(ceilf(w.gourd_cd)), HORIZONTAL_ALIGNMENT_CENTER, 44.0, 20, Color("#fff2cc"))
+	elif w.gourd_charges <= 0:
+		canvas.draw_circle(Vector2(gcx, gcy), gr - 1.0, Color(0.04, 0.04, 0.05, 0.52))
+		canvas.draw_string(font, Vector2(gcx - 18.0, gcy + 5.0), "空", HORIZONTAL_ALIGNMENT_CENTER, 36.0, 15, Color("#8a8272"))
+	# 鎏金外框
+	canvas.draw_arc(Vector2(gcx, gcy), gr, 0.0, TAU, 36, Color(gcol, 0.92) if g_ready else Color("#5a5244", 0.75), 2.2)
+	# 底部口数珠（每口一颗发光药珠）
+	var pip_n := maxi(1, w.gourd_max)
+	var pip_gap := 12.0
+	var pip_x0 := gcx - float(pip_n - 1) * pip_gap * 0.5
+	for pi in pip_n:
+		var px := pip_x0 + float(pi) * pip_gap
+		var py := gcy + gr + 4.0
+		var lit := pi < w.gourd_charges
+		canvas.draw_circle(Vector2(px, py), 4.2, Color(0.06, 0.05, 0.04, 0.95))
+		canvas.draw_circle(Vector2(px, py), 3.0, gcol if lit else Color(0.28, 0.25, 0.22, 0.8))
+	# 左下按键徽章（[Q] 或手柄 [RB]）
+	var ktxt := "RB" if Settings.gamepad_mode else "Q"
+	var kr := Rect2(gcx - gr - 4.0, gcy + 8.0, 24.0, 18.0)
+	canvas.draw_rect(kr, Color(0.10, 0.09, 0.07, 0.95))
+	canvas.draw_rect(kr, Color("#e8c454", 0.9 if g_ready else 0.4), false, 1.4)
+	canvas.draw_string(bold, Vector2(kr.position.x, kr.position.y + 14.0), ktxt, HORIZONTAL_ALIGNMENT_CENTER, kr.size.x, 12, Color("#fff2cc") if g_ready else Color("#8a8272"))
+	# 右侧药名 + 生效中的药效倒计时条 + 出征丹药徽章
+	var rx := gcx + gr + 12.0
+	var b_rem := 0.0
+	var b_max := 1.0
+	var b_lbl := ""
+	if w.gourd_hot_t > 0.0:
+		b_rem = w.gourd_hot_t; b_max = 3.0; b_lbl = "回春 %.1fs" % b_rem
+	elif w.gourd_emp_t > 0.0:
+		b_rem = w.gourd_emp_t; b_max = 5.0; b_lbl = "聚气 %.1fs" % b_rem
+	elif w.gourd_guard_t > 0.0:
+		b_rem = w.gourd_guard_t; b_max = 6.0; b_lbl = "金钟 %.1fs" % b_rem
+	elif w.gourd_fury_t > 0.0:
+		b_rem = w.gourd_fury_t; b_max = 8.0; b_lbl = "狂暴 %.1fs" % b_rem
+	if b_rem > 0.0:
+		var bw2 := 104.0
+		canvas.draw_rect(Rect2(rx, 20.0, bw2, 20.0), Color(0.08, 0.07, 0.06, 0.85))
+		canvas.draw_rect(Rect2(rx + 2.0, 22.0, (bw2 - 4.0) * clampf(b_rem / b_max, 0.0, 1.0), 16.0), Color(gcol, 0.55))
+		canvas.draw_rect(Rect2(rx, 20.0, bw2, 20.0), Color(gcol, 0.9), false, 1.3)
+		canvas.draw_string(bold, Vector2(rx, 35.0), b_lbl, HORIZONTAL_ALIGNMENT_CENTER, bw2, 12, Color.WHITE)
+	else:
+		var sname := str(gbd.get("short", "葫芦"))
+		canvas.draw_string(font, Vector2(rx, 35.0), "%s %d/%d" % [sname, w.gourd_charges, w.gourd_max], HORIZONTAL_ALIGNMENT_LEFT, 110.0, 13, gcol if g_ready else Color("#8a8272"))
 	if w.active_pill != "":
 		var p_used := w.pill_revive_used and float(w.pill_fx.get("revive_hp", 0.0)) > 0.0
 		var ptxt := Alchemy.pill_name(w.active_pill) + ("（已触发）" if p_used else "")
-		var pw := maxf(112.0, float(ptxt.length()) * 13.0 + 16.0)
-		canvas.draw_rect(Rect2(gx, 50, pw, 22), Color(0.08, 0.07, 0.06, 0.78))
-		canvas.draw_rect(Rect2(gx, 50, pw, 22), Color("#e8c454", 0.35 if p_used else 0.8), false, 1.2)
-		canvas.draw_string(font, Vector2(gx + 6.0, 65), ptxt, HORIZONTAL_ALIGNMENT_LEFT, pw - 8.0, 12, Color("#9a9280") if p_used else Color("#ffe288"))
+		var pw := maxf(104.0, float(ptxt.length()) * 12.5 + 22.0)
+		canvas.draw_rect(Rect2(rx, 46.0, pw, 22.0), Color(0.08, 0.07, 0.06, 0.82))
+		canvas.draw_rect(Rect2(rx, 46.0, pw, 22.0), Color("#e8c454", 0.35 if p_used else 0.82), false, 1.2)
+		canvas.draw_circle(Vector2(rx + 10.0, 57.0), 4.0, Color("#7a7262") if p_used else Color("#ffd866"))
+		canvas.draw_string(font, Vector2(rx + 18.0, 61.0), ptxt, HORIZONTAL_ALIGNMENT_LEFT, pw - 22.0, 12, Color("#9a9280") if p_used else Color("#ffe288"))
 	if hud_expanded:
 		var detail := ""
 		match realm:
