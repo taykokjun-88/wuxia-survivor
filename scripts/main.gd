@@ -30,6 +30,10 @@ func _ready() -> void:
 	world = GameWorld.new()
 	add_child(world)
 	world.story_event.connect(_on_story_event)
+	world.banter_emitted.connect(func(sp: String, tx: String, p: String, c: Color) -> void:
+		hud.push_banter(sp, tx, p, c))
+	world.boss_intro_triggered.connect(func(bn: String, sub: String, p: String, q: String) -> void:
+		hud.show_boss_intro(bn, sub, p, q, 0.65 if Save.is_cleared(current_map) else 1.45))
 	town = Town.new()
 	add_child(town)
 	town.visible = false
@@ -118,7 +122,7 @@ func _physics_process(dt: float) -> void:
 		world.input_dash = true
 	if Input.is_action_just_pressed("ult"):
 		world.input_ult = true
-	world.step(dt)
+	world.step(dt * 0.15 if hud.boss_intro_active() else dt)
 	if not world.over:
 		_check_pending()
 
@@ -183,7 +187,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif event.is_action_pressed("ui_cancel"):
 				_open_town_menu()
 		State.DIALOG:
-			if event is InputEventKey and event.pressed and not event.echo:
+			if event.is_action_pressed("ui_accept") and hud.finish_dialog_typewriter():
+				get_viewport().set_input_as_handled()
+			elif event is InputEventKey and event.pressed and not event.echo:
 				var di := int(event.keycode) - int(KEY_1)
 				if di >= 0 and di < hud.dialog_count:
 					_on_dialog_option(di)
@@ -195,7 +201,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif event.is_action_pressed("ui_cancel"):
 				_on_loadout_cancel()
 		State.PLAY:
-			if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_Q:
+			if hud.boss_intro_active() and event.is_action_pressed("ui_accept"):
+				hud.hide_boss_intro()
+				get_viewport().set_input_as_handled()
+			elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_Q:
 				world.use_gourd()
 				get_viewport().set_input_as_handled()
 			elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_TAB:
@@ -515,6 +524,8 @@ func _on_loadout(starter_id: String, qinggong_id: String) -> void:
 	Save.set_last_starter(starter_id)
 	Build.apply_to(world, Save.meta_alloc(), Save.meta_talents(), Save.equip(), Save.school())
 	world.meta_level = int(Meta.progress(Save.meta_exp())["level"])
+	hud.clear_banter()
+	hud.hide_boss_intro()
 	world.start_run(starter_id, qinggong_id, current_map, hud.difficulty_factors(), hud.sel_xinfa)
 	var al := Save.alchemy()
 	var used_pill := Save.consume_active_pill()
@@ -607,6 +618,9 @@ func _end_to_town() -> void:
 func _on_end(won: bool) -> void:
 	state = State.END
 	hud.hide_choices()
+	hud.clear_banter()
+	hud.hide_boss_intro()
+	Save.record_last_run(world.map_id, won, world.last_attacker_name, world.timeout_fail)
 	Save.add_herbs(world.run_herbs)
 	hud.show_end(won)
 	Sfx.play("win_jingle" if won else "lose_jingle", 0.0, -2.0, 1.0)
@@ -799,8 +813,15 @@ func _talk(npc: Dictionary) -> void:
 		"chief":
 			var cc := Story.chief_chat(Save.school(), Save.is_smith_rescued(), Save.is_cleared("black_wind"), Save.is_cleared("guangming"), Save.is_cleared("taohua"))
 			greet = str(cc["text"])
+			var lr := Save.last_run()
+			if not lr.is_empty() and not bool(lr.get("seen", true)):
+				var react := Story.post_run_reaction(Save.school(), lr)
+				Save.mark_last_run_seen()
+				if react != "":
+					greet = react + "\n\n" + greet
 			opts = cc["opts"]
 		"herbalist":
+			Save.mark_story_flag("herbalist_visited")
 			var al := Save.alchemy()
 			var gdef := Alchemy.gourd_level_def(int(al["gourd_lv"]))
 			var bdef := Alchemy.brew_def(str(al["gourd_brew"]))
@@ -862,6 +883,7 @@ func _dialog_close() -> void:
 		state = State.PLAY
 	else:
 		state = State.TOWN
+		hud.show_town_hud(true)
 
 
 func _on_dialog_option(i: int) -> void:

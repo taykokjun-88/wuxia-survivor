@@ -60,9 +60,12 @@ var player_knock := Vector2.ZERO       # Boss 技能击退
 var player_slow_t := 0.0           # 银鞭减速
 var boss_deadline := -1.0          # 大 Boss 现身后的限时（秒，游戏内时间）；超时 = 寨主逃遁，判负
 signal story_event(id: String)
+signal banter_emitted(speaker: String, text: String, portrait: String, color: Color)
+signal boss_intro_triggered(boss_name: String, subtitle: String, portrait: String, quote: String)
 var timeout_fail := false
 var smith_rescue_triggered := false
 var _story_done: Dictionary = {}       # 本局已触发过的轻剧情台词（entry / low_hp / harmony）
+var last_attacker_name := ""           # 最近伤到主角的 Boss/敌人名（供回村 Hades 式反应）
 var sword_break_count := 0           # 统计：「剑破天下」触发次数（测试用）
 var dugu_combo_log: Array = []     # 统计：真·无迹九变剑的连击段数（测试用）
 var soul := 0.0                    # 刀魂（刀客，0~100）
@@ -469,6 +472,7 @@ func start_run(p_starter: String = "chain_fist", p_qinggong: String = "tashue", 
 	gourd_guard_t = 0.0
 	gourd_fury_t = 0.0
 	run_herbs.clear()
+	last_attacker_name = ""
 	ys_buff = 0.0
 	ys_t = 0.0
 	zhenbian_cd = 0.0
@@ -718,7 +722,7 @@ func _apply_synergies() -> void:
 			_story_done["harmony"] = true
 			add_fx("ring", player_pos, 0.55, {"r0": 18.0, "r1": 120.0, "color": Color("#ffd866", 0.9)})
 			add_fx("text", player_pos + Vector2(0, -118), 1.6, {"text": "★ 合璧 · %s！" % str(h["name"]), "size": 30, "color": Color("#ffe066")})
-			add_fx("text", player_pos + Vector2(0, -82), 2.8, {"text": Story.harmony_line(school_id, str(h["name"])), "size": 20, "color": Color("#f3ead2")})
+			banter_emitted.emit(str(Data.schools.get(school_id, {}).get("name", "少侠")), Story.harmony_line(school_id, str(h["name"])), "res://assets/char_select/%s.png" % school_id, Color("#ffe288"))
 			shake = maxf(shake, 6.5)
 	for d in defs:
 		var sd: Dictionary = d.get("stats", {})
@@ -1293,10 +1297,10 @@ func _spawn(dt: float) -> void:
 		_story_done["entry"] = true
 		var eline := Story.map_entry_line(school_id, map_id)
 		if eline != "":
-			add_fx("text", player_pos + Vector2(0, -82), 2.8, {"text": eline, "size": 20, "color": Color("#f7eed8")})
+			banter_emitted.emit(str(Data.schools.get(school_id, {}).get("name", "少侠")), eline, "res://assets/char_select/%s.png" % school_id, Color("#f7eed8"))
 	if hp > 0.0 and hp < st("max_hp") * 0.25 and not _story_done.has("low_hp"):
 		_story_done["low_hp"] = true
-		add_fx("text", player_pos + Vector2(0, -90), 2.6, {"text": Story.low_hp_line(school_id), "size": 21, "color": Color("#ff9a6a")})
+		banter_emitted.emit(str(Data.schools.get(school_id, {}).get("name", "少侠")), Story.low_hp_line(school_id), "res://assets/char_select/%s.png" % school_id, Color("#ff9a6a"))
 	var tl := _timeline()
 	var minis: Array = tl["minis"]
 	if mini_idx < minis.size() and time >= float(minis[mini_idx]["t"]) and not boss_spawned:
@@ -1489,16 +1493,20 @@ func _spawn_boss(id: String, final: bool) -> void:
 	if final:
 		boss_deadline = time + float((_timeline()["final"] as Dictionary)["limit"])
 	Sfx.play("boss_warn")
-	add_fx("text", player_pos + Vector2(0, -80), 2.0, {"text": "%s 现身！" % e.boss_name, "size": 28, "color": VERMILION})
+	var b_portrait := "res://assets/maps/%s/portrait_%s.png" % [map_id, id]
 	if not final:
+		add_fx("text", player_pos + Vector2(0, -80), 1.8, {"text": "%s 现身！" % e.boss_name, "size": 26, "color": VERMILION})
 		var mb := Story.mini_boss_banter(school_id, id)
 		if mb != "":
-			add_fx("text", e.pos + Vector2(0, -e.radius - 36), 2.6, {"text": mb, "size": 19, "color": Color("#ffd88a")})
+			banter_emitted.emit(e.boss_name.split("·")[-1], mb, b_portrait, Color("#ffd88a"))
 	else:
+		invuln = maxf(invuln, 1.5)
 		var ex := Story.final_boss_exchange(school_id, map_id, skills.has("dugu") and shi_total() >= shi_th(3))
+		var b_quote := str(ex[0]) if ex.size() >= 1 else "来得好！"
+		var map_nm := str(Data.maps.get(map_id, {}).get("name", "决战"))
+		boss_intro_triggered.emit(e.boss_name.split("·")[-1], "%s · 守关首领" % map_nm, b_portrait, b_quote)
 		if ex.size() >= 2:
-			_finale_q.append({"t": 0.9, "text": "%s：「%s」" % [e.boss_name.split("·")[-1], str(ex[0])], "size": 21, "color": Color("#ff9e7a"), "dy": -138.0, "life": 2.8})
-			_finale_q.append({"t": 2.9, "text": "「%s」" % str(ex[1]), "size": 21, "color": Color("#fff2b8"), "dy": -96.0, "life": 2.8})
+			banter_emitted.emit(str(Data.schools.get(school_id, {}).get("name", "少侠")), str(ex[1]), "res://assets/char_select/%s.png" % school_id, Color("#fff2b8"))
 
 
 # =====================================================================
@@ -1804,6 +1812,14 @@ func _hurt(amount: float) -> void:
 			add_fx("text", player_pos + Vector2(0, -86), 1.8, {"text": "★ 续命回春！", "size": 32, "color": Color("#ffe066")})
 			shake = maxf(shake, 10.0)
 			return
+		for b in bosses:
+			if b.alive:
+				last_attacker_name = b.boss_name.split("·")[-1]
+				break
+		if last_attacker_name == "":
+			var ne := nearest_enemy(400.0)
+			if ne != null:
+				last_attacker_name = str(Data.enemies.get(ne.kind, {}).get("name", ""))
 		hp = 0.0
 		over = true
 		won = false

@@ -305,4 +305,78 @@ static func bio_entries(school: String, cleared_bw: bool, cleared_gm: bool, clea
 			"icon_path": str(meta.get("icon", "")) if unlocked else "res://assets/town/npc/sage.png",
 			"gallery": meta.get("gallery", []) if unlocked else [],
 		})
+	# 贯穿 1~6 关的江湖暗线「玄铁密信」残卷
+	var scrolls: Array = [
+		["密卷一 · 黑风玄铁单", cleared_bw,
+			"【从黑风铁锅王怀中搜出的焦黑账册】\n\n「十月初七，收神秘金主定银三千两，限月底前劫得手艺铁匠一名，赶铸玄铁重甲三十副，交付少林山下接应人。」\n\n王铁匠看后脸色大变——黑风寨这帮山贼原本只敢拦路抢粮，背后竟有神秘势力暗中重金收买军械！",
+			"res://assets/maps/black_wind/portrait_boss.png", "暗线残卷 · 黑风寨"],
+		["密卷二 · 赤焰焚天令", cleared_gm,
+			"【从昆仑赤焰巅灭灶掌门案头缴获的玄铁令牌】\n\n令牌背面刻着一枚半残的北疆狼头印记，附信只留八字：「搅乱五大派，牵制中原。」\n\n原来赤焰巅这场惨烈围攻，竟是幕后黑手故意挑起的烟幕，只为让中原各大门派自相消耗、无暇顾及北疆异动！",
+			"res://assets/maps/guangming/portrait_s2_boss.png", "暗线残卷 · 昆仑赤焰巅"],
+		["密卷三 · 东海星象录", cleared_th,
+			"【千机仙子赠予的八卦星象密函】\n\n「少侠既破我海棠八阵，我亦不再隐瞒。近月有大批玄铁重甲秘密运往中原古刹与北疆雁门，连少林十八铜人阵都已被暗中渗入。若想彻底查清真相，下一站，唯有闯破少林十八金银铜阵，再赴雁门关！」",
+			"res://assets/maps/taohua/portrait_th_boss.png", "暗线残卷 · 直指第 4～6 关"],
+	]
+	for sc_item in scrolls:
+		var u: bool = bool(sc_item[1])
+		out.append({
+			"title": str(sc_item[0]) + ("" if u else "（未解锁）"),
+			"subtitle": str(sc_item[4]) if u else "江湖暗线 · 通关对应关卡缴获",
+			"text": str(sc_item[2]) if u else "【密卷未解】击败对应关卡的守关大 Boss 后，可缴获这份串联江湖大局的密信残卷。",
+			"icon_kind": "", "icon_id": "",
+			"icon_path": str(sc_item[3]) if u else "res://assets/pickups/chest.png",
+			"gallery": [{"path": str(sc_item[3]), "label": str(sc_item[0]), "size": 92}] if u else [],
+		})
 	return out
+
+
+## 10. 竹溪村左上角「当前主线目标」指引条
+static func current_quest(rescued: bool, smith_thanked: bool, cleared_bw: bool, cleared_gm: bool, cleared_th: bool) -> Dictionary:
+	if not rescued:
+		return {"step": "主线 · 一", "text": "前往北边驿站闯黑风寨，在大 Boss 现身前救出王铁匠", "target_npc": "clerk"}
+	if not smith_thanked:
+		return {"step": "主线 · 二", "text": "王铁匠已平安归来！前往村西铁匠铺探望他", "target_npc": "smith"}
+	if not cleared_bw:
+		return {"step": "主线 · 三", "text": "整备装备与丹药，击败黑风铁锅王平定黑风寨", "target_npc": "clerk"}
+	if not cleared_gm:
+		return {"step": "主线 · 四", "text": "追查玄铁密信：前往昆仑赤焰巅力压灭灶掌门", "target_npc": "clerk"}
+	if not cleared_th:
+		return {"step": "主线 · 五", "text": "雾散阵开：前往东海海棠屿破阵问剑千机仙子", "target_npc": "clerk"}
+	return {"step": "终章筹备", "text": "三关玄铁密信已齐！可在茶馆老包处翻阅密卷，静候少林十八阵", "target_npc": "sage"}
+
+
+## 11. 小村 NPC 头顶金色「！」提醒判定
+static func npc_has_alert(npc_id: String) -> bool:
+	var rescued := Save.is_smith_rescued()
+	var thanked := Save.story_flag("smith_thanked")
+	var lr := Save.last_run()
+	var has_unseen_run := not lr.is_empty() and not bool(lr.get("seen", true))
+	match npc_id:
+		"smith":
+			return rescued and not thanked
+		"chief":
+			return has_unseen_run
+		"herbalist":
+			var al := Save.alchemy()
+			return (al["pills"] as Dictionary).is_empty() and Save.silver() >= 60 and not Save.story_flag("herbalist_visited")
+		"clerk":
+			return not Save.is_cleared("taohua") and (not rescued or thanked)
+	return false
+
+
+## 12. Hades 式回村动态反应（根据上一局的胜负与击杀者生成鲜活台词）
+static func post_run_reaction(school: String, lr: Dictionary) -> String:
+	if lr.is_empty():
+		return ""
+	var h := honorific(school, Save.is_cleared("taohua"))
+	var map_name := str(Data.maps.get(str(lr.get("map", "black_wind")), {}).get("name", "险地"))
+	var won := bool(lr.get("won", false))
+	var timeout := bool(lr.get("timeout", false))
+	var killer := str(lr.get("killer", ""))
+	if won:
+		return "「刚听说%s在%s大获全胜、全身而退，全村老少都为你松了口气！记得去药铺看看收获的草药，再去茶馆老包那儿翻翻刚解开的密卷。」" % [h, map_name]
+	if timeout:
+		return "「哎呀，听说%s在%s和守关大头目战至最后一刻，只差一口气没能拦下他！不妨去铁匠铺洗练几条顺手词条，或在药铺带颗「龙虎斩妖丹」再去！」" % [h, map_name]
+	if killer != "":
+		return "「%s没事吧？过路人说你方才在%s险些折在「%s」手里！留得青山在不怕没柴烧，去村东药铺带颗「续命回春丹」、灌满药葫芦再找他算账！」" % [h, map_name, killer]
+	return "「%s回来了就好！%s凶险非常，先在竹溪村歇口气、整备好丹药与武艺，咱们从长计议。」" % [h, map_name]

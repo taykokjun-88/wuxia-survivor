@@ -490,6 +490,12 @@ func _draw_npc(n: Dictionary, near: bool) -> void:
 		draw_rect(Rect2(bp.x - 44, bp.y - 14, 88, 22), Color("#1c1812", 0.88))
 		draw_rect(Rect2(bp.x - 44, bp.y - 14, 88, 22), Color("#c9a227"), false, 2.0)
 		draw_string(banner_font, Vector2(bp.x - 44, bp.y + 3), "点「交谈」" if GameHud.touch_mode else "[E] 交谈", HORIZONTAL_ALIGNMENT_CENTER, 88, 14, Color("#f3ead2"))
+	elif Story.npc_has_alert(str(n["id"])):
+		var bob3 := sin(time * 5.0 + pos.x * 0.03) * 3.0
+		var ap := Vector2(pos.x, top - 24.0 + bob3)
+		draw_circle(ap, 13.0, Color("#241908", 0.92))
+		draw_arc(ap, 13.0, 0.0, TAU, 24, Color("#ffd448"), 2.2)
+		draw_string(banner_font, Vector2(ap.x - 12.0, ap.y + 7.0), "！", HORIZONTAL_ALIGNMENT_CENTER, 24, 18, Color("#ffe466"))
 	Depth.flat(self)
 
 

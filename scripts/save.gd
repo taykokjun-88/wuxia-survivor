@@ -570,6 +570,44 @@ func mark_story_flag(flag: String) -> void:
 	_set_story_flag(flag, true)
 
 
+## 记录最近一局战况，供回村后 NPC 动态反应（Hades 式回村台词）
+func record_last_run(map_id: String, won: bool, killer: String, timeout: bool) -> void:
+	var st: Variant = data.get("story", {})
+	if not st is Dictionary:
+		st = {}
+	var k := _story_key()
+	var cd: Variant = (st as Dictionary).get(k, {})
+	if not cd is Dictionary:
+		cd = {}
+	(cd as Dictionary)["last_run"] = {"map": map_id, "won": won, "killer": killer, "timeout": timeout, "seen": false}
+	(st as Dictionary)[k] = cd
+	data["story"] = st
+	save_data()
+
+
+func last_run() -> Dictionary:
+	var lr: Variant = _story_dict().get("last_run", {})
+	return lr if lr is Dictionary else {}
+
+
+func mark_last_run_seen() -> void:
+	var lr := last_run()
+	if lr.is_empty() or bool(lr.get("seen", false)):
+		return
+	lr["seen"] = true
+	var st: Variant = data.get("story", {})
+	if not st is Dictionary:
+		st = {}
+	var k := _story_key()
+	var cd: Variant = (st as Dictionary).get(k, {})
+	if not cd is Dictionary:
+		cd = {}
+	(cd as Dictionary)["last_run"] = lr
+	(st as Dictionary)[k] = cd
+	data["story"] = st
+	save_data()
+
+
 # ---------------------------------------------------------------------
 # 竹溪村药铺：草药 / 出征丹 / 随身药葫芦 / 洗髓仙丹（按角色本地存档）
 # ---------------------------------------------------------------------

@@ -113,6 +113,15 @@ var smith_status: Label
 var alchemy_panel: Control
 var alchemy_tab := "pills"
 var alchemy_status: Label
+var _dlg_body: Label = null
+var _dlg_full := ""
+var _dlg_shown := 0.0
+var _banter_panel: PanelContainer = null
+var _banter_q: Array = []
+var _banter_t := 0.0
+var _boss_intro_layer: Control = null
+var _boss_intro_t := 0.0
+var _boss_intro_dur := 1.4
 var feedback_type: OptionButton
 var feedback_text: TextEdit
 var feedback_status: Label
@@ -138,9 +147,26 @@ func setup(w: GameWorld) -> void:
 	_build_levelup()
 
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
 	if canvas:
 		canvas.queue_redraw()
+	if _dlg_body != null and is_instance_valid(_dlg_body) and _dlg_shown < float(_dlg_full.length()):
+		_dlg_shown = minf(float(_dlg_full.length()), _dlg_shown + 56.0 * dt)
+		_dlg_body.visible_characters = int(_dlg_shown)
+	if _banter_t > 0.0:
+		_banter_t -= dt
+		if _banter_panel != null and is_instance_valid(_banter_panel):
+			_banter_panel.modulate.a = clampf(_banter_t / 0.35, 0.0, 1.0)
+		if _banter_t <= 0.0:
+			_show_next_banter()
+	if _boss_intro_t > 0.0:
+		_boss_intro_t -= dt
+		if _boss_intro_layer != null and is_instance_valid(_boss_intro_layer):
+			var p := clampf(1.0 - _boss_intro_t / maxf(0.1, _boss_intro_dur), 0.0, 1.0)
+			var fade := clampf(p / 0.16, 0.0, 1.0) * clampf((1.0 - p) / 0.22, 0.0, 1.0)
+			_boss_intro_layer.modulate.a = fade
+		if _boss_intro_t <= 0.0:
+			hide_boss_intro()
 
 
 # ---------------------------------------------------------------------
@@ -2450,47 +2476,335 @@ func show_alchemy(msg: String = "", is_err: bool = false) -> void:
 # 小镇：对话框 / 茶馆老包图鉴 / 村子 HUD
 # ---------------------------------------------------------------------
 
-## NPC 对话：options 里每项 {label, enabled?}；数字键 1~9 或点击选择
+## NPC 对话（双立绘剧场 + 打字机）：options 里每项 {label, enabled?}；数字键 1~9 或点击选择
 func show_dialog(title: String, text: String, options: Array, portrait: Texture2D = null) -> void:
 	hide_dialog()
-	var pb := _panel_box()
-	dialog_panel = pb[0]
-	var box: VBoxContainer = pb[1]
-	box.add_theme_constant_override("separation", 12)
-	var head := HBoxContainer.new()
-	head.alignment = BoxContainer.ALIGNMENT_CENTER
-	head.add_theme_constant_override("separation", 16)
-	box.add_child(head)
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dialog_panel = root
+	add_child(root)
+
+	# 轻压暗背景（保留竹溪村 / 战场实景透出；点击任意处可瞬间补全打字机）
+	var veil := ColorRect.new()
+	veil.color = Color(0.03, 0.02, 0.02, 0.44)
+	veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+	veil.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and ev.pressed:
+			finish_dialog_typewriter())
+	root.add_child(veil)
+
+	# 左侧主角半身立绘（在对话框后方偏左，略微压暗以突出说话方）
+	var hero_tex := _load_tex("res://assets/char_select/%s.png" % Save.school())
+	if hero_tex != null:
+		var htr := TextureRect.new()
+		htr.texture = hero_tex
+		htr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		htr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		htr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		htr.position = Vector2(28, 170)
+		htr.size = Vector2(230, 320)
+		htr.modulate = Color(0.76, 0.72, 0.68, 0.92) if portrait != null else Color(1, 1, 1, 0.96)
+		root.add_child(htr)
+
+	# 右侧 NPC / Boss 立绘（高亮突出）
 	if portrait != null:
-		var tr := TextureRect.new()
-		tr.texture = portrait
-		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tr.custom_minimum_size = Vector2(portrait.get_width() * 2.0, portrait.get_height() * 2.0)
-		tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		head.add_child(tr)
-	head.add_child(_label(title, 40))
+		var ntr := TextureRect.new()
+		ntr.texture = portrait
+		ntr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ntr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ntr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if portrait.get_width() <= 160 else CanvasItem.TEXTURE_FILTER_LINEAR
+		ntr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ntr.position = Vector2(1008, 155)
+		ntr.size = Vector2(244, 330)
+		root.add_child(ntr)
+
+	# 底部居中剧场对话框（贴底向上自适应，长选项列表自动滚动不溢出）
+	var anchor := VBoxContainer.new()
+	anchor.set_anchors_preset(Control.PRESET_FULL_RECT)
+	anchor.alignment = BoxContainer.ALIGNMENT_END
+	anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(anchor)
+
+	var mg := MarginContainer.new()
+	mg.add_theme_constant_override("margin_left", 110)
+	mg.add_theme_constant_override("margin_right", 110)
+	mg.add_theme_constant_override("margin_bottom", 18)
+	mg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	anchor.add_child(mg)
+
+	var frame := PanelContainer.new()
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(0.08, 0.06, 0.05, 0.94)
+	st.border_color = Color(0.79, 0.64, 0.22, 0.92)
+	st.set_border_width_all(2)
+	st.set_corner_radius_all(10)
+	st.content_margin_left = 24
+	st.content_margin_right = 24
+	st.content_margin_top = 16
+	st.content_margin_bottom = 16
+	frame.add_theme_stylebox_override("panel", st)
+	frame.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and ev.pressed:
+			finish_dialog_typewriter())
+	mg.add_child(frame)
+
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	frame.add_child(box)
+
+	# 铭牌行
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 10)
+	box.add_child(head)
+	var badge := PanelContainer.new()
+	var bst := StyleBoxFlat.new()
+	bst.bg_color = Color(0.36, 0.14, 0.10, 0.95)
+	bst.border_color = Color(0.84, 0.68, 0.25, 0.9)
+	bst.set_border_width_all(1)
+	bst.set_corner_radius_all(6)
+	bst.content_margin_left = 14
+	bst.content_margin_right = 14
+	bst.content_margin_top = 4
+	bst.content_margin_bottom = 4
+	badge.add_theme_stylebox_override("panel", bst)
+	var tlbl := _label(title, 22, Color("#ffe8a3"))
+	badge.add_child(tlbl)
+	head.add_child(badge)
+	var skip_hint := _label("点击 / 按数字键选择", 14, Color("#a89b82"))
+	skip_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	skip_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	head.add_child(skip_hint)
+
+	# 正文（打字机逐字浮现）
 	var body := Label.new()
 	body.text = text
 	body.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-	body.custom_minimum_size = Vector2(620, 0)
+	body.custom_minimum_size = Vector2(980, 52)
 	body.add_theme_font_size_override("font_size", 20)
-	body.add_theme_color_override("font_color", Color("#f3ead2"))
+	body.add_theme_color_override("font_color", Color("#f5edd8"))
+	body.add_theme_constant_override("line_separation", 4)
+	body.visible_characters = 0
 	box.add_child(body)
+	_dlg_body = body
+	_dlg_full = text
+	_dlg_shown = 0.0
+
+	# 选项区（超过 3 条时放入限高滚动区，防止超出屏幕）
 	dialog_count = options.size()
+	var opt_box := VBoxContainer.new()
+	opt_box.add_theme_constant_override("separation", 7)
 	for i in options.size():
 		var o: Dictionary = options[i]
-		var bt := _button("[%d] %s" % [i + 1, str(o["label"])], Vector2(620, 46), 20)
+		var lbl_txt := "[%d] %s" % [i + 1, str(o["label"])]
+		var h_btn := 56 if lbl_txt.contains("\n") else 42
+		var bt := _button(lbl_txt, Vector2(980, h_btn), 18)
 		bt.disabled = not bool(o.get("enabled", true))
 		bt.pressed.connect(func(): dialog_option.emit(i))
-		box.add_child(bt)
+		opt_box.add_child(bt)
+	if options.size() > 3:
+		var sc := ScrollContainer.new()
+		sc.custom_minimum_size = Vector2(996, 176)
+		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		sc.add_child(opt_box)
+		box.add_child(sc)
+	else:
+		box.add_child(opt_box)
 	dialog_panel.visible = true
+
+
+## 若打字机尚未播完，瞬间补全并返回 true；已播完则返回 false
+func finish_dialog_typewriter() -> bool:
+	if _dlg_body != null and is_instance_valid(_dlg_body) and _dlg_shown < float(_dlg_full.length()):
+		_dlg_shown = float(_dlg_full.length())
+		_dlg_body.visible_characters = -1
+		return true
+	return false
 
 
 func hide_dialog() -> void:
 	if dialog_panel:
 		dialog_panel.queue_free()
 		dialog_panel = null
+	_dlg_body = null
+	_dlg_full = ""
+	_dlg_shown = 0.0
 	dialog_count = 0
+
+
+# ---------------------------------------------------------------------
+# 局内非阻塞对话条（Banter）& 大 Boss 电影级登场横幅
+# ---------------------------------------------------------------------
+
+func push_banter(speaker: String, text: String, portrait_path: String = "", color: Color = Color("#f7eed8")) -> void:
+	if text == "":
+		return
+	if _banter_q.size() >= 3:
+		_banter_q.pop_front()
+	_banter_q.append({"speaker": speaker, "text": text, "portrait": portrait_path, "color": color})
+	if _banter_t <= 0.0:
+		_show_next_banter()
+
+
+func _show_next_banter() -> void:
+	if _banter_panel != null and is_instance_valid(_banter_panel):
+		_banter_panel.queue_free()
+		_banter_panel = null
+	if _banter_q.is_empty():
+		_banter_t = 0.0
+		return
+	var item: Dictionary = _banter_q.pop_front()
+	var pc := PanelContainer.new()
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(0.08, 0.06, 0.05, 0.86)
+	st.border_color = Color(0.79, 0.64, 0.22, 0.78)
+	st.border_width_left = 4
+	st.border_width_top = 1
+	st.border_width_right = 1
+	st.border_width_bottom = 1
+	st.set_corner_radius_all(6)
+	st.content_margin_left = 12
+	st.content_margin_right = 16
+	st.content_margin_top = 8
+	st.content_margin_bottom = 8
+	pc.add_theme_stylebox_override("panel", st)
+	pc.position = Vector2(310, 622)
+	pc.custom_minimum_size = Vector2(660, 64)
+
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 12)
+	pc.add_child(row)
+
+	var ppath := str(item.get("portrait", ""))
+	var ptex := _load_tex(ppath) if ppath != "" else null
+	if ptex != null:
+		var tr := TextureRect.new()
+		tr.texture = ptex
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.custom_minimum_size = Vector2(48, 48)
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(tr)
+
+	var col_v := VBoxContainer.new()
+	col_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col_v.add_theme_constant_override("separation", 2)
+	var spk := _label(str(item.get("speaker", "")), 14, Color("#e8c870"))
+	spk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col_v.add_child(spk)
+	var line := Label.new()
+	line.text = str(item.get("text", ""))
+	line.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+	line.custom_minimum_size = Vector2(560, 0)
+	line.add_theme_font_size_override("font_size", 17)
+	line.add_theme_color_override("font_color", item.get("color", Color("#f7eed8")))
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col_v.add_child(line)
+	row.add_child(col_v)
+
+	add_child(pc)
+	_banter_panel = pc
+	_banter_t = clampf(2.4 + float(line.text.length()) * 0.045, 2.8, 4.2)
+
+
+func clear_banter() -> void:
+	_banter_q.clear()
+	_banter_t = 0.0
+	if _banter_panel != null and is_instance_valid(_banter_panel):
+		_banter_panel.queue_free()
+		_banter_panel = null
+
+
+func show_boss_intro(boss_name: String, subtitle: String, portrait_path: String, quote: String, dur: float = 1.4) -> void:
+	hide_boss_intro()
+	_boss_intro_dur = maxf(0.45, dur)
+	_boss_intro_t = _boss_intro_dur
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_intro_layer = root
+	add_child(root)
+
+	# 上下宽银幕电影黑边
+	for y_pos in [0.0, 642.0]:
+		var bar := ColorRect.new()
+		bar.color = Color(0.03, 0.02, 0.02, 0.92)
+		bar.position = Vector2(0, y_pos)
+		bar.size = Vector2(1280, 78)
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		root.add_child(bar)
+
+	# 中央朱红水墨横幅
+	var banner := PanelContainer.new()
+	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bst := StyleBoxFlat.new()
+	bst.bg_color = Color(0.16, 0.05, 0.04, 0.92)
+	bst.border_color = Color(0.86, 0.67, 0.24, 0.95)
+	bst.border_width_top = 3
+	bst.border_width_bottom = 3
+	bst.content_margin_left = 110
+	bst.content_margin_right = 110
+	bst.content_margin_top = 18
+	bst.content_margin_bottom = 18
+	banner.add_theme_stylebox_override("panel", bst)
+	banner.position = Vector2(0, 232)
+	banner.size = Vector2(1280, 236)
+	root.add_child(banner)
+
+	var hbox := HBoxContainer.new()
+	hbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	hbox.add_theme_constant_override("separation", 34)
+	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	banner.add_child(hbox)
+
+	var ptex := _load_tex(portrait_path) if portrait_path != "" else null
+	if ptex != null:
+		var tr := TextureRect.new()
+		tr.texture = ptex
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.custom_minimum_size = Vector2(192, 192)
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hbox.add_child(tr)
+
+	var txt_col := VBoxContainer.new()
+	txt_col.alignment = BoxContainer.ALIGNMENT_CENTER
+	txt_col.add_theme_constant_override("separation", 8)
+	txt_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hbox.add_child(txt_col)
+
+	var sub_l := _label(subtitle, 19, Color("#e8c870"))
+	sub_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	txt_col.add_child(sub_l)
+	var name_l := _label(boss_name, 46, Color("#fff2cc"))
+	name_l.add_theme_color_override("font_outline_color", Color("#5c160e"))
+	name_l.add_theme_constant_override("outline_size", 8)
+	name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	txt_col.add_child(name_l)
+	if quote != "":
+		var ql := Label.new()
+		ql.text = "「%s」" % quote
+		ql.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+		ql.custom_minimum_size = Vector2(680, 0)
+		ql.add_theme_font_size_override("font_size", 20)
+		ql.add_theme_color_override("font_color", Color("#f5dcc0"))
+		ql.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		txt_col.add_child(ql)
+	var sk := _label("按空格 / 回车跳过", 14, Color("#c8b090"))
+	sk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	txt_col.add_child(sk)
+
+
+func hide_boss_intro() -> void:
+	_boss_intro_t = 0.0
+	if _boss_intro_layer != null and is_instance_valid(_boss_intro_layer):
+		_boss_intro_layer.queue_free()
+		_boss_intro_layer = null
+
+
+func boss_intro_active() -> bool:
+	return _boss_intro_t > 0.0
 
 
 ## 茶馆老包的图鉴：上面四个分类，左边条目，右边详情
@@ -2752,6 +3066,41 @@ func show_town_hud(on: bool) -> void:
 		who.add_theme_constant_override("outline_size", 6)
 		who.position = Vector2(16, 12)
 		town_layer.add_child(who)
+		var qbox := PanelContainer.new()
+		qbox.name = "QuestBox"
+		qbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var qst := StyleBoxFlat.new()
+		qst.bg_color = Color(0.08, 0.06, 0.05, 0.78)
+		qst.border_color = Color(0.84, 0.66, 0.22, 0.85)
+		qst.border_width_left = 4
+		qst.border_width_top = 1
+		qst.border_width_right = 1
+		qst.border_width_bottom = 1
+		qst.set_corner_radius_all(5)
+		qst.content_margin_left = 10
+		qst.content_margin_right = 12
+		qst.content_margin_top = 5
+		qst.content_margin_bottom = 5
+		qbox.add_theme_stylebox_override("panel", qst)
+		qbox.position = Vector2(16, 44)
+		var qv := VBoxContainer.new()
+		qv.name = "QV"
+		qv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		qv.add_theme_constant_override("separation", 2)
+		var qstep := _label("", 13, Color("#ffd866"))
+		qstep.name = "Step"
+		qstep.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		qv.add_child(qstep)
+		var qtxt := Label.new()
+		qtxt.name = "Text"
+		qtxt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		qtxt.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+		qtxt.custom_minimum_size = Vector2(340, 0)
+		qtxt.add_theme_font_size_override("font_size", 15)
+		qtxt.add_theme_color_override("font_color", Color("#f5edd8"))
+		qv.add_child(qtxt)
+		qbox.add_child(qv)
+		town_layer.add_child(qbox)
 	(town_layer.get_node("Hint") as Label).text = "左半屏拖动移动　　靠近 NPC 点右下「交谈」　　右上「菜单」" if touch_mode else "WASD 移动　　靠近 NPC 按 E 交谈"
 	var w := town_layer.get_node("Who") as Label
 	var lv := int(Meta.progress(Save.meta_exp())["level"])
@@ -2761,6 +3110,9 @@ func show_town_hud(on: bool) -> void:
 	if Net.logged_in():
 		line = "账号：%s　" % Net.nick + (("群：%s　" % Net.group_name) if Net.group_name != "" else "") + line
 	w.text = line
+	var q := Story.current_quest(Save.is_smith_rescued(), Save.story_flag("smith_thanked"), Save.is_cleared("black_wind"), Save.is_cleared("guangming"), Save.is_cleared("taohua"))
+	(town_layer.get_node("QuestBox/QV/Step") as Label).text = "◆ " + str(q["step"])
+	(town_layer.get_node("QuestBox/QV/Text") as Label).text = str(q["text"])
 	town_layer.visible = on
 
 
