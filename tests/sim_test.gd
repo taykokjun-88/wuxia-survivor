@@ -4655,7 +4655,7 @@ func _tongren_stage_test() -> void:
 	w._spawn_boss("tr_boss", true)
 	var found_final := false
 	for b in w.bosses:
-		if b.alive and b.kind == "tr_boss":
+		if b.alive and b.type_id == "tr_boss":
 			found_final = true
 	_check(found_final and w.bosses.size() >= 4, "第 4 关三名小 Boss 与戒怒魔僧全部正常登场")
 	var ex := Story.final_boss_exchange("sword", "tongren", false)

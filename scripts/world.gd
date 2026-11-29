@@ -1846,7 +1846,7 @@ func _hurt(amount: float) -> void:
 		if last_attacker_name == "":
 			var ne := nearest_enemy(400.0)
 			if ne != null:
-				last_attacker_name = str(Data.enemies.get(ne.kind, {}).get("name", ""))
+				last_attacker_name = str(Data.enemies.get(ne.type_id, {}).get("name", ""))
 		hp = 0.0
 		over = true
 		won = false
@@ -2008,7 +2008,7 @@ func hit_enemy(e: Enemy, base: float, tags: Array, knock_vec: Vector2, sid: Stri
 		else:
 			if tr_bell_active:
 				m *= 0.80
-			if e.kind == "tr_jinren":
+			if e.type_id == "tr_jinren":
 				m *= 0.65
 	var sk: SkillBase = skills.get(sid)
 	var bd := baodao or baodao_ctx
@@ -4653,7 +4653,7 @@ func _tick_tongren(dt: float) -> void:
 	if tr_phase >= 2 and tr_chains.size() < 4:
 		var silvers: Array = []
 		for e in enemies:
-			if e.alive and e.kind == "tr_yinren" and not paired.has(e.uid):
+			if e.alive and e.type_id == "tr_yinren" and not paired.has(e.uid):
 				silvers.append(e)
 		for i in range(0, silvers.size() - 1, 2):
 			if tr_chains.size() >= 4:
