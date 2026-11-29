@@ -340,7 +340,7 @@
       ],
       "proj_kind": "finger",
       "desc": "远距离穿透指劲：有几率定身，伤害高（每穿透一个目标衰减）",
-      "damage": 56,
+      "damage": 54,
       "cooldown": 0.92,
       "pierce": 4,
       "stun": 1.0,
