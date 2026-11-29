@@ -3110,7 +3110,7 @@ func show_town_hud(on: bool) -> void:
 	if Net.logged_in():
 		line = "账号：%s　" % Net.nick + (("群：%s　" % Net.group_name) if Net.group_name != "" else "") + line
 	w.text = line
-	var q := Story.current_quest(Save.is_smith_rescued(), Save.story_flag("smith_thanked"), Save.is_cleared("black_wind"), Save.is_cleared("guangming"), Save.is_cleared("taohua"))
+	var q := Story.current_quest(Save.is_smith_rescued(), Save.story_flag("smith_thanked"), Save.is_cleared("black_wind"), Save.is_cleared("guangming"), Save.is_cleared("taohua"), Save.is_cleared("tongren"))
 	(town_layer.get_node("QuestBox/QV/Step") as Label).text = "◆ " + str(q["step"])
 	(town_layer.get_node("QuestBox/QV/Text") as Label).text = str(q["text"])
 	town_layer.visible = on
@@ -3938,6 +3938,23 @@ func _draw_hud() -> void:
 					Color("#ff4a3a") if (urgent and int(w.time * 4.0) % 2 == 0) else Color("#ffd24a"))
 				by += 26.0
 			by += 30.0
+
+	if w.tr_on:
+		var pnames := ["", "一阶·铜阵", "二阶·银阵", "三阶·金阵"]
+		var pcol := Color("#e09848") if w.tr_phase == 1 else (Color("#9cd8ff") if w.tr_phase == 2 else Color("#ffd848"))
+		var st_txt := ""
+		if w.tr_shatter_t > 0.0:
+			st_txt = "古钟破甲 %.1fs" % w.tr_shatter_t
+		elif w.tr_bell_active:
+			st_txt = "阵眼显现（踏入破阵）"
+		else:
+			st_txt = "阵眼冷却 %ds" % int(ceil(w.tr_bell_cd))
+		var full := "%s　·　%s　·　禅意 %d/5" % [pnames[clampi(w.tr_phase, 1, 3)], st_txt, w.tr_stacks]
+		var pw := 390.0
+		var px := vw * 0.5 - pw * 0.5
+		canvas.draw_rect(Rect2(px, by + 4.0, pw, 24.0), Color(0.08, 0.06, 0.05, 0.84))
+		canvas.draw_rect(Rect2(px, by + 4.0, pw, 24.0), pcol, false, 1.5)
+		canvas.draw_string(font, Vector2(px, by + 21.0), full, HORIZONTAL_ALIGNMENT_CENTER, pw, 14, Color("#fff2cc"))
 
 	# 装备栏：技能 / 心法 / 轻功（Tab 展开 / 收起；收起时只显示图标，不挡视线）
 	if not hud_expanded:

@@ -47,7 +47,7 @@ static func _available(w: GameWorld, e: Enemy, id: String) -> bool:
 	var dist := e.pos.distance_to(w.player_pos)
 	if d.has("max_dist") and dist > float(d["max_dist"]):
 		return false
-	if id == "summon":
+	if id == "summon" or id == "tr_summon":
 		return e.summon_cd <= 0.0
 	return true
 
@@ -383,6 +383,18 @@ static func _cast(w: GameWorld, e: Enemy, dt: float, dir: Vector2) -> Vector2:
 					s.speed *= 1.1
 				w.add_fx("text", e.pos + Vector2(0, -e.radius - 50), 1.4, {"text": "狂暴！", "size": 30, "color": Color("#ff3a2a")})
 				w.shake = maxf(w.shake, 6.0)
+		"tr_summon":
+			if e.cast_stage == 0:
+				e.cast_stage = 1
+				e.summon_cd = float(d["cd"])
+				e.rage_t = float(d["rage"])
+				var types: Array = d.get("types", ["tr_tongren", "tr_yinren", "tr_jinren"])
+				for k3 in types.size():
+					var s := w._spawn_enemy(str(types[k3]), e.pos + Vector2.from_angle(TAU * k3 / float(types.size()) + 0.4) * 120.0)
+					s.speed *= 1.1
+				w.add_fx("ring", e.pos, 0.5, {"r0": 24.0, "r1": 160.0, "color": Color("#ffd448", 0.9)})
+				w.add_fx("text", e.pos + Vector2(0, -e.radius - 50), 1.6, {"text": "金银铜合阵！", "size": 30, "color": Color("#ffd866")})
+				w.shake = maxf(w.shake, 7.0)
 	if e.cast_t >= e.cast_dur:
 		var follow := str(d.get("follow", ""))
 		if follow != "" and _d(follow).size() > 0:

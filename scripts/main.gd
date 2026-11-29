@@ -443,7 +443,7 @@ func _enter_town() -> void:
 
 
 func _check_town_milestones() -> void:
-	for pair in [["taohua", "th_clear"], ["guangming", "gm_clear"], ["black_wind", "bw_clear"]]:
+	for pair in [["tongren", "tr_clear"], ["taohua", "th_clear"], ["guangming", "gm_clear"], ["black_wind", "bw_clear"]]:
 		var mid: String = pair[0]
 		var fl: String = pair[1]
 		if Save.is_cleared(mid) and not Save.story_flag(fl):
@@ -811,7 +811,7 @@ func _talk(npc: Dictionary) -> void:
 			opts = [{"label": "锻造铺（强化装备 / 洗练词条）", "action": "enhance"},
 				{"label": "整备装备（穿戴 / 对比 / 售卖）", "action": "gear"}, {"label": "告辞", "action": "close"}]
 		"chief":
-			var cc := Story.chief_chat(Save.school(), Save.is_smith_rescued(), Save.is_cleared("black_wind"), Save.is_cleared("guangming"), Save.is_cleared("taohua"))
+			var cc := Story.chief_chat(Save.school(), Save.is_smith_rescued(), Save.is_cleared("black_wind"), Save.is_cleared("guangming"), Save.is_cleared("taohua"), Save.is_cleared("tongren"))
 			greet = str(cc["text"])
 			var lr := Save.last_run()
 			if not lr.is_empty() and not bool(lr.get("seen", true)):

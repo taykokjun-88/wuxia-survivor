@@ -164,6 +164,19 @@ var bagua_crit := 0.0              # 景门：暴击率加成
 var bagua_noemp := false           # 杜门：封住催动
 var bagua_enemy_t := 0.0
 var bagua_shuffles := 0
+var tr_cfg: Dictionary = {}          # 第 4 关「十八金银铜阵」配置
+var tr_on := false
+var tr_phase := 0                    # 1=铜阵·铁壁 / 2=银阵·流光 / 3=金阵·金刚
+var tr_bell_active := false
+var tr_bell_pos := Vector2.ZERO
+var tr_bell_prog := 0.0
+var tr_bell_cd := 20.0
+var tr_shatter_t := 0.0              # 破阵「古钟震邪」剩余时间：全场敌军破甲易伤
+var tr_stacks := 0                   # 「破阵禅意」层数（0~5）：每层 +6% 伤害、+3% 移速
+var tr_broke_count := 0              # 本局击破阵眼次数
+var tr_palm_t := 6.5
+var tr_palms: Array = []             # 三阶金阵：地面佛掌印预警 [{pos, r, t, dur}]
+var tr_chains: Array = []            # 二阶银阵：流光银人之间的银电佛链 [{a, b, cd}]
 var hp := 100.0
 var neili := 100.0
 var still_t := 0.0                # 连续站立不动的时间（入定）
@@ -398,6 +411,19 @@ func start_run(p_starter: String = "chain_fist", p_qinggong: String = "tashue", 
 	bagua_slow = 0.0
 	bagua_taken = 1.0
 	bagua_acc = 0.0
+	tr_cfg = Data.maps[map_id].get("tongren_array", {})
+	tr_on = not tr_cfg.is_empty()
+	tr_phase = 1 if tr_on else 0
+	tr_bell_active = false
+	tr_bell_pos = Vector2.ZERO
+	tr_bell_prog = 0.0
+	tr_bell_cd = float(tr_cfg.get("first", 20.0))
+	tr_shatter_t = 0.0
+	tr_stacks = 0
+	tr_broke_count = 0
+	tr_palm_t = float(tr_cfg.get("palm_cd", 6.5))
+	tr_palms.clear()
+	tr_chains.clear()
 	spear_qs = 0.0
 	spear_gs = 0.0
 	spear_combo = 0
@@ -946,6 +972,7 @@ func step(dt: float) -> void:
 	_update_player(dt)
 	_tick_spear(dt)
 	_tick_bagua(dt)
+	_tick_tongren(dt)
 	_spawn(dt)
 	_update_props(dt)
 	_rebuild_grid()
@@ -1075,7 +1102,7 @@ func _update_player(dt: float) -> void:
 		if dash_t <= 0.0:
 			_end_dash()
 	else:
-		var spd_pct := st("speed_pct") + bagua_spd + (float(qg.get("buff_speed", 0.0)) if buff_t > 0.0 else 0.0) + (tal_spd_v if tal_spd_t > 0.0 else 0.0) + (0.3 if (fist_ult_t > 0.0 and st("t_jinshen") > 0.0) else 0.0) + (0.25 if st("ji_sword") > 0.0 and time < ji_haste_until else 0.0)
+		var spd_pct := st("speed_pct") + bagua_spd + 0.03 * float(tr_stacks) + (float(qg.get("buff_speed", 0.0)) if buff_t > 0.0 else 0.0) + (tal_spd_v if tal_spd_t > 0.0 else 0.0) + (0.3 if (fist_ult_t > 0.0 and st("t_jinshen") > 0.0) else 0.0) + (0.25 if st("ji_sword") > 0.0 and time < ji_haste_until else 0.0)
 		player_pos += move * st("move_speed") * (1.0 + spd_pct) * (0.55 if player_slow_t > 0.0 else 1.0) * (1.0 - bagua_slow) * dt
 	if map_art != null and map_art.has_blockers:        # 残墙 / 石柱挡人（含冲刺、击退）
 		player_pos = map_art.push_out(player_pos, PLAYER_RADIUS)
@@ -1973,6 +2000,16 @@ func hit_enemy(e: Enemy, base: float, tags: Array, knock_vec: Vector2, sid: Stri
 	for tg in tags:
 		m += float(tag_bonus.get(tg, 0.0))
 	m *= dmg_mult() * (1.0 + st("damage_pct")) * Data.T("player_dmg_mult") * bagua_dmg
+	if tr_on:
+		if tr_stacks > 0:
+			m *= 1.0 + 0.06 * float(tr_stacks)
+		if tr_shatter_t > 0.0:
+			m *= 1.25
+		else:
+			if tr_bell_active:
+				m *= 0.80
+			if e.kind == "tr_jinren":
+				m *= 0.65
 	var sk: SkillBase = skills.get(sid)
 	var bd := baodao or baodao_ctx
 	if school_id == "blade":
@@ -3315,6 +3352,7 @@ func _vis(p: Vector2, margin: float = 40.0) -> bool:
 func _draw() -> void:
 	_draw_background()
 	_draw_bagua()
+	_draw_tongren()
 	_draw_zones()
 	_draw_hzones()
 	for i in gem_pos.size():
@@ -4536,3 +4574,173 @@ func _draw_hzones() -> void:
 		else:
 			draw_line(z["pos"], z["end"], Color(col, 0.28 * a), float(z["r"]))
 			draw_line(z["pos"], z["end"], Color(col, 0.6 * a), 3.0)
+
+
+# =====================================================================
+# 第 4 关专属机制：十八金银铜阵（铜钟破阵 / 银链爆裂 / 金佛掌印）
+# =====================================================================
+
+func _tick_tongren(dt: float) -> void:
+	if not tr_on:
+		return
+	var new_phase := 1 if time < 300.0 else (2 if time < 600.0 else 3)
+	if new_phase != tr_phase:
+		tr_phase = new_phase
+		var pnames := ["", "一阶 · 铜阵铁壁", "二阶 · 银阵流光", "三阶 · 金阵金刚"]
+		add_fx("ring", player_pos, 0.6, {"r0": 24.0, "r1": 190.0, "color": Color("#ffd448", 0.85)})
+		add_fx("text", player_pos + Vector2(0, -110), 2.2, {"text": "★ 阵法演进：%s" % pnames[tr_phase], "size": 28, "color": Color("#ffe066")})
+		Sfx.play("boss_warn")
+	if tr_shatter_t > 0.0:
+		tr_shatter_t = maxf(0.0, tr_shatter_t - dt)
+
+	# 1. 玄铜阵眼（古钟）：周期在主角附近刷新，走入圈内蓄力击破 → 全场眩晕 + 破甲 8 秒 + 破阵禅意
+	if not tr_bell_active:
+		tr_bell_cd -= dt
+		if tr_bell_cd <= 0.0:
+			var ang := rng.randf() * TAU
+			var dist := rng.randf_range(220.0, 340.0)
+			tr_bell_pos = player_pos + Vector2.from_angle(ang) * dist
+			tr_bell_active = true
+			tr_bell_prog = 0.0
+			add_fx("ring", tr_bell_pos, 0.55, {"r0": 18.0, "r1": 135.0, "color": Color("#f0a838", 0.9)})
+			add_fx("text", tr_bell_pos + Vector2(0, -56), 1.8, {"text": "玄铜阵眼显现！踏入破阵", "size": 22, "color": Color("#ffd866")})
+	else:
+		var need_t := float(tr_cfg.get("bell_need_t", 3.2))
+		var r_zone := 135.0
+		if player_pos.distance_to(tr_bell_pos) <= r_zone:
+			tr_bell_prog += dt
+			if tr_bell_prog >= need_t:
+				_shatter_tr_bell()
+		else:
+			tr_bell_prog = maxf(0.0, tr_bell_prog - dt * 0.45)
+
+	# 2. 二阶/三阶银阵：流光银人之间的「银电佛链」
+	var max_cdist := float(tr_cfg.get("chain_dist", 320.0))
+	var next_chains: Array = []
+	var paired: Dictionary = {}
+	for ch in tr_chains:
+		var ea: Enemy = ch["a"]
+		var eb: Enemy = ch["b"]
+		if ea == null or eb == null:
+			continue
+		if not ea.alive or not eb.alive:
+			# 击杀任意一端 → 佛链爆裂，对周围敌人造成高额反伤
+			var bp := ea.pos if not ea.alive else eb.pos
+			add_fx("ring", bp, 0.4, {"r0": 16.0, "r1": 120.0, "color": Color("#b8e4ff", 0.95)})
+			add_fx("text", bp + Vector2(0, -40), 1.2, {"text": "银链爆裂！", "size": 22, "color": Color("#c8eeff")})
+			area_hit(bp, 120.0, 65.0, ["array"], 180.0, "tongren_chain")
+			continue
+		if ea.pos.distance_to(eb.pos) > max_cdist * 1.35:
+			continue
+		ch["cd"] = maxf(0.0, float(ch["cd"]) - dt)
+		if float(ch["cd"]) <= 0.0:
+			var seg := eb.pos - ea.pos
+			var sl2 := seg.length_squared()
+			if sl2 > 1.0:
+				var u := clampf((player_pos - ea.pos).dot(seg) / sl2, 0.0, 1.0)
+				var closest := ea.pos + seg * u
+				if player_pos.distance_to(closest) <= PLAYER_RADIUS + 10.0:
+					ch["cd"] = 0.65
+					player_slow_t = maxf(player_slow_t, 1.0)
+					_hurt(12.0)
+		paired[ea.uid] = true
+		paired[eb.uid] = true
+		next_chains.append(ch)
+	tr_chains = next_chains
+	if tr_phase >= 2 and tr_chains.size() < 4:
+		var silvers: Array = []
+		for e in enemies:
+			if e.alive and e.kind == "tr_yinren" and not paired.has(e.uid):
+				silvers.append(e)
+		for i in range(0, silvers.size() - 1, 2):
+			if tr_chains.size() >= 4:
+				break
+			var a: Enemy = silvers[i]
+			var b: Enemy = silvers[i + 1]
+			if a.pos.distance_to(b.pos) <= max_cdist:
+				tr_chains.append({"a": a, "b": b, "cd": 0.3})
+
+	# 3. 三阶金阵：周期性地面「如来佛掌印」红圈预警轰击
+	if tr_phase >= 3:
+		tr_palm_t -= dt
+		if tr_palm_t <= 0.0:
+			tr_palm_t = float(tr_cfg.get("palm_cd", 6.5))
+			for _k in 2:
+				var off := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.0, 140.0)
+				tr_palms.append({"pos": player_pos + off, "r": 74.0, "t": 0.0, "dur": 1.25})
+	var keep_palms: Array = []
+	for pm in tr_palms:
+		pm["t"] = float(pm["t"]) + dt
+		if float(pm["t"]) >= float(pm["dur"]):
+			var pp: Vector2 = pm["pos"]
+			var pr: float = float(pm["r"])
+			add_fx("ring", pp, 0.35, {"r0": 14.0, "r1": pr, "color": Color("#ffd448", 0.95)})
+			if player_pos.distance_to(pp) <= pr + PLAYER_RADIUS * 0.6:
+				_hurt(22.0)
+			shake = maxf(shake, 4.5)
+		else:
+			keep_palms.append(pm)
+	tr_palms = keep_palms
+
+
+func _shatter_tr_bell() -> void:
+	tr_bell_active = false
+	tr_bell_prog = 0.0
+	tr_bell_cd = float(tr_cfg.get("interval", 45.0))
+	tr_shatter_t = 8.0
+	tr_broke_count += 1
+	tr_stacks = mini(int(tr_cfg.get("max_stacks", 5)), tr_stacks + 1)
+	var stun_r := float(tr_cfg.get("bell_r", 250.0)) * 2.2
+	for e in enemies:
+		if e.alive and e.pos.distance_to(tr_bell_pos) <= stun_r:
+			e.stun = maxf(e.stun, 1.5 if not e.is_boss else 0.7)
+	add_fx("ring", tr_bell_pos, 0.65, {"r0": 24.0, "r1": stun_r, "color": Color("#ffe066", 0.95)})
+	add_fx("text", player_pos + Vector2(0, -104), 2.0, {"text": "★ 古钟震邪！破甲 8 秒 · 禅意 %d 层" % tr_stacks, "size": 26, "color": Color("#ffe47a")})
+	shake = maxf(shake, 8.0)
+	Sfx.play("boss_bell")
+
+
+func _draw_tongren() -> void:
+	if not tr_on:
+		return
+	var font := ThemeDB.fallback_font
+	# 1. 玄铜阵眼（地面金色梵文环 + 进度圆弧 + 离屏方向箭头）
+	if tr_bell_active:
+		var need_t := float(tr_cfg.get("bell_need_t", 3.2))
+		var p := clampf(tr_bell_prog / maxf(0.1, need_t), 0.0, 1.0)
+		var r_zone := 135.0
+		var pulse := 0.85 + 0.15 * sin(time * 5.0)
+		draw_circle(tr_bell_pos, r_zone, Color("#d48a28", 0.11 + 0.12 * p))
+		draw_arc(tr_bell_pos, r_zone, 0.0, TAU, 48, Color("#f0b429", 0.75 * pulse), 3.0)
+		if p > 0.01:
+			draw_arc(tr_bell_pos, r_zone - 6.0, -PI * 0.5, -PI * 0.5 + TAU * p, 48, Color("#fff2a6", 0.95), 5.0)
+		Depth.upright(self, tr_bell_pos)
+		draw_circle(tr_bell_pos, 26.0, Color("#3a220c", 0.92))
+		draw_arc(tr_bell_pos, 26.0, 0.0, TAU, 24, Color("#ffd866"), 3.0)
+		draw_string(font, tr_bell_pos + Vector2(-24.0, 9.0), "阵眼", HORIZONTAL_ALIGNMENT_CENTER, 48.0, 18, Color("#ffe89c"))
+		Depth.flat(self)
+		# 若阵眼在屏幕外，在主角周围画金色指引箭头
+		var to_bell := tr_bell_pos - player_pos
+		if to_bell.length() > 360.0:
+			var d := to_bell.normalized()
+			var tip := player_pos + d * 105.0
+			var perp := Vector2(-d.y, d.x)
+			draw_colored_polygon(PackedVector2Array([tip + d * 14.0, tip - d * 6.0 + perp * 9.0, tip - d * 6.0 - perp * 9.0]), Color("#ffd866", 0.9))
+	# 2. 银阵：流光银人之间的银电佛链
+	for ch in tr_chains:
+		var ea: Enemy = ch["a"]
+		var eb: Enemy = ch["b"]
+		if ea != null and eb != null and ea.alive and eb.alive:
+			draw_line(ea.pos, eb.pos, Color("#7ec8ff", 0.45), 9.0)
+			draw_line(ea.pos, eb.pos, Color("#eef8ff", 0.95), 2.5)
+	# 3. 金阵：地面如来佛掌印预警圈
+	for pm in tr_palms:
+		var pp: Vector2 = pm["pos"]
+		var pr: float = float(pm["r"])
+		var frac := clampf(float(pm["t"]) / maxf(0.1, float(pm["dur"])), 0.0, 1.0)
+		draw_circle(pp, pr * frac, Color("#ffaa22", 0.25))
+		draw_arc(pp, pr, 0.0, TAU, 36, Color("#ffd848", 0.9), 3.0)
+		Depth.upright(self, pp)
+		draw_string(font, pp + Vector2(-22.0, 8.0), "佛印", HORIZONTAL_ALIGNMENT_CENTER, 44.0, 18, Color("#fff2b8", 0.9))
+		Depth.flat(self)
+

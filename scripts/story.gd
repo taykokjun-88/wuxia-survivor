@@ -68,6 +68,12 @@ static func map_entry_line(school: String, map_id: String) -> String:
 				"blade": return "什么奇门八门，一刀劈开便是！"
 				"spear": return "沙场布阵我见多了，且看此阵虚实。"
 			return "步步机关，正好锤炼气海心境。"
+		"tongren":
+			match school:
+				"sword": return "古刹钟声沉，玄铁铜人阵……今日便以剑破魔！"
+				"blade": return "什么金银铜人，正好拿来试我刀锋！"
+				"spear": return "玄铁重甲竟藏于少林古刹？今日定要查个水落石出！"
+			return "佛门清净地竟成杀阵，让我双拳震碎这玄铁妖风！"
 	return ""
 
 
@@ -92,10 +98,16 @@ static func mini_boss_banter(school: String, boss_id: String) -> String:
 			return "阵眼已动，少侠看清脚下了吗？"
 		"th_mini_3":
 			return "想见仙子，先破我这一关！"
+		"tr_mini_1":
+			return "铜墙铁壁，擅闯罗汉巷者寸步难行！"
+		"tr_mini_2":
+			return "银链锁魂，看你躲不躲得开！"
+		"tr_mini_3":
+			return "金刚护体，凡夫俗子安敢放肆！"
 	return ""
 
 
-## 4. 三大最终 Boss 现身一唱一和（返回 [Boss 台词, 主角回呛]）
+## 4. 最终 Boss 现身一唱一和（返回 [Boss 台词, 主角回呛]）
 static func final_boss_exchange(school: String, map_id: String, dugu_awakened: bool = false) -> Array:
 	match map_id:
 		"black_wind":
@@ -119,6 +131,12 @@ static func final_boss_exchange(school: String, map_id: String, dugu_awakened: b
 				"blade": return ["以蛮力破我奇门八阵，刀客果然狂傲！", "刀魂所指，万阵皆虚！"]
 				"spear": return ["以沙场军阵破我海棠迷阵，好一位杨家将！", "兵法奇门本同源，请仙子指教！"]
 			return ["拳意通明，竟能踏破我海棠八卦阵！", "承让了，请仙子亮出真本事！"]
+		"tongren":
+			match school:
+				"sword": return ["阿弥陀佛……竟敢毁我三阶玄铁阵眼，今日便让你长眠古刹！", "假借佛门行魔道，我剑下绝不留情！"]
+				"blade": return ["狂徒！连我十八金银铜人都挡不住你的杀气？", "玄铁重甲又如何，一刀斩碎便是！"]
+				"spear": return ["边关杨家余孽，竟一路追查玄铁账册到了少林？！", "勾结北疆图谋不轨，今日拿你问罪！"]
+			return ["区区血肉双拳，也想撼动我玄铁金刚阵？", "邪不压正，今天就破了你这魔佛大阵！"]
 	return []
 
 
@@ -131,6 +149,8 @@ static func phase2_line(school: String, map_id: String) -> String:
 			return "竟逼出我护体真气……赤焰焚天！" if school != "blade" else "好重的刀势！看你破不破得开我护体罡气！"
 		"taohua":
 			return "有点意思……八门齐转，真阵方始！"
+		"tongren":
+			return "执迷不悟！金银铜三尊归位，魔佛降世！"
 	return ""
 
 
@@ -179,14 +199,20 @@ static func town_milestone(flag: String, school: String) -> Dictionary:
 		"th_clear":
 			return {
 				"speaker": "掌柜", "title": "客栈掌柜", "tex": "res://assets/town/npc/innkeeper.png",
-				"text": "满堂喝彩！连东海海棠屿的千机仙子都对你心服口服，如今整个江湖都尊称你一声「%s」！\n\n小店备下了最好的陈年女儿红，全村老少都记着你的恩情。无论何时倦了，小村永远为你留着灯火与热酒。" % title,
-				"opt": "多谢诸位，江湖路长，来日方长！",
+				"text": "满堂喝彩！连东海海棠屿的千机仙子都对你心服口服，如今整个江湖都尊称你一声「%s」！\n\n对了，千机仙子托快船捎来一封星象密函——大批玄铁重甲已暗中运入少林古刹，少林十八铜人阵已变作金银铜杀阵。快去茶馆翻阅密卷，再到驿站出征少林古刹吧！" % title,
+				"opt": "玄铁阴谋直指少林？我这就去破阵！",
+			}
+		"tr_clear":
+			return {
+				"speaker": "老村长", "title": "小村村长", "tex": "res://assets/town/npc/chief.png",
+				"text": "好一位「%s」！你连少林古刹的十八金银铜阵与戒怒魔僧都一举荡平，还从古刹密室缴获了《少林玄铁录》！\n\n竹溪村的老少听得热血沸腾——如今线索已全部指向北疆雁门关，先在村里好好休整、精炼神兵与仙丹，静候北疆终局之战！" % title,
+				"opt": "北疆雁门关，来日必亲手了结这场风波！",
 			}
 	return {}
 
 
 ## 8b. 村口老村长常驻闲聊：随救匠 / 通关进度动态变化
-static func chief_chat(school: String, rescued: bool, cleared_bw: bool, cleared_gm: bool, cleared_th: bool) -> Dictionary:
+static func chief_chat(school: String, rescued: bool, cleared_bw: bool, cleared_gm: bool, cleared_th: bool, cleared_tr: bool = false) -> Dictionary:
 	var h := honorific(school, cleared_th)
 	if not rescued:
 		return {
@@ -215,16 +241,23 @@ static func chief_chat(school: String, rescued: bool, cleared_bw: bool, cleared_
 				{"label": "翻阅江湖手札", "action": "guide"},
 				{"label": "告辞", "action": "close"}],
 		}
+	if not cleared_tr:
+		return {
+			"text": "%s破了东海海棠屿后，茶馆老包抄录的《东海星象录》里提到：神秘玄铁已暗中运入少林古刹，改铸成了「十八金银铜阵」！\n\n这关凶险异常，出发前务必去村东药铺带足出征丹与药葫芦，再到铁匠铺把词条洗练妥当！" % h,
+			"opts": [{"label": "前往驿站挑战少林十八阵", "action": "depart"},
+				{"label": "翻阅密卷与图鉴", "action": "guide"},
+				{"label": "告辞", "action": "close"}],
+		}
 	return {
-		"text": "哈哈，如今整个江湖谁人不知「%s」的大名！\n\n竹溪村虽小，却永远是你歇脚的地方。王铁匠新学会了给装备「洗练词条」的手艺，武馆师父和茶馆老包也天天挂念着想再与你切磋论道呢。" % str(SCHOOL_TITLES.get(school, "一代大侠")),
+		"text": "哈哈，如今整个江湖谁人不知「%s」大破少林十八金银铜阵的威名！\n\n竹溪村虽小，却永远是你歇脚的地方。四份玄铁密卷均已齐聚茶馆老包处，不妨常去翻阅，也别忘了在药铺炼些洗髓仙丹，静候北疆雁门关的决战！" % str(SCHOOL_TITLES.get(school, "一代大侠")),
 		"opts": [{"label": "去驿站再闯江湖", "action": "depart"},
-			{"label": "翻阅列传与图鉴", "action": "guide"},
+			{"label": "翻阅列传与密卷", "action": "guide"},
 			{"label": "告辞", "action": "close"}],
 	}
 
 
 ## 9. 茶馆老包「列传」：四位主角的四章身世小传（随通关进度解锁）
-static func bio_entries(school: String, cleared_bw: bool, cleared_gm: bool, cleared_th: bool) -> Array:
+static func bio_entries(school: String, cleared_bw: bool, cleared_gm: bool, cleared_th: bool, cleared_tr: bool = false) -> Array:
 	var chapters: Array = []
 	match school:
 		"sword":
@@ -315,7 +348,10 @@ static func bio_entries(school: String, cleared_bw: bool, cleared_gm: bool, clea
 			"res://assets/maps/guangming/portrait_s2_boss.png", "暗线残卷 · 昆仑赤焰巅"],
 		["密卷三 · 东海星象录", cleared_th,
 			"【千机仙子赠予的八卦星象密函】\n\n「少侠既破我海棠八阵，我亦不再隐瞒。近月有大批玄铁重甲秘密运往中原古刹与北疆雁门，连少林十八铜人阵都已被暗中渗入。若想彻底查清真相，下一站，唯有闯破少林十八金银铜阵，再赴雁门关！」",
-			"res://assets/maps/taohua/portrait_th_boss.png", "暗线残卷 · 直指第 4～6 关"],
+			"res://assets/maps/taohua/portrait_th_boss.png", "暗线残卷 · 直指第 4 关"],
+		["密卷四 · 少林玄铁录", cleared_tr,
+			"【从戒怒魔僧禅房密匣搜出的北疆血书】\n\n「十八金银铜阵已成，中原群雄皆为囊中物。待腊月风雪封山，北疆狼骑即刻南下攻关——雁门关外，静候大功告成！」\n\n真相终于大白！黑风寨劫铁匠、赤焰巅乱五大派、少林古刹铸铜阵，全都是北疆铁骑南下前的层层布局。下一战，北疆雁门关，决战将至！",
+			"res://assets/maps/tongren/portrait_tr_boss.png", "暗线残卷 · 直指第 5 关雁门关"],
 	]
 	for sc_item in scrolls:
 		var u: bool = bool(sc_item[1])
@@ -331,7 +367,7 @@ static func bio_entries(school: String, cleared_bw: bool, cleared_gm: bool, clea
 
 
 ## 10. 竹溪村左上角「当前主线目标」指引条
-static func current_quest(rescued: bool, smith_thanked: bool, cleared_bw: bool, cleared_gm: bool, cleared_th: bool) -> Dictionary:
+static func current_quest(rescued: bool, smith_thanked: bool, cleared_bw: bool, cleared_gm: bool, cleared_th: bool, cleared_tr: bool = false) -> Dictionary:
 	if not rescued:
 		return {"step": "主线 · 一", "text": "前往北边驿站闯黑风寨，在大 Boss 现身前救出王铁匠", "target_npc": "clerk"}
 	if not smith_thanked:
@@ -342,7 +378,9 @@ static func current_quest(rescued: bool, smith_thanked: bool, cleared_bw: bool, 
 		return {"step": "主线 · 四", "text": "追查玄铁密信：前往昆仑赤焰巅力压灭灶掌门", "target_npc": "clerk"}
 	if not cleared_th:
 		return {"step": "主线 · 五", "text": "雾散阵开：前往东海海棠屿破阵问剑千机仙子", "target_npc": "clerk"}
-	return {"step": "终章筹备", "text": "三关玄铁密信已齐！可在茶馆老包处翻阅密卷，静候少林十八阵", "target_npc": "sage"}
+	if not cleared_tr:
+		return {"step": "主线 · 六", "text": "玄铁现踪：前往少林古刹大破十八金银铜阵，力克戒怒魔僧", "target_npc": "clerk"}
+	return {"step": "北疆筹备", "text": "四卷玄铁密信已齐！可在茶馆老包处翻阅《少林玄铁录》，静候雁门关", "target_npc": "sage"}
 
 
 ## 11. 小村 NPC 头顶金色「！」提醒判定
@@ -360,7 +398,7 @@ static func npc_has_alert(npc_id: String) -> bool:
 			var al := Save.alchemy()
 			return (al["pills"] as Dictionary).is_empty() and Save.silver() >= 60 and not Save.story_flag("herbalist_visited")
 		"clerk":
-			return not Save.is_cleared("taohua") and (not rescued or thanked)
+			return not Save.is_cleared("tongren") and (not rescued or thanked)
 	return false
 
 

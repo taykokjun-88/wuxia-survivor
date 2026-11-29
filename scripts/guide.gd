@@ -111,11 +111,12 @@ static func _play_visuals(title: String) -> Dictionary:
 		"关卡与推荐":
 			return {
 				"icon_path": "res://assets/town/npc/clerk.png",
-				"subtitle": "三大江湖险地与守关大 Boss",
+				"subtitle": "四大江湖险地与守关大 Boss",
 				"gallery": [
-					{"path": "res://assets/maps/black_wind/portrait_boss.png", "label": "黑风寨 ★", "sub": "黑风铁锅王 · 10分", "size": 88},
-					{"path": "res://assets/maps/guangming/portrait_s2_boss.png", "label": "赤焰巅 ★★★", "sub": "灭灶掌门 · 13分", "size": 88},
-					{"path": "res://assets/maps/taohua/portrait_th_boss.png", "label": "海棠屿 ★★★★", "sub": "千机仙子 · 14分", "size": 88},
+					{"path": "res://assets/maps/black_wind/portrait_boss.png", "label": "黑风寨 ★", "sub": "黑风铁锅王 · 10分", "size": 84},
+					{"path": "res://assets/maps/guangming/portrait_s2_boss.png", "label": "赤焰巅 ★★★", "sub": "灭灶掌门 · 13分", "size": 84},
+					{"path": "res://assets/maps/taohua/portrait_th_boss.png", "label": "海棠屿 ★★★★", "sub": "千机仙子 · 14分", "size": 84},
+					{"path": "res://assets/maps/tongren/portrait_tr_boss.png", "label": "少林古刹 ★★★★★", "sub": "戒怒魔僧 · 15分", "size": 84},
 				],
 			}
 		"局外成长":
@@ -209,7 +210,7 @@ static func entries(cat: String) -> Array:
 					"gallery": vis.get("gallery", []),
 				})
 		"story":
-			return Story.bio_entries(Save.school(), Save.is_cleared("black_wind"), Save.is_cleared("guangming"), Save.is_cleared("taohua"))
+			return Story.bio_entries(Save.school(), Save.is_cleared("black_wind"), Save.is_cleared("guangming"), Save.is_cleared("taohua"), Save.is_cleared("tongren"))
 		"skill":
 			var xf_ids := Data.xinfa.keys()
 			for id in Data.skills:

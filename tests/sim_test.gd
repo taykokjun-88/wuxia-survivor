@@ -4614,6 +4614,53 @@ func _bagua_test() -> void:
 	_free_world(w)
 	_taohua_boss_test()
 	_bagua_finale_test()
+	_tongren_stage_test()
+
+
+## 第 4 关「少林古刹·十八金银铜阵」核心机制、Boss 与剧情回归测试
+func _tongren_stage_test() -> void:
+	print("\n=== 第 4 关·十八金银铜阵 ===")
+	_check(Data.maps.has("tongren") and bool(Data.maps["tongren"].get("enabled", false)), "第 4 关 tongren 已启用")
+	var w := GameWorld.new()
+	w.rng_seed = 42
+	add_child(w)
+	w.start_run("chain_fist", "tashue", "tongren")
+	w.god = true
+	_check(w.tr_on and w.tr_phase == 1, "进图开启十八金银铜阵（初始为一阶·铜阵）")
+	# 1. 阵眼显现 & 踏入击破
+	w.tr_bell_cd = 0.05
+	w.step(0.1)
+	_check(w.tr_bell_active, "冷却结束刷新玄铜阵眼")
+	w.player_pos = w.tr_bell_pos
+	for _i in 35:
+		w.step(0.1)
+	_check(w.tr_broke_count == 1 and w.tr_stacks == 1 and w.tr_shatter_t > 0.0, "踏入阵眼成功触发古钟震邪（破甲 + 禅意 1 层）")
+	# 2. 二阶银阵：流光银人拉起银电佛链，击杀一端爆裂
+	w.time = 305.0
+	var s1 := w._spawn_enemy("tr_yinren", w.player_pos + Vector2(180, 0))
+	var s2 := w._spawn_enemy("tr_yinren", w.player_pos + Vector2(240, 0))
+	w.step(0.1)
+	_check(w.tr_phase == 2 and w.tr_chains.size() >= 1, "5 分钟演进为二阶·银阵，流光银人结成银电佛链")
+	s1.alive = false
+	w.step(0.1)
+	_check(w.tr_chains.is_empty(), "击杀一端银人后银链爆裂消散")
+	# 3. 三阶金阵：佛掌印预警
+	w.time = 605.0
+	w.tr_palm_t = 0.05
+	w.step(0.1)
+	_check(w.tr_phase == 3 and w.tr_palms.size() >= 1, "10 分钟演进为三阶·金阵并生成如来佛掌印预警")
+	# 4. 全部 4 名 Boss 可正常生成且戒怒魔僧具备二阶段配置
+	for bid in ["tr_mini_1", "tr_mini_2", "tr_mini_3"]:
+		w._spawn_boss(bid, false)
+	w._spawn_boss("tr_boss", true)
+	var found_final := false
+	for b in w.bosses:
+		if b.alive and b.kind == "tr_boss":
+			found_final = true
+	_check(found_final and w.bosses.size() >= 4, "第 4 关三名小 Boss 与戒怒魔僧全部正常登场")
+	var ex := Story.final_boss_exchange("sword", "tongren", false)
+	_check(ex.size() == 2, "第 4 关大 Boss 战前对话配置完整")
+	_free_world(w)
 
 
 ## 整局八卦阵都「唯我破阵」→ 大 Boss 现身的特殊剧情

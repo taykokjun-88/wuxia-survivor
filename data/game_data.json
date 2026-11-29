@@ -2490,6 +2490,157 @@
         "palm_seal": "boss_xiao_note",
         "blink": "boss_peach_petal"
       }
+    },
+    "tr_shami": {
+      "name": "黑衣武僧",
+      "hp": 38,
+      "speed": 78,
+      "damage": 11,
+      "radius": 17,
+      "exp": 4,
+      "color": "#4c4c58",
+      "art": "tr_shami"
+    },
+    "tr_gun": {
+      "name": "伏魔棍僧",
+      "hp": 50,
+      "speed": 80,
+      "damage": 12,
+      "radius": 18,
+      "exp": 4,
+      "color": "#8c643c",
+      "behavior": "thruster",
+      "mskill": "thrust",
+      "art": "tr_gun"
+    },
+    "tr_tongren": {
+      "name": "玄铁铜人",
+      "hp": 92,
+      "speed": 66,
+      "damage": 14,
+      "radius": 21,
+      "exp": 5,
+      "color": "#b86b35",
+      "behavior": "stomper",
+      "art": "tr_tongren"
+    },
+    "tr_yinren": {
+      "name": "流光银人",
+      "hp": 68,
+      "speed": 92,
+      "damage": 13,
+      "radius": 18,
+      "exp": 5,
+      "color": "#b8c8d8",
+      "behavior": "charger",
+      "mskill": "rush",
+      "art": "tr_yinren"
+    },
+    "tr_jinren": {
+      "name": "金刚金人",
+      "hp": 165,
+      "speed": 64,
+      "damage": 16,
+      "radius": 23,
+      "exp": 7,
+      "color": "#e0b838",
+      "behavior": "stomper",
+      "art": "tr_jinren"
+    },
+    "tr_mini_1": {
+      "name": "铜臂罗汉",
+      "hp": 4800,
+      "speed": 64,
+      "damage": 24,
+      "radius": 34,
+      "exp": 120,
+      "color": "#b86b35",
+      "bolts": 10,
+      "art": "tr_mini_1",
+      "skills": [
+        "stomp",
+        "bell_shock",
+        "rush"
+      ],
+      "phase_hp": 0.5,
+      "skills2": [
+        "whirl"
+      ]
+    },
+    "tr_mini_2": {
+      "name": "银链尊者",
+      "hp": 8800,
+      "speed": 70,
+      "damage": 26,
+      "radius": 35,
+      "exp": 150,
+      "color": "#b8c8d8",
+      "bolts": 12,
+      "art": "tr_mini_2",
+      "skills": [
+        "blink",
+        "cross_blade",
+        "rush"
+      ],
+      "phase_hp": 0.5,
+      "skills2": [
+        "ring_wave"
+      ]
+    },
+    "tr_mini_3": {
+      "name": "金身护法",
+      "hp": 16000,
+      "speed": 66,
+      "damage": 28,
+      "radius": 38,
+      "exp": 180,
+      "color": "#e0b838",
+      "bolts": 14,
+      "art": "tr_mini_3",
+      "skills": [
+        "palm_seal",
+        "buddha_light",
+        "bell_shock"
+      ],
+      "phase_hp": 0.5,
+      "skills2": [
+        "yitian_cross"
+      ]
+    },
+    "tr_boss": {
+      "name": "戒怒魔僧",
+      "hp": 22500,
+      "speed": 66,
+      "damage": 30,
+      "radius": 42,
+      "exp": 100,
+      "color": "#a82e24",
+      "bolts": 16,
+      "art": "tr_boss",
+      "skills": [
+        "buddha_light",
+        "palm_seal",
+        "cross_blade",
+        "bell_shock"
+      ],
+      "phase_hp": 0.5,
+      "skills2": [
+        "tr_summon"
+      ],
+      "phase2": {
+        "hp": 0.5,
+        "shield": 0.55,
+        "atk": 1.32,
+        "speed": 1.12,
+        "defense": 0.35,
+        "add": [
+          "yitian_cross",
+          "tr_summon"
+        ],
+        "knock": 780,
+        "text": "金银铜合阵！魔佛降世！",
+        "aura": "boss_aura_phase2"
+      }
     }
   },
   "tiers": [
@@ -5242,12 +5393,157 @@
       },
       "requires_clear": "guangming"
     },
-    "stage4": {
-      "name": "？？？",
-      "desc": "尚未开放。",
-      "enabled": false,
-      "min_meta_level": 15,
-      "stars": 4
+    "tongren": {
+      "name": "少林古刹·十八金银铜阵",
+      "desc": "少林古刹罗汉铜人巷：铜阵古钟破甲、银阵双链爆裂、金阵佛掌压迫。15 分钟，三名罗汉护法与玄铁首座戒怒魔僧。",
+      "enabled": true,
+      "min_meta_level": 28,
+      "stars": 5,
+      "recommend": {
+        "gear_score": 100
+      },
+      "timeline": {
+        "minis": [
+          {
+            "t": 220,
+            "id": "tr_mini_1"
+          },
+          {
+            "t": 440,
+            "id": "tr_mini_2"
+          },
+          {
+            "t": 660,
+            "id": "tr_mini_3"
+          }
+        ],
+        "final": {
+          "t": 900,
+          "id": "tr_boss",
+          "limit": 150
+        },
+        "hp_mult": {
+          "mini": 4.2,
+          "final": 2.9
+        },
+        "min_win": 901,
+        "hp_scale_t": 100.0
+      },
+      "monsters": [
+        {
+          "id": "tr_shami",
+          "name": "黑衣武僧",
+          "tag": "小怪 · 前期"
+        },
+        {
+          "id": "tr_gun",
+          "name": "伏魔棍僧",
+          "tag": "小怪 · 突刺"
+        },
+        {
+          "id": "tr_tongren",
+          "name": "玄铁铜人",
+          "tag": "小怪 · 厚甲震地"
+        },
+        {
+          "id": "tr_yinren",
+          "name": "流光银人",
+          "tag": "小怪 · 银链包抄"
+        },
+        {
+          "id": "tr_jinren",
+          "name": "金刚金人",
+          "tag": "精英 · 金钟护体"
+        },
+        {
+          "id": "tr_mini_1",
+          "name": "铜臂罗汉",
+          "tag": "3:40 小 Boss"
+        },
+        {
+          "id": "tr_mini_2",
+          "name": "银链尊者",
+          "tag": "7:20 小 Boss"
+        },
+        {
+          "id": "tr_mini_3",
+          "name": "金身护法",
+          "tag": "11:00 小 Boss"
+        },
+        {
+          "id": "tr_boss",
+          "name": "戒怒魔僧",
+          "tag": "15:00 大 Boss"
+        }
+      ],
+      "spawn_table": [
+        {
+          "id": "tr_shami",
+          "t0": 0,
+          "t1": 220
+        },
+        {
+          "id": "tr_gun",
+          "t0": 190,
+          "t1": 440
+        },
+        {
+          "id": "tr_tongren",
+          "t0": 410,
+          "t1": 660
+        },
+        {
+          "id": "tr_yinren",
+          "t0": 630,
+          "t1": 820
+        },
+        {
+          "id": "tr_jinren",
+          "t0": 790,
+          "t1": 9999
+        }
+      ],
+      "banner_bosses": [
+        "tr_mini_1",
+        "tr_mini_2",
+        "tr_mini_3"
+      ],
+      "art": {
+        "dir": "res://assets/maps/tongren",
+        "weights": {
+          "bronze_ding": 1.0,
+          "stone_luohan": 1.1,
+          "ancient_pine": 1.3,
+          "bell_stand": 0.7,
+          "stone_lantern": 0.9,
+          "sutra_banner": 0.8,
+          "stone_stele": 0.8,
+          "red_pillar": 0.6
+        }
+      },
+      "banner": "res://assets/maps/tongren/stage_banner.jpg",
+      "suggest": "适合局外 Lv30~42",
+      "exp": {
+        "mult": 4.0,
+        "run_cap": 1600,
+        "cap_level": 42
+      },
+      "drop_weights": [
+        5,
+        25,
+        42,
+        28
+      ],
+      "tongren_array": {
+        "first": 20.0,
+        "interval": 45.0,
+        "bell_r": 250.0,
+        "bell_need_t": 3.2,
+        "palm_cd": 6.5,
+        "chain_dist": 320.0,
+        "max_stacks": 5
+      },
+      "requires_clear": "taohua"
     },
     "stage5": {
       "name": "？？？",
@@ -5747,6 +6043,20 @@
       "r": 160,
       "dmg": 0,
       "vfx": ""
+    },
+    "tr_summon": {
+      "name": "金银铜合阵",
+      "warn": 1.0,
+      "shape": "circle",
+      "r": 120,
+      "n": 3,
+      "types": [
+        "tr_tongren",
+        "tr_yinren",
+        "tr_jinren"
+      ],
+      "rage": 6.0,
+      "cd": 26.0
     }
   },
   "alchemy": {
@@ -5807,6 +6117,11 @@
       "taohua": [
         "haitang_lu",
         "qiannian_shen"
+      ],
+      "tongren": [
+        "haitang_lu",
+        "qiannian_shen",
+        "huolingzhi"
       ]
     },
     "pills": {

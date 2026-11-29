@@ -1,0 +1,45 @@
+{
+ "bronze_ding": {
+  "file": "bronze_ding.png",
+  "w": 77,
+  "h": 99,
+  "block": true
+ },
+ "stone_luohan": {
+  "file": "stone_luohan.png",
+  "w": 88,
+  "h": 116,
+  "block": true
+ },
+ "ancient_pine": {
+  "file": "ancient_pine.png",
+  "w": 99,
+  "h": 89
+ },
+ "bell_stand": {
+  "file": "bell_stand.png",
+  "w": 53,
+  "h": 70
+ },
+ "stone_lantern": {
+  "file": "stone_lantern.png",
+  "w": 46,
+  "h": 86
+ },
+ "sutra_banner": {
+  "file": "sutra_banner.png",
+  "w": 64,
+  "h": 97
+ },
+ "stone_stele": {
+  "file": "stone_stele.png",
+  "w": 50,
+  "h": 86
+ },
+ "red_pillar": {
+  "file": "red_pillar.png",
+  "w": 54,
+  "h": 104,
+  "block": true
+ }
+}
