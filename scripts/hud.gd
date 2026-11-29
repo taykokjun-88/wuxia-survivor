@@ -37,6 +37,7 @@ var canvas: Control
 var overlay: Control
 var overlay_title: Label
 var overlay_body: Label
+var stats_chart_panel: PanelContainer
 var overlay_dim: ColorRect
 var end_bg: TextureRect               # 结算插画（按流派 / 胜负）
 var pause_box: VBoxContainer         # 暂停菜单：继续 / 放弃本局
@@ -206,6 +207,16 @@ func _build_overlay() -> void:
 		l.add_theme_color_override("font_outline_color", Color(0.04, 0.03, 0.03, 0.95))
 		l.add_theme_constant_override("outline_size", 8)
 	box.add_child(overlay_body)
+	stats_chart_panel = PanelContainer.new()
+	var sc_st := StyleBoxFlat.new()
+	sc_st.bg_color = Color(0.08, 0.06, 0.05, 0.88)
+	sc_st.border_color = Color(0.79, 0.64, 0.16, 0.85)
+	sc_st.set_border_width_all(2)
+	sc_st.set_corner_radius_all(10)
+	sc_st.set_content_margin_all(14)
+	stats_chart_panel.add_theme_stylebox_override("panel", sc_st)
+	stats_chart_panel.visible = false
+	box.add_child(stats_chart_panel)
 	pause_box = VBoxContainer.new()
 	pause_box.add_theme_constant_override("separation", 12)
 	pause_box.visible = false
@@ -217,6 +228,7 @@ func _build_overlay() -> void:
 	quit.pressed.connect(func():
 		pause_main.visible = false
 		pause_confirm.visible = true
+		stats_chart_panel.visible = false
 		overlay_body.text = "确定放弃？本局按阵亡结算（得分和修为照常计算），然后返回村子")
 	var snd := _button("音效：%s" % ("开" if Sfx.enabled else "关"), Vector2(220, 48), 20)
 	snd.pressed.connect(func():
@@ -2458,19 +2470,48 @@ func show_town_hud(on: bool) -> void:
 	town_layer.visible = on
 
 
-func _run_stats_text(w: GameWorld) -> String:
-	if w == null:
-		return ""
-	var out: Array[String] = []
-	out.append("属性：攻击 +%d%% · 暴击 %d%%(×%.2f) · 破甲 %d%% · 冷却 −%d%% · 防御 %.1f · 格挡 %d%%" % [
-		int(roundf(w.st("damage_pct") * 100.0)), int(roundf(w.st("crit_chance") * 100.0)), w.st("crit_mult"),
-		int(roundf(w.st("armor_pierce") * 100.0)), int(roundf(w.st("cd_reduce") * 100.0)),
-		w.st("armor"), int(roundf(w.block_chance() * 100.0))])
-	if not w.synergies.is_empty():
-		var sy_lines: Array[String] = []
-		for sy in w.synergies:
-			sy_lines.append("%s %s：%s" % ["★" if bool(sy["harmony"]) else "◇", str(sy["name"]), str(sy["desc"])])
-		out.append("\n".join(sy_lines))
+func _stats_pill(k: String, v: String, vcol: Color) -> PanelContainer:
+	var pc := PanelContainer.new()
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(0.14, 0.11, 0.09, 0.92)
+	st.border_color = Color(0.75, 0.60, 0.22, 0.45)
+	st.set_border_width_all(1)
+	st.set_corner_radius_all(5)
+	st.set_content_margin_all(5)
+	pc.add_theme_stylebox_override("panel", st)
+	var vb := VBoxContainer.new()
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 1)
+	var lk := Label.new()
+	lk.text = k
+	lk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lk.add_theme_font_size_override("font_size", 11)
+	lk.add_theme_color_override("font_color", Color("#b8aa8c"))
+	var lv := Label.new()
+	lv.text = v
+	lv.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lv.add_theme_font_size_override("font_size", 14)
+	lv.add_theme_color_override("font_color", vcol)
+	vb.add_child(lk)
+	vb.add_child(lv)
+	pc.add_child(vb)
+	return pc
+
+
+func _populate_stats_chart(w: GameWorld) -> void:
+	if stats_chart_panel == null:
+		return
+	for c in stats_chart_panel.get_children():
+		c.queue_free()
+	if w == null or (not w.visible and w.time <= 0.1):
+		stats_chart_panel.visible = false
+		return
+	var root := VBoxContainer.new()
+	root.add_theme_constant_override("separation", 8)
+	root.custom_minimum_size = Vector2(650, 0)
+	stats_chart_panel.add_child(root)
+
+	# 统计伤害列表
 	var rows: Array = []
 	var tot := 0.0
 	for k in w.skill_dmg:
@@ -2478,25 +2519,139 @@ func _run_stats_text(w: GameWorld) -> String:
 		if v > 0.5:
 			tot += v
 			rows.append([str(k), v])
+	rows.sort_custom(func(a, b): return float(a[1]) > float(b[1]))
+	var dur := maxf(1.0, w.time)
+	var dps := int(roundf(tot / dur))
+
+	# 顶部属性 KPI 胶囊栏
+	var kpi := HBoxContainer.new()
+	kpi.alignment = BoxContainer.ALIGNMENT_CENTER
+	kpi.add_theme_constant_override("separation", 6)
+	kpi.add_child(_stats_pill("总伤害", _commas(int(tot)), Color("#f0c858")))
+	kpi.add_child(_stats_pill("平均秒伤", "%s/s" % _commas(dps), Color("#6fd8e8")))
+	kpi.add_child(_stats_pill("攻击加成", "+%d%%" % int(roundf(w.st("damage_pct") * 100.0)), Color("#f3ead2")))
+	kpi.add_child(_stats_pill("暴击 / 爆伤", "%d%% ×%.2f" % [int(roundf(w.st("crit_chance") * 100.0)), w.st("crit_mult")], Color("#ff9a68")))
+	kpi.add_child(_stats_pill("破甲 / 冷却", "%d%% / -%d%%" % [int(roundf(w.st("armor_pierce") * 100.0)), int(roundf(w.st("cd_reduce") * 100.0))], Color("#b8e0a8")))
+	kpi.add_child(_stats_pill("防御 / 格挡", "%.1f / %d%%" % [w.st("armor"), int(roundf(w.block_chance() * 100.0))], Color("#a8c8f0")))
+	root.add_child(kpi)
+
+	# 阴阳体质 / 心法合璧徽章
+	if not w.synergies.is_empty():
+		var srow := HBoxContainer.new()
+		srow.alignment = BoxContainer.ALIGNMENT_CENTER
+		srow.add_theme_constant_override("separation", 8)
+		for sy in w.synergies:
+			var is_h := bool(sy["harmony"])
+			var badge := PanelContainer.new()
+			var bst := StyleBoxFlat.new()
+			bst.bg_color = Color(0.24, 0.17, 0.06, 0.92) if is_h else Color(0.09, 0.16, 0.20, 0.92)
+			bst.border_color = Color("#e8c454") if is_h else Color("#6ec0d4")
+			bst.set_border_width_all(1)
+			bst.set_corner_radius_all(5)
+			bst.set_content_margin_all(4)
+			badge.add_theme_stylebox_override("panel", bst)
+			var bl := Label.new()
+			bl.text = "%s %s：%s" % ["★" if is_h else "◇", str(sy["name"]), str(sy["desc"])]
+			bl.add_theme_font_size_override("font_size", 12)
+			bl.add_theme_color_override("font_color", Color("#ffe288") if is_h else Color("#bfe8f4"))
+			badge.add_child(bl)
+			srow.add_child(badge)
+		root.add_child(srow)
+
+	# 招式伤害横向柱状图
 	if tot > 0.0:
-		rows.sort_custom(func(a, b): return float(a[1]) > float(b[1]))
-		var parts: Array[String] = []
-		for i in mini(5, rows.size()):
+		var chdr := Label.new()
+		chdr.text = "招式伤害构成（柱状图）"
+		chdr.add_theme_font_size_override("font_size", 14)
+		chdr.add_theme_color_override("font_color", Color("#e8c468"))
+		root.add_child(chdr)
+		var bar_colors := [
+			Color("#e8b848"), Color("#e07840"), Color("#58c4a8"),
+			Color("#64a4e0"), Color("#a67ce0"), Color("#d86c7c"),
+		]
+		var max_dmg: float = maxf(1.0, float(rows[0][1]))
+		var bars_box := VBoxContainer.new()
+		bars_box.add_theme_constant_override("separation", 5)
+		for i in mini(6, rows.size()):
 			var sid: String = rows[i][0]
 			var dmg: float = rows[i][1]
+			var pct := 100.0 * dmg / tot
+			var sdps := int(roundf(dmg / dur))
 			var nm := "流血/血爆" if sid == "bleed" else ("破境余波" if sid == "poju" else str(Data.skills.get(sid, {}).get("name", sid)))
-			parts.append("%s %s (%.1f%%)" % [nm, _commas(int(dmg)), 100.0 * dmg / tot])
-		out.append("伤害占比：" + "　|　".join(parts))
-	return "\n".join(out)
+			var row := HBoxContainer.new()
+			row.alignment = BoxContainer.ALIGNMENT_CENTER
+			row.add_theme_constant_override("separation", 8)
+
+			# 招式小图标
+			var ic := Data.icon("skills", sid)
+			var tr := TextureRect.new()
+			tr.custom_minimum_size = Vector2(24, 24)
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			if ic != null:
+				tr.texture = ic
+			row.add_child(tr)
+
+			# 招式名
+			var nl := Label.new()
+			nl.text = nm
+			nl.custom_minimum_size = Vector2(114, 0)
+			nl.clip_text = true
+			nl.add_theme_font_size_override("font_size", 14)
+			nl.add_theme_color_override("font_color", Color("#f3ead2"))
+			row.add_child(nl)
+
+			# 横向柱状条（底槽 + 彩色占比条 + 百分比）
+			var track_w := 288.0
+			var track := Control.new()
+			track.custom_minimum_size = Vector2(track_w, 20)
+			var bg := ColorRect.new()
+			bg.color = Color(0.16, 0.13, 0.10, 0.95)
+			bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+			track.add_child(bg)
+			var fill_w := maxf(6.0, track_w * clampf(dmg / max_dmg, 0.0, 1.0))
+			var fill := ColorRect.new()
+			fill.color = bar_colors[i % bar_colors.size()]
+			fill.position = Vector2(0, 1)
+			fill.size = Vector2(fill_w, 18)
+			track.add_child(fill)
+			var shine := ColorRect.new()
+			shine.color = Color(1.0, 1.0, 1.0, 0.22)
+			shine.position = Vector2(0, 1)
+			shine.size = Vector2(fill_w, 5)
+			track.add_child(shine)
+			var pl := Label.new()
+			pl.text = "%.1f%%" % pct
+			pl.position = Vector2(8, 0)
+			pl.size = Vector2(track_w - 16, 20)
+			pl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			pl.add_theme_font_size_override("font_size", 12)
+			pl.add_theme_color_override("font_color", Color("#ffffff"))
+			pl.add_theme_color_override("font_outline_color", Color(0.04, 0.03, 0.02, 0.9))
+			pl.add_theme_constant_override("outline_size", 3)
+			track.add_child(pl)
+			row.add_child(track)
+
+			# 数值与秒伤
+			var vl := Label.new()
+			vl.text = "%s  (%s/s)" % [_commas(int(dmg)), _commas(sdps)]
+			vl.custom_minimum_size = Vector2(150, 0)
+			vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			vl.add_theme_font_size_override("font_size", 13)
+			vl.add_theme_color_override("font_color", Color("#e6dcc0"))
+			row.add_child(vl)
+
+			bars_box.add_child(row)
+		root.add_child(bars_box)
+	stats_chart_panel.visible = true
 
 
 func show_pause() -> void:
 	end_bg.visible = false
 	overlay_dim.color = Color(0.05, 0.05, 0.08, 0.68 if (world != null and world.visible) else 0.92)
 	overlay_title.text = "暂停"
-	var st_txt := _run_stats_text(world)
-	var resume_hint := "点下方「继续」返回战斗" if touch_mode else "按 Esc 继续"
-	overlay_body.text = resume_hint + (("\n\n" + st_txt) if st_txt != "" else "")
+	overlay_body.text = "点下方「继续」返回战斗" if touch_mode else "按 Esc 继续"
+	_populate_stats_chart(world)
 	pause_box.visible = true
 	pause_main.visible = true
 	pause_confirm.visible = false
@@ -2508,15 +2663,13 @@ func show_end(won: bool) -> void:
 	overlay_title.text = "天下第一！" if won else "江湖路远……"
 	var fin_name := str(Data.enemies[str(w._timeline()["final"]["id"])]["name"]).split("·")[-1]
 	var fin_lim := int(w._timeline()["final"].get("limit", 90))
-	end_base = "%s\n\n存活 %s　等级 %d　击杀 %d\n本局得分 %s" % [
+	end_base = "%s\n存活 %s　等级 %d　击杀 %d　本局得分 %s" % [
 		"击败%s，名动江湖。" % fin_name if won else ("%s趁乱逃走了……要在他现身后 %s 内击败他。" % [fin_name, _fmt_time(float(fin_lim))] if w.timeout_fail else "侠士请重新来过。"),
 		_fmt_time(w.time), w.level, w.kills, _commas(Score.compute(w.run_summary()))]
 	var dd: Dictionary = w.run_summary()["difficulty"]
 	if int(dd["count"]) != 100 or int(dd["hp"]) != 100 or int(dd["speed"]) != 100:
 		end_base += "\n难度：数量 %d%% · 血量 %d%% · 速度 %d%%" % [dd["count"], dd["hp"], dd["speed"]]
-	var st_txt := _run_stats_text(w)
-	if st_txt != "":
-		end_base += "\n\n" + st_txt
+	_populate_stats_chart(w)
 	end_locked = false
 	end_box.visible = true
 	end_continue_btn.disabled = false
@@ -2556,6 +2709,8 @@ func set_end_extra(extra: String) -> void:
 func hide_overlay() -> void:
 	if end_box != null:
 		end_box.visible = false
+	if stats_chart_panel != null:
+		stats_chart_panel.visible = false
 	overlay.visible = false
 	end_bg.visible = false
 	if pause_box:
