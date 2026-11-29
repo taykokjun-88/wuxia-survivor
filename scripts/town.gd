@@ -180,10 +180,10 @@ func building_rect(npc: Dictionary) -> Rect2:
 	if str(bd.get("kind", "")) == "none":
 		return Rect2(pos, Vector2.ZERO)
 	if str(bd.get("kind", "")) == "stall":
-		return Rect2(pos.x - 66.0, pos.y - 82.0, 132.0, 38.0)
+		return Rect2(pos.x - 66.0, pos.y - 178.0, 132.0, 38.0)
 	var w := float(bd["w"])
 	var h := float(bd["h"])
-	return Rect2(pos.x - w * 0.5, pos.y - 66.0 - h, w, h)
+	return Rect2(pos.x - w * 0.5, pos.y - 140.0 - h, w, h)
 
 
 func _add_building_obstacle(npc: Dictionary) -> void:
@@ -285,27 +285,27 @@ func _build_decor_items() -> void:
 		_decor_items.append({"y": pos.y, "kind": kind, "id": id, "pos": pos, "s": s})
 
 	# 1. 各店铺庭院专属生活小景（均避开建筑本体与 NPC 站位）
-	add_item.call("prop", "brazier", Vector2(-330, -172), 0.92)       # 铁匠铺东侧炭火炉（救回王铁匠后重燃）
-	add_item.call("prop", "weapon_rack", Vector2(-585, -175), 0.90)   # 铁匠铺西侧兵器架
-	add_item.call("prop", "herb_bed", Vector2(315, -172), 0.96)       # 药铺西侧药圃
-	add_item.call("prop", "herb_bed", Vector2(588, -178), 0.92)       # 药铺东侧药圃
-	add_item.call("prop", "basket", Vector2(548, -125), 0.95)         # 药铺门前晒药竹匾
-	add_item.call("prop", "target", Vector2(-615, 200), 0.96)         # 武馆西侧演武箭靶
-	add_item.call("prop", "weapon_rack", Vector2(-315, 195), 0.90)    # 武馆东侧兵器架
-	add_item.call("prop", "taihu_rock", Vector2(-625, 130), 0.88)     # 武馆庭院太湖石
-	add_item.call("prop", "stone_table", Vector2(-245, 275), 0.92)    # 茶摊旁石桌石凳
-	add_item.call("prop", "peach_tree", Vector2(-278, 205), 0.96)     # 茶摊绿荫桃树
-	add_item.call("prop", "stone_table", Vector2(318, 225), 0.92)     # 客栈门前石桌
-	add_item.call("prop", "taihu_rock", Vector2(615, 195), 0.88)      # 客栈庭院太湖石
-	add_item.call("prop", "taihu_rock", Vector2(-175, -345), 0.82)    # 驿站西侧太湖石
-	add_item.call("prop", "taihu_rock", Vector2(175, -345), 0.82)     # 驿站东侧太湖石
+	add_item.call("prop", "brazier", Vector2(-265, -245), 0.92)       # 铁匠铺东侧炭火炉（救回王铁匠后重燃）
+	add_item.call("prop", "weapon_rack", Vector2(-505, -245), 0.90)   # 铁匠铺西侧兵器架
+	add_item.call("prop", "herb_bed", Vector2(255, -245), 0.96)       # 药铺西侧药圃
+	add_item.call("prop", "herb_bed", Vector2(515, -245), 0.92)       # 药铺东侧药圃
+	add_item.call("prop", "basket", Vector2(490, -195), 0.95)         # 药铺门前晒药竹匾
+	add_item.call("prop", "target", Vector2(-875, 200), 0.96)         # 武馆西侧演武箭靶
+	add_item.call("prop", "weapon_rack", Vector2(-555, 200), 0.90)    # 武馆东侧兵器架
+	add_item.call("prop", "taihu_rock", Vector2(-885, 110), 0.88)     # 武馆庭院太湖石
+	add_item.call("prop", "stone_table", Vector2(-325, 255), 0.92)    # 茶摊旁石桌石凳
+	add_item.call("prop", "peach_tree", Vector2(-360, 175), 0.96)     # 茶摊绿荫桃树
+	add_item.call("prop", "stone_table", Vector2(560, 235), 0.92)     # 客栈门前石桌
+	add_item.call("prop", "taihu_rock", Vector2(865, 195), 0.88)      # 客栈庭院太湖石
+	add_item.call("prop", "taihu_rock", Vector2(-175, -365), 0.82)    # 驿站西侧太湖石
+	add_item.call("prop", "taihu_rock", Vector2(175, -365), 0.82)     # 驿站东侧太湖石
 
 	# 2. 暖光灯笼柱与桥头石灯笼（沿中轴大道、广场四角与街口）
 	for lp in [
 		Vector2(-108, -110), Vector2(108, -110),
 		Vector2(-108, 145),  Vector2(108, 145),
-		Vector2(-260, -110), Vector2(260, -110),
-		Vector2(-260, 260),  Vector2(260, 260),
+		Vector2(-245, -180), Vector2(245, -180),
+		Vector2(-460, 265),  Vector2(460, 265),
 	]:
 		add_item.call("lamp", "lamp", lp, 1.0)
 	for sl in [Vector2(-94, 336), Vector2(94, 336), Vector2(-94, 456), Vector2(94, 456)]:
@@ -313,36 +313,27 @@ func _build_decor_items() -> void:
 
 	# 3. 自然聚落式翠竹林、老松与溪畔桃林（成簇错落分布，自动避让一切建筑与道路）
 	var groves := [
-		# 西北山林簇（铁匠铺后方与西侧）
-		["tree", Vector2(-790, -565), 1.18], ["bamboo", Vector2(-725, -520), 1.12],
-		["tree", Vector2(-650, -575), 1.02], ["bamboo", Vector2(-815, -455), 1.06],
-		["tree", Vector2(-735, -405), 0.96], ["taihu_rock", Vector2(-690, -450), 0.88],
-		["tree", Vector2(-805, -295), 1.08], ["bamboo", Vector2(-735, -245), 0.98],
-		# 北岭竹影（驿站左右两翼，形成天然山水背景屏风）
-		["bamboo", Vector2(-245, -555), 1.16], ["tree", Vector2(-330, -585), 1.12],
-		["bamboo", Vector2(-195, -495), 1.04], ["bamboo", Vector2(245, -555), 1.16],
-		["tree", Vector2(330, -585), 1.12],    ["bamboo", Vector2(195, -495), 1.04],
-		# 东北药圃竹林（药铺后方与东侧）
-		["tree", Vector2(655, -575), 1.04],   ["bamboo", Vector2(735, -530), 1.15],
-		["tree", Vector2(805, -560), 1.16],   ["peach_tree", Vector2(730, -415), 1.02],
-		["bamboo", Vector2(815, -445), 1.08], ["taihu_rock", Vector2(695, -455), 0.85],
-		["bamboo", Vector2(760, -270), 1.05], ["tree", Vector2(815, -210), 1.00],
-		# 东西坊间口袋园林（南北建筑之间）
-		["bamboo", Vector2(-785, -35), 1.08], ["tree", Vector2(-725, 25), 0.95],
-		["taihu_rock", Vector2(-695, 55), 0.82],
-		["bamboo", Vector2(785, -35), 1.08],  ["peach_tree", Vector2(725, 25), 0.95],
-		["taihu_rock", Vector2(695, 55), 0.82],
-		# 西南 / 东南溪北树丛（武馆与客栈外侧）
-		["tree", Vector2(-795, 215), 1.12],   ["bamboo", Vector2(-735, 275), 1.04],
-		["tree", Vector2(795, 215), 1.12],    ["bamboo", Vector2(735, 275), 1.04],
+		# 西北山林簇（铁匠铺外侧）
+		["tree", Vector2(-940, -640), 1.18], ["bamboo", Vector2(-840, -580), 1.12],
+		["tree", Vector2(-720, -660), 1.06], ["bamboo", Vector2(-955, -485), 1.08],
+		["tree", Vector2(-855, -430), 0.98], ["taihu_rock", Vector2(-780, -490), 0.88],
+		["tree", Vector2(-950, -295), 1.08], ["bamboo", Vector2(-880, -225), 1.00],
+		# 东北药圃竹林（药铺外侧）
+		["tree", Vector2(720, -660), 1.06],   ["bamboo", Vector2(840, -580), 1.14],
+		["tree", Vector2(940, -640), 1.16],   ["peach_tree", Vector2(855, -435), 1.02],
+		["bamboo", Vector2(955, -485), 1.08], ["taihu_rock", Vector2(780, -490), 0.85],
+		["bamboo", Vector2(885, -245), 1.05], ["tree", Vector2(950, -185), 1.00],
+		# 西南 / 东南边缘树丛（武馆与客栈外侧）
+		["tree", Vector2(-965, 225), 1.12],   ["bamboo", Vector2(-925, 295), 1.04],
+		["tree", Vector2(965, 225), 1.12],    ["bamboo", Vector2(925, 295), 1.04],
 		# 南岸竹溪风景带（村口牌坊两侧，夹道迎客）
-		["peach_tree", Vector2(-215, 488), 1.02], ["bamboo", Vector2(-315, 520), 1.10],
-		["tree", Vector2(-425, 505), 1.14],       ["bamboo", Vector2(-535, 535), 1.06],
-		["tree", Vector2(-650, 515), 1.18],       ["bamboo", Vector2(-765, 530), 1.10],
+		["peach_tree", Vector2(-215, 488), 1.02], ["bamboo", Vector2(-335, 520), 1.10],
+		["tree", Vector2(-465, 505), 1.14],       ["bamboo", Vector2(-595, 535), 1.06],
+		["tree", Vector2(-735, 515), 1.18],       ["bamboo", Vector2(-880, 530), 1.10],
 		["taihu_rock", Vector2(-265, 455), 0.82],
-		["peach_tree", Vector2(215, 488), 1.02],  ["bamboo", Vector2(315, 520), 1.10],
-		["tree", Vector2(425, 505), 1.14],        ["bamboo", Vector2(535, 535), 1.06],
-		["tree", Vector2(650, 515), 1.18],        ["bamboo", Vector2(765, 530), 1.10],
+		["peach_tree", Vector2(215, 488), 1.02],  ["bamboo", Vector2(335, 520), 1.10],
+		["tree", Vector2(465, 505), 1.14],        ["bamboo", Vector2(595, 535), 1.06],
+		["tree", Vector2(735, 515), 1.18],        ["bamboo", Vector2(880, 530), 1.10],
 		["taihu_rock", Vector2(265, 455), 0.82],
 	]
 	for g in groves:
@@ -393,7 +384,7 @@ func _draw() -> void:
 		match str(it["kind"]):
 			"building":
 				var bn: Dictionary = it["npc"]
-				if _vis(bn["pos"], 300.0):
+				if _vis(bn["pos"], 340.0):
 					var by := _building_base_y(bn)
 					Depth.upright(self, Vector2((bn["pos"] as Vector2).x, by))
 					_draw_building(bn)
@@ -426,7 +417,7 @@ func _draw() -> void:
 func _tile_kind(cx: int, cy: int) -> int:
 	## 底层自然草土无缝铺底（道路与广场改由平滑青石几何层绘制，彻底告别 128px 锯齿阶梯感）
 	var c := Vector2(cx * TILE_T + TILE_T / 2, cy * TILE_T + TILE_T / 2)
-	if (c - Vector2(-460, 225)).length() < 145.0:
+	if (c - Vector2(-710, 225)).length() < 155.0:
 		return 0                     # 武馆门前夯土演武坪
 	if map_art != null and map_art.noise(cx * 0.14, cy * 0.14, 5) > 0.72:
 		return 0
@@ -463,31 +454,34 @@ func _draw_roads_and_plaza() -> void:
 	draw_rect(Rect2(-64.0, -345.0, 128.0, 905.0), curb)
 	draw_rect(Rect2(-56.0, -340.0, 112.0, 895.0), stone)
 	# 2. 北坊东西横街（连接铁匠铺与药铺）
-	draw_rect(Rect2(-500.0, -172.0, 1000.0, 74.0), curb)
-	draw_rect(Rect2(-494.0, -166.0, 988.0, 62.0), stone)
-	# 3. 南坊东西横街（连接武馆、茶摊、老村长与客栈）
-	draw_rect(Rect2(-510.0, 198.0, 1020.0, 76.0), curb)
-	draw_rect(Rect2(-504.0, 204.0, 1008.0, 64.0), stone)
-	# 4. 青石板路缝（细腻的石板砖块节奏）
+	draw_rect(Rect2(-430.0, -252.0, 860.0, 74.0), curb)
+	draw_rect(Rect2(-424.0, -246.0, 848.0, 62.0), stone)
+	# 3. 南坊东西横街（贯穿武馆、茶摊、老村长与客栈）
+	draw_rect(Rect2(-760.0, 198.0, 1520.0, 76.0), curb)
+	draw_rect(Rect2(-754.0, 204.0, 1508.0, 64.0), stone)
+	# 4. 青石板路缝
 	for sy in range(-320, 540, 28):
 		if absf(float(sy) - 390.0) < 48.0:
 			continue
 		draw_line(Vector2(-52.0, float(sy)), Vector2(52.0, float(sy)), Color("#4a4336", 0.28), 1.5)
-	for sx in range(-480, 481, 34):
+	for sx in range(-400, 401, 34):
 		if absf(float(sx)) < 58.0:
 			continue
-		draw_line(Vector2(float(sx), -164.0), Vector2(float(sx), -106.0), Color("#4a4336", 0.25), 1.5)
+		draw_line(Vector2(float(sx), -244.0), Vector2(float(sx), -186.0), Color("#4a4336", 0.25), 1.5)
+	for sx in range(-730, 731, 34):
+		if absf(float(sx)) < 58.0:
+			continue
 		draw_line(Vector2(float(sx), 206.0), Vector2(float(sx), 266.0), Color("#4a4336", 0.25), 1.5)
-	# 5. 各店铺门前整洁庭院石台（清晰托起建筑与 NPC 互动区域）
+	# 5. 各店铺门前宽敞青石庭院（从门前屋基一路铺到 NPC 脚下，人物与建筑完全错开）
 	for n in npcs:
 		if str((n["building"] as Dictionary).get("kind", "")) == "none":
 			continue
 		var np: Vector2 = n["pos"]
-		var cw := 196.0 if str((n["building"] as Dictionary).get("kind", "")) != "stall" else 132.0
-		var pad := Rect2(np.x - cw * 0.5, np.y - 68.0, cw, 92.0)
-		draw_rect(pad, Color("#6e6656", 0.58))
+		var cw := 210.0 if str((n["building"] as Dictionary).get("kind", "")) != "stall" else 142.0
+		var pad := Rect2(np.x - cw * 0.5, np.y - 142.0, cw, 168.0)
+		draw_rect(pad, Color("#6e6656", 0.54))
 		draw_rect(pad.grow(-4.0), slab)
-		draw_rect(pad, Color("#4a4336", 0.45), false, 2.0)
+		draw_rect(pad, Color("#4a4336", 0.42), false, 2.0)
 	# 6. 中心古井青石大广场（多层石环 + 辐射石纹）
 	var pc := Vector2(0, 15)
 	draw_circle(pc, 186.0, Color("#544d3e", 0.65))

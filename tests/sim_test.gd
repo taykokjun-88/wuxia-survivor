@@ -2550,11 +2550,11 @@ func _town_test() -> void:
 		if Rect2(r.position + Vector2(0, 44), r.size - Vector2(0, 44)).grow(-2.0).has_point(t.player_pos):
 			inside_building = true
 	_check(not inside_building, "走不进建筑里")
-	t.player_pos = Vector2(-410, -80)        # 铁匠铺门前：往上走会被房子挡住
+	t.player_pos = Vector2(-380, -260)        # 铁匠铺门前：往上走会被房子挡住
 	t.input_move = Vector2.UP
 	for i in 120:
 		t.step(1.0 / 60.0)
-	_check(t.player_pos.y > -240.0, "被铁匠铺挡住（y=%.0f）" % t.player_pos.y)
+	_check(t.player_pos.y > -380.0, "被铁匠铺挡住（y=%.0f）" % t.player_pos.y)
 	remove_child(t)
 	t.free()
 	# 图鉴：内容完整、没有未替换的占位符
@@ -2613,7 +2613,7 @@ func _town_test() -> void:
 	# 师父 / 掌柜 / 茶馆老包
 	main.world.over = true
 	main._enter_town()
-	main.town.player_pos = Vector2(-460, 225)
+	main.town.player_pos = Vector2(-710, 225)
 	var master: Dictionary = main.town.near_npc()
 	_check(not master.is_empty() and master["id"] == "master", "师父就在武馆门前")
 	main._talk(master)
@@ -2637,14 +2637,14 @@ func _town_test() -> void:
 	_check(main.world.enemies.size() == 5, "演武场切五连群桩成功")
 	main.world.dojo_mode = false
 	main._enter_town()
-	main.town.player_pos = Vector2(-165, 255)
+	main.town.player_pos = Vector2(-195, 255)
 	var sage: Dictionary = main.town.near_npc()
 	_check(not sage.is_empty() and sage["id"] == "sage", "茶馆老包在广场南面")
 	main._talk(sage)
 	main._on_dialog_option(0)
 	_check(main.state == main.State.MODAL and main.hud.guide_panel != null and main.hud.guide_panel.visible, "茶馆老包 → 打开图鉴")
 	main._close_modal()
-	main.town.player_pos = Vector2(460, 225)
+	main.town.player_pos = Vector2(710, 225)
 	main._talk(main.town.near_npc())
 	_check(main.hud.dialog_count == 5, "掌柜：排行榜 / 反馈 / 切换角色 / 退出 / 告辞")
 	main._dialog_close()
