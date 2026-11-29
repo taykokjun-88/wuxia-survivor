@@ -1,21 +1,24 @@
 [
   {
-    "title": "背景音乐",
+    "title": "背景音乐（全部为 CC BY 4.0 商用授权）",
     "lines": [
-      "登录界面：Imperial China Cinematic — Shane Ivers (silvermansound.com)，CC BY 4.0",
-      "小镇：“Guzheng City” Kevin MacLeod (incompetech.com)，Licensed under Creative Commons: By Attribution 4.0 License (creativecommons.org/licenses/by/4.0/)",
-      "黑风寨：“Asian Drums” Kevin MacLeod (incompetech.com)，Licensed under Creative Commons: By Attribution 4.0 License",
-      "赤焰巅：Wuxia 3 — PeriTune (peritune.com)",
-      "海棠屿：“Eastern Thought” Kevin MacLeod (incompetech.com)，Licensed under Creative Commons: By Attribution 4.0 License",
-      "小 Boss：Boss Fight — Alexander Nakarada (creatorchords.com)，CC BY 4.0",
-      "大 Boss：Dragon Slayer — Makai Symphony (makai-symphony.com)"
+      "登录界面：Imperial China Cinematic — Shane Ivers (https://www.silvermansound.com)，CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "小镇：“Guzheng City” — Kevin MacLeod (https://incompetech.com)，CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "黑风寨：“Asian Drums” — Kevin MacLeod (https://incompetech.com)，CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "赤焰巅：Wuxia3 — PeriTune (https://peritune.com)，CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "海棠屿：“Eastern Thought” — Kevin MacLeod (https://incompetech.com)，CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "少林古刹（十八金银铜阵）：Wuxia2 — PeriTune (https://peritune.com)，CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "北疆雁门关（筹备）：Wuxia — PeriTune (https://peritune.com)，CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "华山绝顶（筹备）：The Fall Of Heroes — Shane Ivers (https://www.silvermansound.com)，CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "小 Boss：Boss Fight — Alexander Nakarada (https://creatorchords.com)，CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "大 Boss：The Great Battle — Alexander Nakarada (https://creatorchords.com)，CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)"
     ]
   },
   {
     "title": "音效",
     "lines": [
-      "脚步声与翻页音效：Kenney — RPG Audio (kenney.nl)，CC0。",
-      "战斗、招式、界面与环境音效（116 个）：由项目作者使用 AI 工具生成（Google Gemini）并经裁尾与响度处理。"
+      "脚步声与翻页音效：Kenney — RPG Audio (https://kenney.nl)，CC0 1.0。",
+      "战斗、招式、界面与环境音效（116 个）：由项目作者使用 AI 工具生成（Google Gemini）并经裁尾与响度处理；回血玉磬音效为项目原创程序合成。"
     ]
   },
   {
