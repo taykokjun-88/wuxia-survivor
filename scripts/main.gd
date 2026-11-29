@@ -21,6 +21,7 @@ var cam: Camera2D
 var touch: TouchControls
 var guard: OrientationGuard
 var cutscene: CutscenePlayer
+var ult_cutin: UltCutIn
 var _cutscene_unlock_dugu := false
 var hud: GameHud
 var choices: Array = []
@@ -61,6 +62,13 @@ func _ready() -> void:
 	cutscene = CutscenePlayer.new()
 	add_child(cutscene)
 	cutscene.finished.connect(_on_cutscene_finished)
+	ult_cutin = UltCutIn.new()
+	add_child(ult_cutin)
+	world.ult_cutin_triggered.connect(func(k: String, t: String, s: String, c: Color) -> void:
+		var dur := Settings.ult_cutin_dur()
+		if dur > 0.01 and DisplayServer.get_name() != "headless":
+			world.hitstop_t = maxf(world.hitstop_t, dur)
+			ult_cutin.trigger(k, t, s, c, dur))
 	hud.end_continue_requested.connect(func() -> void:
 		if state == State.END and not _uploading:
 			_end_to_town())

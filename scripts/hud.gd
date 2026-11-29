@@ -3874,11 +3874,18 @@ func show_settings() -> void:
 		show_settings())
 	qrow.add_child(dnb)
 	var hs_on := Settings.hitstop_enabled()
-	var hsb := _button("打击顿帧：%s" % ("开启" if hs_on else "关闭"), Vector2(160, 36), 15)
+	var hsb := _button("打击顿帧：%s" % ("开启" if hs_on else "关闭"), Vector2(146, 36), 14)
 	hsb.pressed.connect(func():
 		Settings.set_val("hitstop", not hs_on)
 		show_settings())
 	qrow.add_child(hsb)
+	var uc_m := Settings.ult_cutin_mode()
+	var uc_lbl: String = ["关闭", "极速", "完整"][uc_m]
+	var ucb := _button("奥义特写：%s" % uc_lbl, Vector2(146, 36), 14)
+	ucb.pressed.connect(func():
+		Settings.set_val("ult_cutin", (uc_m + 1) % 3)
+		show_settings())
+	qrow.add_child(ucb)
 	dv.add_child(qrow)
 	box.add_child(disp_pc)
 
@@ -5169,7 +5176,8 @@ func _draw_hud() -> void:
 	for i in charges:
 		var c := Vector2(112 + i * 20, canvas.size.y - 22)
 		canvas.draw_circle(c, 7.0, Color("#3aa6a0") if i < w.dash_charges else Color(0.3, 0.3, 0.3, 0.4))
-	var burst_txt := ("真气爆发　剩余 %d / %d 次" if touch_mode else "真气爆发 [E]　剩余 %d / %d 次") % [w.burst_left(), w.burst_max()]
+	var ult_lbl := "奥义爆发" if w.ult_unlocked() else "真气爆发"
+	var burst_txt := ("%s　剩余 %d / %d 次" if touch_mode else "%s [E]　剩余 %d / %d 次") % [ult_lbl, w.burst_left(), w.burst_max()]
 	if w.school_id == "fist" and w.fist_ult_t > 0.0:
 		burst_txt = "拳掌无敌　%.1f 秒（真伤 +30%%，内力不恢复）　剩余 %d / %d 次" % [w.fist_ult_t, w.burst_left(), w.burst_max()]
 	elif w.burst_left() > 0:

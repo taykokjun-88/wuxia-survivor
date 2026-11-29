@@ -14,6 +14,7 @@ const DEFAULTS := {
 	"shake_scale": 1.0,           # 0.0 / 0.4 / 1.0
 	"show_dmg_nums": true,
 	"hitstop": true,
+	"ult_cutin": 2,               # 2=完整(0.75s) / 1=极速(0.30s) / 0=关闭
 }
 
 
@@ -57,6 +58,14 @@ static func show_dmg_nums() -> bool:
 
 static func hitstop_enabled() -> bool:
 	return bool(get_val("hitstop"))
+
+
+static func ult_cutin_mode() -> int:
+	return clampi(int(get_val("ult_cutin")), 0, 2)
+
+
+static func ult_cutin_dur() -> float:
+	return [0.0, 0.30, 0.75][ult_cutin_mode()]
 
 
 static func _apply_bus(bus_name: String, vol: float, base_db: float = 0.0) -> void:

@@ -62,6 +62,8 @@ var boss_deadline := -1.0          # 大 Boss 现身后的限时（秒，游戏�
 signal story_event(id: String)
 signal banter_emitted(speaker: String, text: String, portrait: String, color: Color)
 signal boss_intro_triggered(boss_name: String, subtitle: String, portrait: String, quote: String)
+signal ult_cutin_triggered(key: String, title: String, subtitle: String, color: Color)
+var sword_ult_t := 0.0             # 常规剑侠奥义「剑心通明」冷却 −20% 剩余时间
 var timeout_fail := false
 var smith_rescue_triggered := false
 var _story_done: Dictionary = {}       # 本局已触发过的轻剧情台词（entry / low_hp / harmony）
@@ -529,6 +531,7 @@ func start_run(p_starter: String = "chain_fist", p_qinggong: String = "tashue", 
 	max_kill_streak = 0
 	kill_streak_tier = 0
 	max_hit_dmg = 0.0
+	sword_ult_t = 0.0
 	run_herbs.clear()
 	last_attacker_name = ""
 	ys_buff = 0.0
@@ -943,7 +946,7 @@ func cd_mult() -> float:
 	var jc := 0.0
 	if st("ji_sword") > 0.0:                      # 极·千锋聚啸剑：冷却 −20%，冲刺 / 闪现后 3 秒再 −40%
 		jc = 0.2 + (0.4 if time < ji_haste_until else 0.0)
-	return maxf(0.3 if jc > 0.0 else 0.4, 1.0 - st("cd_reduce") - sc - jc - bagua_cd - (Data.T("burst_yin_cd") if atk_buff_t > 0.0 else 0.0))
+	return maxf(0.3 if jc > 0.0 else 0.4, 1.0 - st("cd_reduce") - sc - jc - bagua_cd - (0.20 if sword_ult_t > 0.0 else 0.0) - (Data.T("burst_yin_cd") if atk_buff_t > 0.0 else 0.0))
 
 
 ## 内力充盈（≥50%）时全部伤害 +25%
@@ -1129,6 +1132,8 @@ func _update_player(dt: float) -> void:
 		if kill_streak_t <= 0.0:
 			kill_streak = 0
 			kill_streak_tier = 0
+	if sword_ult_t > 0.0:
+		sword_ult_t = maxf(0.0, sword_ult_t - dt)
 	if player_knock.length() > 8.0:
 		player_pos += player_knock * dt
 		player_knock *= maxf(0.0, 1.0 - 8.0 * dt)
@@ -1323,6 +1328,11 @@ func _trigger_sword_break(delay: float, mult: float) -> void:
 		s.call("start_sword_break", delay, mult)
 
 
+## 自悟奥义大招是否已解锁：九变觉醒（27层）或当前角色已通关任意关卡一次
+func ult_unlocked() -> bool:
+	return dugu_true() or not Save.cleared().is_empty()
+
+
 func _burst() -> void:
 	for sk_b: SkillBase in skills.values():
 		sk_b.on_burst()
@@ -1335,21 +1345,81 @@ func _burst() -> void:
 	ult_keep = neili * 0.5 if (school_id == "fist" and st("t_jinshen") > 0.0) else 0.0      # 无敌金身：只消耗一半内力（无敌结束后返还）
 	neili = 0.0                                   # 消耗全部内力
 	if dugu_true():
+		ult_cutin_triggered.emit("dugu", "无迹九变 · 剑破天下！", "九变归一 · 闪现九连斩", Color("#ff3355"))
 		_trigger_sword_break(0.15, 0.7 + 0.8 * f)
 		return
 	play_anim("ult", 0.5)
 	var radius := lerpf(Data.T("burst_radius_min"), Data.T("burst_radius_max"), f)
 	var dmg := Data.T("burst_damage") * (0.4 + 4.6 * f)
-	if school_id == "fist":                       # 武者：真气爆发 = 10 秒「拳掌无敌」
+	var awakened_ult := ult_unlocked()
+	if school_id == "fist":                       # 武者：真气爆发 = 10 秒「拳掌无敌」；自悟后升级为「混元归宗 · 震岳无极」
 		fist_ult_t = Data.T("fist_ult_dur") + st("t_xushi") + (5.0 if st("ji_fist") > 0.0 else 0.0)
 		ult_dmg = 0.0
 		ult_kills = 0
 		fist_ult_count += 1
-		invuln = maxf(invuln, 0.3)
+		invuln = maxf(invuln, 1.2 if awakened_ult else 0.3)
 		for p in projs:
-			if p.hostile and p.pos.distance_to(player_pos) < radius:
+			if p.hostile and p.pos.distance_to(player_pos) < radius * (1.35 if awakened_ult else 1.0):
 				p.life = 0.0
-		add_fx("text", player_pos + Vector2(0, -90), 1.6, {"text": "拳掌无敌！", "size": 34, "color": Color("#5fe8d0")})
+		if awakened_ult:
+			ult_cutin_triggered.emit("fist", "混元归宗 · 震岳无极！", "清屏太极震波 · 拳掌无敌十秒", Color("#4fe8c8"))
+			area_hit_raw(player_pos, radius * 1.25, dmg * 0.9, ["范围"], "ult", 460.0, 1.2)
+			add_fx("ring", player_pos, 0.55, {"r0": 18.0, "r1": radius * 1.25, "color": Color("#4fe8c8")})
+		else:
+			add_fx("text", player_pos + Vector2(0, -90), 1.6, {"text": "拳掌无敌！", "size": 34, "color": Color("#5fe8d0")})
+	elif awakened_ult and school_id == "blade":   # 刀客自悟奥义：「霸刀破岳 · 血月斩天！」
+		ult_cutin_triggered.emit("blade", "霸刀破岳 · 血月斩天！", "血月五连斩 · 流血双倍引爆", Color("#ff5a28"))
+		invuln = maxf(invuln, 1.4)
+		for k in 5:
+			var ang := facing.angle() + (float(k) - 2.0) * 0.58
+			add_fx("slash", player_pos, 0.36, {"angle": ang, "arc": 2.4, "r": radius * 1.15, "heavy": true, "color": Color("#ff4520")})
+			add_fx("ray", player_pos - Vector2.from_angle(ang) * 140.0, 0.32, {"to": player_pos + Vector2.from_angle(ang) * (radius * 1.25), "width": 20.0, "color": Color("#ffd040")})
+		area_hit_raw(player_pos, radius * 1.25, dmg * 1.15, ["近战", "范围"], "ult", 420.0, 1.0, false, true)
+		for e in _query(player_pos, radius * 1.35):
+			if e.alive and e.bleed_stacks > 0:
+				var bpop := maxf(dmg * 0.45, e.bleed_dps * 3.0) * float(e.bleed_stacks) * 2.0
+				e.bleed_stacks = 0
+				e.bleed_t = 0.0
+				hit_enemy(e, bpop, ["范围"], Vector2.ZERO, "bleed", true)
+				add_fx("ring", e.pos, 0.32, {"r0": 8.0, "r1": 64.0, "color": Color("#ff3020")})
+		soul = 100.0
+		tb_t = maxf(tb_t, 6.0)
+		for p in projs:
+			if p.hostile and p.pos.distance_to(player_pos) < radius * 1.2:
+				p.life = 0.0
+	elif awakened_ult and school_id == "spear":   # 杨家将自悟奥义：「杨家忠烈 · 龙啸千军！」
+		ult_cutin_triggered.emit("spear", "杨家忠烈 · 龙啸千军！", "七骑白马破阵 · 盘龙震晕", Color("#ffd866"))
+		invuln = maxf(invuln, 1.5)
+		var base_a := facing.angle()
+		for k in 7:
+			var ang := base_a + (float(k) - 3.0) * 0.28
+			var to_p := player_pos + Vector2.from_angle(ang) * (radius * 1.35)
+			add_fx("horse_dash", player_pos, 0.55, {"to": to_p, "color": Color("#eaf4ff")})
+		area_hit_raw(player_pos, radius * 1.30, dmg * 1.1, ["贯穿", "范围"], "ult", 480.0, 2.0, false, true)
+		for e in _query(player_pos, radius * 1.30):
+			if e.alive:
+				apply_vuln(e, 0.25, false)
+		spear_qs = 100.0
+		spear_gs = 100.0
+		panlong_t = maxf(panlong_t, 5.0)
+		add_fx("ring", player_pos, 0.55, {"r0": 24.0, "r1": radius * 1.30, "color": Color("#ffd866")})
+		for p in projs:
+			if p.hostile and p.pos.distance_to(player_pos) < radius * 1.3:
+				p.life = 0.0
+	elif awakened_ult and school_id == "sword":   # 常规剑侠自悟奥义：「青霜剑影 · 万剑归宗！」
+		ult_cutin_triggered.emit("sword", "青霜剑影 · 万剑归宗！", "十八飞剑齐发 · 剑心通明", Color("#6eeeff"))
+		invuln = maxf(invuln, 1.2)
+		sword_ult_t = 4.0
+		for k in 18:
+			var ang := TAU * float(k) / 18.0 + 0.12
+			add_fx("ray", player_pos, 0.34, {"to": player_pos + Vector2.from_angle(ang) * (radius * 1.25), "width": 10.0, "color": Color("#6eeeff") if k % 2 == 0 else Color("#e8fbff")})
+		area_hit_raw(player_pos, radius * 1.20, dmg * 1.05, ["远程", "范围"], "ult", 360.0, 1.0, false, false)
+		for e in _query(player_pos, radius * 1.20):
+			if e.alive:
+				apply_vuln(e, 0.18, false)
+		for p in projs:
+			if p.hostile and p.pos.distance_to(player_pos) < radius * 1.2:
+				p.life = 0.0
 	else:
 		area_hit_raw(player_pos, radius, dmg, [], "ult", 300.0 + 500.0 * f, 1.5 if f >= 0.5 else 0.0)
 		for p in projs:
