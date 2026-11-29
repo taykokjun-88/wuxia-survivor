@@ -3375,27 +3375,27 @@ func _p2_test() -> void:
 	var ref := w2.hit_enemy(dummy, 100.0, ["远程"], Vector2.ZERO, "probe")   # 100 基础伤害结算后的实际数值
 	var hp0 := boss.hp
 	w2.hit_enemy(boss, 100.0, ["远程"], Vector2.ZERO, "probe")
-	_check(absf(hp0 - boss.hp - ref * Data.T("guard_reduce")) < 1e-3 and absf(boss.guard - (boss.guard_max - ref)) < 1e-3, "罡气期间只受 50%% 伤害，罡气减少等同伤害（受伤 %.1f / 伤害 %.1f）" % [hp0 - boss.hp, ref])
+	_check(absf(hp0 - boss.hp - ref * Data.T("guard_reduce")) < 1e-3 and absf(boss.guard - (boss.guard_max - ref)) < 1e-3, "罡气期间减伤 30%%，罡气减少等同伤害（受伤 %.1f / 伤害 %.1f）" % [hp0 - boss.hp, ref])
 	var g1 := boss.guard
 	w2._emp_ctx = 1
 	w2.hit_enemy(boss, 100.0, ["远程"], Vector2.ZERO, "probe")
 	w2._emp_ctx = -1
 	_check(absf(g1 - boss.guard - ref * Data.T("guard_empower_mult")) < 1e-3, "催动攻击对罡气 ×3")
-	# 打破：进入虚弱，之后受伤 ×1.5；罡气在一段时间后重聚
+	# 打破：进入虚弱（8 秒），之后受伤 ×2；须 60 秒冷却后才施展「聚气凝罡」重聚
 	boss.guard = 50.0
 	w2.hit_enemy(boss, 100.0, ["远程"], Vector2.ZERO, "probe")
-	_check(boss.guard == 0.0 and boss.weak_t > 3.9 and w2.break_count == 1, "罡气被打破 → 虚弱")
+	_check(boss.guard == 0.0 and boss.weak_t > 7.9 and w2.break_count == 1, "罡气被打破 → 虚弱 8 秒")
 	var hp1 := boss.hp
 	w2.hit_enemy(boss, 100.0, ["远程"], Vector2.ZERO, "probe")
-	_check(absf(hp1 - boss.hp - ref * Data.T("break_dmg")) < 1e-3, "虚弱期间受伤 ×1.5（实际 %.1f，期望 %.1f）" % [hp1 - boss.hp, ref * Data.T("break_dmg")])
+	_check(absf(hp1 - boss.hp - ref * Data.T("break_dmg")) < 1e-3, "虚弱期间受伤 ×2（实际 %.1f，期望 %.1f）" % [hp1 - boss.hp, ref * Data.T("break_dmg")])
 	var seen_weak_end := false
-	for i in int(5.0 / DT):
+	for i in int((Data.T("break_t") + 0.5) / DT):
 		w2.step(DT)
 	seen_weak_end = boss.weak_t <= 0.0 and boss.guard == 0.0
-	_check(seen_weak_end, "虚弱 4 秒后结束，罡气还没有重聚")
-	for i in int((Data.T("guard_regen_t") + 1.0) / DT):
+	_check(seen_weak_end, "虚弱 8 秒后结束，罡气还没有重聚")
+	for i in int((Data.T("guard_regen_t") + 8.0) / DT):
 		w2.step(DT)
-	_check(is_equal_approx(boss.guard, boss.guard_max), "再过一段时间罡气重聚（guard %.0f / %.0f，alive %s，regen %.1f）" % [boss.guard, boss.guard_max, str(boss.alive), boss.guard_regen])
+	_check(is_equal_approx(boss.guard, boss.guard_max), "60 秒冷却后施展「聚气凝罡」重聚（guard %.0f / %.0f，alive %s，regen %.1f）" % [boss.guard, boss.guard_max, str(boss.alive), boss.guard_regen])
 	_free_world(w2)
 	# 催动状态跟着弹体走：催动版弹体命中时对罡气 ×3，即使出手后已不在催动状态
 	var w3 := _new_world(43)

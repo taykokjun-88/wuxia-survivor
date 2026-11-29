@@ -26,19 +26,15 @@ static func think(w: GameWorld, e: Enemy, dt: float, dir: Vector2) -> Vector2:
 	e.boss_timer += dt
 	e.rage_t = maxf(0.0, e.rage_t - dt)
 	e.summon_cd = maxf(0.0, e.summon_cd - dt)
-	if e.type_id == "mini_boss_3":                    # 聚气罡盾：定期重新开盾（需催动 / 大招打破）
-		e.shield_t -= dt
-		if e.shield_t <= 0.0:
-			e.shield_t = float(Data.enemies[e.type_id].get("shield_every", 16.0))
-			if e.guard < e.guard_max * 0.5 and e.weak_t <= 0.0:
-				e.guard = e.guard_max
-				w.add_fx("text", e.pos + Vector2(0, -e.radius - 26), 1.2, {"text": "聚气罡盾", "size": 22, "color": Color("#4fe0d0")})
 	if e.cast_id != "":
 		return _cast(w, e, dt, dir)
 	var spd := e.speed * (1.3 if e.rage_t > 0.0 else 1.0) * (e.slow_mult if e.slow_t > 0.0 else 1.0)
 	e.skill_gap -= dt
-	if e.skill_gap <= 0.0 and not e.skills.is_empty():
-		_begin(w, e, dir)
+	if e.skill_gap <= 0.0:
+		if e.is_boss and e.guard_max > 0.0 and e.guard <= 0.0 and e.weak_t <= 0.0 and e.guard_regen <= 0.0:
+			_start(w, e, "reguard", dir)
+		elif not e.skills.is_empty():
+			_begin(w, e, dir)
 	return dir * spd
 
 
@@ -395,6 +391,15 @@ static func _cast(w: GameWorld, e: Enemy, dt: float, dir: Vector2) -> Vector2:
 				w.add_fx("ring", e.pos, 0.5, {"r0": 24.0, "r1": 160.0, "color": Color("#ffd448", 0.9)})
 				w.add_fx("text", e.pos + Vector2(0, -e.radius - 50), 1.6, {"text": "金银铜合阵！", "size": 30, "color": Color("#ffd866")})
 				w.shake = maxf(w.shake, 7.0)
+		"reguard":
+			if e.cast_stage == 0:
+				e.cast_stage = 1
+				if e.guard_max > 0.0:
+					e.guard = e.guard_max
+					e.guard_regen = Data.T("guard_regen_t")
+					Sfx.play("bell_ring", 0.05, -2.0)
+					w.add_fx("ring", e.pos, 0.5, {"r0": 20.0, "r1": float(d.get("r", 130.0)), "color": Color("#4fe0d0", 0.9)})
+					w.add_fx("text", e.pos + Vector2(0, -e.radius - 34), 1.4, {"text": "罡气重聚", "size": 24, "color": Color("#4fe0d0")})
 	if e.cast_t >= e.cast_dur:
 		var follow := str(d.get("follow", ""))
 		if follow != "" and _d(follow).size() > 0:
@@ -530,3 +535,10 @@ static func draw_telegraph(w: GameWorld, e: Enemy) -> void:
 			w.draw_circle(c, r, fill)
 			w.draw_circle(c, r * p, inner)
 			w.draw_arc(c, r, 0.0, TAU, 40, edge, 3.0)
+		"self":
+			var r_max := float(d.get("r", 130.0))
+			var r_cur := lerpf(r_max, maxf(24.0, e.radius * 0.9), p)
+			var cyan := Color("#4fe0d0")
+			w.draw_circle(e.pos, r_cur, Color(cyan, 0.08 + 0.14 * p))
+			w.draw_arc(e.pos, r_cur, 0.0, TAU, 40, Color(cyan, 0.55 + 0.40 * p), 3.0)
+			w.draw_arc(e.pos, r_max, 0.0, TAU, 40, Color(cyan, 0.28), 1.5)

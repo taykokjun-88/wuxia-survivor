@@ -1702,12 +1702,9 @@ func _update_enemies(dt: float) -> void:
 			BossAI.enter_phase2(self, e)
 		if e.is_boss:
 			if e.weak_t > 0.0:
-				e.weak_t -= dt
-			elif e.guard <= 0.0:
-				e.guard_regen -= dt
-				if e.guard_regen <= 0.0:
-					e.guard = e.guard_max
-					add_fx("text", e.pos + Vector2(0, -e.radius - 26), 1.0, {"text": "罡气重聚", "size": 20, "color": Color("#4fe0d0")})
+				e.weak_t = maxf(0.0, e.weak_t - dt)
+			elif e.guard <= 0.0 and e.guard_regen > 0.0:
+				e.guard_regen = maxf(0.0, e.guard_regen - dt)
 		var to := player_pos - e.pos
 		var d := to.length()
 		if d > RELOCATE_DIST and not e.is_boss:
@@ -2219,7 +2216,7 @@ func hit_enemy(e: Enemy, base: float, tags: Array, knock_vec: Vector2, sid: Stri
 	return amount
 
 
-## Boss 护体罡气：罡气期间只受一半伤害，并消耗罡气（催动攻击消耗 ×3）；罡气被打破后虚弱一段时间，受伤加成。
+## Boss 护体罡气：罡气期间减伤 30%，并消耗罡气（催动攻击消耗 ×3）；罡气被打破后虚弱 8 秒（受伤 ×2），冷却 60 秒后以「聚气凝罡」招式重聚。
 func _boss_guard(e: Enemy, amount: float, emp: bool) -> float:
 	if e.weak_t > 0.0:
 		return amount * Data.T("break_dmg")
