@@ -37,6 +37,9 @@ func _ready() -> void:
 
 
 func _load_config() -> void:
+	if OS.has_feature("steam"):
+		api_url = ""
+		return
 	var path := "res://data/config.json"
 	if FileAccess.file_exists(path):
 		var json := JSON.new()

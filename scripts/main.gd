@@ -176,6 +176,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		Settings.gamepad_mode = true
 	elif (event is InputEventKey and event.pressed) or (event is InputEventMouseButton and event.pressed):
 		Settings.gamepad_mode = false
+	if Settings.is_desktop() and event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_F11 or (event.alt_pressed and (event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER)):
+			var cur_dm := str(Settings.get_val("display_mode"))
+			Settings.set_val("display_mode", "windowed" if cur_dm != "windowed" else "borderless")
+			get_viewport().set_input_as_handled()
+			return
 	match state:
 		State.CHARS:
 			if event.is_action_pressed("ui_left"):

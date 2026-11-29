@@ -71,7 +71,9 @@ static func apply_all() -> void:
 		_apply_bus("Master", vm, 0.0)
 		_apply_bus("Music", vb, 0.0)
 		_apply_bus("SFX", vs, -2.0)
-		Bgm.enabled = vb > 0.01
+		var want_bgm := vb > 0.01
+		if want_bgm != Bgm.enabled:
+			Bgm.set_enabled(want_bgm)
 		Sfx.enabled = vs > 0.01
 	if is_desktop() and DisplayServer.get_name() != "headless":
 		var mode := str(get_val("display_mode"))

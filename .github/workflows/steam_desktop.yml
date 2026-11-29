@@ -1,0 +1,42 @@
+# 手动触发构建 Steam PC 桌面版安装包（Windows x64 + Linux / SteamOS x64）。
+# 产物会自动启用 custom_features="steam"（零登录门槛、离线直进竹溪村），可在 Actions 页面直接下载 .zip。
+name: Build Steam Desktop (Windows & Linux)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build_desktop:
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.4.1
+    steps:
+      - uses: actions/checkout@v4
+      - name: 安装导出模板并跑无头测试
+        run: |
+          mkdir -p ~/.local/share/godot/export_templates
+          cp -r /root/.local/share/godot/export_templates/. ~/.local/share/godot/export_templates/
+          godot --headless --path . --import || true
+          godot --headless --path . res://tests/sim_test.tscn
+      - name: 导出 Windows x64 (Steam)
+        run: |
+          mkdir -p export/windows
+          godot --headless --path . --export-release "Windows Desktop" export/windows/WuxiaSurvivor.exe
+      - name: 导出 Linux / SteamOS x64 (Steam)
+        run: |
+          mkdir -p export/linux
+          godot --headless --path . --export-release "Linux" export/linux/WuxiaSurvivor.x86_64
+          chmod +x export/linux/WuxiaSurvivor.x86_64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WuxiaSurvivor-Windows-x64
+          path: export/windows/
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WuxiaSurvivor-Linux-x64
+          path: export/linux/
+          retention-days: 14
