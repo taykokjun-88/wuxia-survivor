@@ -1689,7 +1689,7 @@ func _char_sheet_tabs(active: String) -> HBoxContainer:
 	]
 	for sp in specs:
 		var k: String = sp[0]
-		var b := _button(str(sp[1]), Vector2(210, 40), 17)
+		var b := _button(str(sp[1]), Vector2(204, 34), 16)
 		b.toggle_mode = true
 		b.button_pressed = (active == k)
 		if active == k:
@@ -1887,15 +1887,14 @@ func _build_talents() -> void:
 	var pb := _panel_box()
 	talents_panel = pb[0]
 	var box: VBoxContainer = pb[1]
-	box.add_theme_constant_override("separation", 8)
+	box.add_theme_constant_override("separation", 4)
 	var level := Meta.level_of(Save.meta_exp())
-	box.add_child(_char_sheet_tabs("talents"))
 	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 24)
+	top.add_theme_constant_override("separation", 18)
 	top.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_child(top)
-	top.add_child(_label("门派天赋", 26, Color("#ffe8a3")))
-	talents_info_points = _label("", 18)
+	top.add_child(_char_sheet_tabs("talents"))
+	talents_info_points = _label("", 15, Color("#9ad0a0"))
 	talents_info_points.add_theme_constant_override("outline_size", 3)
 	talents_info_points.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	top.add_child(talents_info_points)
@@ -1909,21 +1908,21 @@ func _build_talents() -> void:
 	box.add_child(tree)
 	talents_tree = tree
 	var info_panel := PanelContainer.new()
-	info_panel.custom_minimum_size = Vector2(tsize.x, 66)
+	info_panel.custom_minimum_size = Vector2(tsize.x, 52)
 	var isb := StyleBoxFlat.new()
 	isb.bg_color = Color(0.06, 0.05, 0.04, 0.96)
 	isb.border_color = Color("#b89452")
 	isb.set_border_width_all(2)
 	isb.set_corner_radius_all(6)
-	isb.content_margin_left = 16
-	isb.content_margin_right = 16
-	isb.content_margin_top = 8
-	isb.content_margin_bottom = 8
+	isb.content_margin_left = 14
+	isb.content_margin_right = 14
+	isb.content_margin_top = 4
+	isb.content_margin_bottom = 4
 	info_panel.add_theme_stylebox_override("panel", isb)
 	box.add_child(info_panel)
 	talents_info_node = Label.new()
 	talents_info_node.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	talents_info_node.add_theme_font_size_override("font_size", 17)
+	talents_info_node.add_theme_font_size_override("font_size", 15)
 	talents_info_node.add_theme_color_override("font_color", Color("#fff9eb"))
 	talents_info_node.add_theme_constant_override("outline_size", 2)
 	talents_info_node.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
@@ -1931,15 +1930,15 @@ func _build_talents() -> void:
 	talents_info_node.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	info_panel.add_child(talents_info_node)
 	var bottom := HBoxContainer.new()
-	bottom.add_theme_constant_override("separation", 14)
+	bottom.add_theme_constant_override("separation", 12)
 	bottom.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_child(bottom)
-	talents_status = _label("", 16, Color("#e6dec8"))
+	talents_status = _label("", 15, Color("#e6dec8"))
 	talents_status.add_theme_constant_override("outline_size", 2)
 	talents_status.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
-	talents_status.custom_minimum_size = Vector2(280, 22)
+	talents_status.custom_minimum_size = Vector2(240, 20)
 	bottom.add_child(talents_status)
-	var reset := _button("全部重置", Vector2(130, 42), 18)
+	var reset := _button("全部重置", Vector2(126, 38), 16)
 	reset.pressed.connect(func():
 		tree.work.clear()
 		tree.changed.emit()
@@ -1947,11 +1946,11 @@ func _build_talents() -> void:
 	var minus := CheckButton.new()
 	minus.text = "减点模式"
 	minus.focus_mode = Control.FOCUS_NONE
-	minus.add_theme_font_size_override("font_size", 16)
+	minus.add_theme_font_size_override("font_size", 15)
 	minus.toggled.connect(func(on: bool): tree.remove_mode = on)
-	var save := _button("保存", Vector2(150, 42), 22)
+	var save := _button("保存天赋", Vector2(148, 38), 19)
 	save.pressed.connect(func(): talents_saved.emit(tree.work.duplicate()))
-	var cancel := _button("返回  [Esc]", Vector2(150, 42), 18)
+	var cancel := _button("返回  [Esc]", Vector2(142, 38), 16)
 	cancel.pressed.connect(func(): modal_closed.emit())
 	bottom.add_child(reset)
 	bottom.add_child(minus)
@@ -1970,9 +1969,9 @@ func _talents_refresh() -> void:
 	var sc := Save.school()
 	var free_pts := Talents.total_points(level) - Talents.spent(work, sc)
 	if Talents.has_tree(sc):
-		talents_info_points.text = "可用天赋点 %d　（局外等级 %d × 每级 %d 点 = %d 点；三系共 150 点容量，满级最多 99 点，点满后出现第 100 点「极意」）" % [free_pts, level, int(Data.talents["per_level"]), Talents.total_points(level)]
+		talents_info_points.text = "可用天赋点：%d / %d（满 99 点开极意）" % [free_pts, Talents.total_points(level)]
 	else:
-		talents_info_points.text = "可用天赋点 %d　（局外等级 %d × 每级 %d 点 = %d 点；三系各 33 点，点满 99 点后出现第 100 点「极」）" % [free_pts, level, int(Data.talents["per_level"]), Talents.total_points(level)]
+		talents_info_points.text = "可用天赋点：%d / %d（满 99 点开极）" % [free_pts, Talents.total_points(level)]
 	talents_info_points.add_theme_color_override("font_color", Color("#9ad0a0") if free_pts > 0 else Color("#cfc6ae"))
 	talents_info_node.text = talents_tree.info_text(talents_tree.hover_id)
 
