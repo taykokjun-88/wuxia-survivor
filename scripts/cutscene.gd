@@ -74,7 +74,7 @@ func _load_slide_tex(base_path: String) -> Texture2D:
 		return _tex_cache[base_path]
 	var tex: Texture2D = null
 	for ext in ["", ".jpg", ".png", ".webp"]:
-		var p := base_path + ext
+		var p: String = base_path + str(ext)
 		if ResourceLoader.exists(p):
 			tex = load(p) as Texture2D
 			break
@@ -272,8 +272,8 @@ func _draw_cutscene() -> void:
 	_root.draw_line(Vector2(0.0, BAR_H * 0.75), Vector2(sz.x, BAR_H * 0.75), Color("#c9a227", 0.42), 1.2)
 	_root.draw_line(Vector2(0.0, sz.y - BAR_H * 1.48), Vector2(sz.x, sz.y - BAR_H * 1.48), Color("#c9a227", 0.55), 1.4)
 
-	var font := Data.font_regular
-	var bold := Data.font_bold if Data.font_bold != null else font
+	var font: Font = ThemeDB.fallback_font
+	var bold: Font = Data.font_bold if Data.font_bold != null else font
 
 	# 左上章节铭文 + 右上跳过提示
 	var title := str(s.get("title", ""))
