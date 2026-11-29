@@ -903,8 +903,10 @@ func _talk(npc: Dictionary) -> void:
 				{"label": "告辞", "action": "close"}]
 		"sage":
 			opts = [{"label": "翻阅江湖手札（玩法 / 招式 / 心法 / 轻功）", "action": "guide"}, {"label": "告辞", "action": "close"}]
-			if Save.story_flag("feat_lingshe_trial") and not Save.has_qinggong("lingshe"):
-				opts.push_front({"label": "【隐藏奇遇】三破强敌 · 游蛇残谱", "action": "story_qg_lingshe"})
+			if Save.has_qinggong("lingshe") and Save.story_flag("feat_tongren_perfect") and not Save.has_qinggong("youlong"):
+				opts.push_front({"label": "【隐藏奇遇】彻破十八阵 · 游蛇化龙（升级「游龙戏凤」）", "action": "story_qg_youlong"})
+			elif Save.story_flag("feat_lingshe_trial") and not Save.has_qinggong("lingshe") and not Save.has_qinggong("youlong"):
+				opts.push_front({"label": "【隐藏奇遇】无伤三破 · 游蛇残谱", "action": "story_qg_lingshe"})
 		_:
 			opts = [{"label": "告辞", "action": "close"}]
 	_dlg(npc, greet, opts)
@@ -993,8 +995,15 @@ func _on_dialog_option(i: int) -> void:
 			hud.sel_qg = "lingshe"
 			Sfx.play("ui_confirm", 0.04, -2.0)
 			_dlg(dialog_npc,
-				"茶馆老包神秘一笑，从茶案暗格取出一卷泛黄蛇皮残谱：\n\n「你既已闯过赤焰巅，这门失传百年的「游蛇巧步」便托付于你！此身法灵动诡变，冷却仅 1 秒、极省内力，更能凭本能闪避三成来袭杀招——出征时便可施展！」",
+				"茶馆老包拍案叫绝，从茶案暗格取出一卷泛黄蛇皮残谱：\n\n「单局破尽三名头目罡气且毫发无伤，足见你身法已入微！这门失传的「游蛇巧步」赠予你——冷却 3 秒、极省内力，更能凭本能闪避一成来袭杀招。若日后你能完整破解少林十八金银铜人阵，老夫还有后半卷「化龙篇」相授！」",
 				[{"label": "多谢老前辈厚赐！（已习得「游蛇巧步」）", "action": "close"}])
+		"story_qg_youlong":
+			Save.unlock_qinggong("youlong")
+			hud.sel_qg = "youlong"
+			Sfx.play("ui_confirm", 0.04, -2.0)
+			_dlg(dialog_npc,
+				"茶馆老包双目精光大盛，将珍藏多年的金丝龙凤步谱交到你手中：\n\n「铜、银、金三阵佛印尽碎，你竟真的彻破了少林十八金银铜人阵！今日「游蛇巧步」正式升华为绝世轻功「游龙戏凤」——冷却骤缩至 1.2 秒、闪避提升至三成，从此万军丛中来去自如！」",
+				[{"label": "游蛇化龙，多谢前辈成全！（已升级「游龙戏凤」）", "action": "close"}])
 		"story_qg_suodi":
 			Save.unlock_qinggong("suodi")
 			hud.sel_qg = "suodi"

@@ -1969,34 +1969,34 @@
   "qinggong": {
     "dash": {
       "name": "冲刺",
-      "desc": "基础短距位突｜内力消耗大、冷却较长（武馆可研习进阶轻功）",
+      "desc": "基础短距位突｜内力消耗大、冷却 4.5 秒（武馆可研习进阶轻功）",
       "unlock": "default",
       "charges": 1,
       "dash_time": 0.11,
       "dash_speed": 900,
-      "cd": 2.4,
+      "cd": 4.5,
       "cost": 36
     },
     "feiyan": {
       "name": "掠瓦穿檐",
-      "desc": "可连续位突 2 段｜冷却 1.2 秒、中等内力消耗",
+      "desc": "可连续位突 2 段｜冷却 3.5 秒、中等内力消耗",
       "unlock": "dojo",
       "cost_silver": 600,
       "charges": 2,
       "dash_time": 0.16,
       "dash_speed": 1180,
-      "cd": 1.2,
+      "cd": 3.5,
       "cost": 22
     },
     "tashue": {
       "name": "履雪无踪",
-      "desc": "移速 +15%｜位突后 1.2 秒隐身脱仇，冷却 1.3 秒",
+      "desc": "移速 +15%｜位突后 1.2 秒隐身脱仇，冷却 3.8 秒",
       "unlock": "dojo",
       "cost_silver": 900,
       "charges": 1,
       "dash_time": 0.18,
       "dash_speed": 1220,
-      "cd": 1.3,
+      "cd": 3.8,
       "cost": 24,
       "stats": {
         "speed_pct": 0.15
@@ -2005,13 +2005,13 @@
     },
     "yufeng": {
       "name": "乘风掠影",
-      "desc": "位突后 3 秒移速 +40%、回内 +50%｜冷却 1.4 秒",
+      "desc": "位突后 3 秒移速 +40%、回内 +50%｜冷却 4.0 秒",
       "unlock": "dojo",
       "cost_silver": 1200,
       "charges": 1,
       "dash_time": 0.18,
       "dash_speed": 1220,
-      "cd": 1.4,
+      "cd": 4.0,
       "cost": 24,
       "buff_time": 3.0,
       "buff_speed": 0.4,
@@ -2019,18 +2019,34 @@
     },
     "lingshe": {
       "name": "游蛇巧步",
-      "desc": "【隐藏绝学】灵巧位突｜30% 几率自动闪避，冷却 1 秒、低消耗",
+      "desc": "【隐藏绝学】灵巧位突｜10% 几率自动闪避，冷却 3 秒、低消耗（可进阶为游龙戏凤）",
       "unlock": "story",
-      "hint": "单局击破强敌罡气 3 次（或在少林古刹单局三震佛印金钟），触发奇遇后回村寻茶馆老包",
+      "hint": "单局内将全部 3 名精英头目均打破罡气至少 1 次，且全程未被头目击中，回村寻茶馆老包",
       "charges": 1,
       "dash_time": 0.14,
       "dash_speed": 1200,
-      "cd": 1.0,
+      "cd": 3.0,
+      "cost": 10,
+      "stats": {
+        "dodge_chance": 0.1
+      },
+      "dodge_cost": 6
+    },
+    "youlong": {
+      "name": "游龙戏凤",
+      "desc": "【游蛇巧步 · 终极进阶】灵巧位突｜30% 几率自动闪避，冷却 1.2 秒、低消耗",
+      "unlock": "evolve",
+      "evolves_from": "lingshe",
+      "hint": "已习得「游蛇巧步」后，在少林古刹完整破解十八金银铜人阵（铜/银/金三阵各碎佛印金钟），回村寻茶馆老包",
+      "charges": 1,
+      "dash_time": 0.15,
+      "dash_speed": 1240,
+      "cd": 1.2,
       "cost": 10,
       "stats": {
         "dodge_chance": 0.3
       },
-      "dodge_cost": 6
+      "dodge_cost": 5
     },
     "suodi": {
       "name": "缩步移形",

@@ -867,6 +867,8 @@ func unlocked_qinggong() -> Array:
 			var s := str(x)
 			if Data.qinggong.has(s) and not out.has(s):
 				out.append(s)
+	if out.has("youlong") and out.has("lingshe"):
+		out.erase("lingshe")
 	return out
 
 

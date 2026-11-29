@@ -3597,28 +3597,31 @@ func show_qg_shop(msg: String = "", is_err: bool = false) -> void:
 		row.add_child(btn)
 		cv.add_child(row_pc)
 
-	var h2 := _label("江湖奇遇 · 隐藏绝学（触发特定隐藏剧情习得）", 17, Color("#c898ff"))
+	var h2 := _label("江湖奇遇 · 隐藏绝学与终极进阶（触发特定隐藏剧情习得）", 17, Color("#c898ff"))
 	h2.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	cv.add_child(h2)
 	for qid in Data.qinggong:
 		var qd: Dictionary = Data.qinggong[qid]
-		if str(qd.get("unlock", "")) != "story":
+		var uk := str(qd.get("unlock", ""))
+		if uk != "story" and uk != "evolve":
 			continue
 		var qid_s := str(qid)
+		if qid_s == "lingshe" and Save.has_qinggong("youlong"):
+			continue
 		var owned := Save.has_qinggong(qid_s)
 		var row_pc := PanelContainer.new()
 		row_pc.add_theme_stylebox_override("panel", _loadout_card_style(
-			Color("#c898ff") if owned else Color(0.45, 0.38, 0.52, 0.55),
-			Color(0.12, 0.09, 0.16, 0.92) if owned else Color(0.07, 0.06, 0.09, 0.85), 1, 12, 7))
+			Color("#ffe066") if (owned and uk == "evolve") else (Color("#c898ff") if owned else Color(0.45, 0.38, 0.52, 0.55)),
+			Color(0.14, 0.10, 0.06, 0.94) if (owned and uk == "evolve") else (Color(0.12, 0.09, 0.16, 0.92) if owned else Color(0.07, 0.06, 0.09, 0.85)), 1, 12, 6))
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 12)
 		row_pc.add_child(row)
 		var iv := VBoxContainer.new()
 		iv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		iv.add_theme_constant_override("separation", 2)
-		var title_s := "%s　【已习得】" % str(qd["name"]) if owned else "？？？　【隐藏绝学 · 未习得】"
+		var title_s := "%s　【已习得】" % str(qd["name"]) if owned else ("？？？　【游蛇巧步 · 终极进阶】" if uk == "evolve" else "？？？　【隐藏绝学 · 未习得】")
 		var desc_s := str(qd["desc"]) if owned else ("奇遇线索：" + str(qd.get("hint", "在江湖历练中探寻隐秘奇遇")))
-		var nl := _label(title_s, 15, Color("#e4c2ff") if owned else Color("#9e94ad"))
+		var nl := _label(title_s, 15, Color("#ffe47a") if (owned and uk == "evolve") else (Color("#e4c2ff") if owned else Color("#9e94ad")))
 		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		iv.add_child(nl)
 		var dl := _label(desc_s, 13, Color("#dfd6be") if owned else Color("#8f869e"))

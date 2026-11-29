@@ -134,6 +134,8 @@ static func _in_circle(w: GameWorld, c: Vector2, r: float) -> bool:
 
 static func _hurt(w: GameWorld, e: Enemy, dmg: float) -> void:
 	if w.invuln <= 0.0:
+		if e.is_boss and not e.is_final:
+			w.mini_hit_player = true
 		w._hurt(dmg * _mult(e))
 
 
@@ -176,9 +178,10 @@ static func _knock(w: GameWorld, from: Vector2, power: float) -> void:
 	w.player_knock = (v.normalized() if v.length() > 0.01 else Vector2.RIGHT) * power
 
 
-static func _shot(w: GameWorld, pos: Vector2, ang: float, spd: float, dmg: float, radius: float, kind: String, life: float = 3.5, cuttable: bool = false) -> void:
+static func _shot(w: GameWorld, pos: Vector2, ang: float, spd: float, dmg: float, radius: float, kind: String, life: float = 3.5, cuttable: bool = false, is_mini: bool = false) -> void:
 	var p := Projectile.new()
 	p.hostile = true
+	p.from_mini = is_mini
 	p.cuttable = cuttable
 	p.kind = kind
 	p.pos = pos
@@ -245,13 +248,13 @@ static func _cast(w: GameWorld, e: Enemy, dt: float, dir: Vector2) -> Vector2:
 				if _pk(e, id, d) == "dart":
 					Sfx.play("poison_dart", 0.05, -3.0)
 				for k in n:
-					_shot(w, e.pos, e.cast_dir.angle() + (k - (n - 1) * 0.5) * float(d["spread"]), float(d["speed"]), float(d["dmg"]) * _mult(e), 10.0, _pk(e, id, d))
+					_shot(w, e.pos, e.cast_dir.angle() + (k - (n - 1) * 0.5) * float(d["spread"]), float(d["speed"]), float(d["dmg"]) * _mult(e), 10.0, _pk(e, id, d), 3.5, false, e.is_boss and not e.is_final)
 				Sfx.play("enemy_ranged")
 		"palm":
 			var i2 := int(u / float(d["gap"]))
 			if e.cast_stage <= i2 and i2 < int(d["count"]):
 				e.cast_stage = i2 + 1
-				_shot(w, e.pos, (w.player_pos - e.pos).angle(), float(d["speed"]), float(d["dmg"]) * _mult(e), 14.0, str(d["kind"]), 3.0)
+				_shot(w, e.pos, (w.player_pos - e.pos).angle(), float(d["speed"]), float(d["dmg"]) * _mult(e), 14.0, str(d["kind"]), 3.0, false, e.is_boss and not e.is_final)
 				Sfx.play("enemy_ranged")
 		"blink", "backstab":
 			if e.cast_stage == 0:

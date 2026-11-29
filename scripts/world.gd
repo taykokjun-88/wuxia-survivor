@@ -174,6 +174,10 @@ var tr_bell_cd := 20.0
 var tr_shatter_t := 0.0              # 破阵「古钟震邪」剩余时间：全场敌军破甲易伤
 var tr_stacks := 0                   # 「破阵禅意」层数（0~5）：每层 +6% 伤害、+3% 移速
 var tr_broke_count := 0              # 本局击破阵眼次数
+var tr_phases_broken: Dictionary = {} # 本局已击碎佛印金钟的阶段（1=铜 / 2=银 / 3=金，全破触发彻破十八阵）
+var tr_finale_done := false
+var mini_broken: Dictionary = {}     # 本局已打破罡气的精英头目 type_id
+var mini_hit_player := false         # 本局是否曾被任意精英头目击中
 var tr_palm_t := 6.5
 var tr_palms: Array = []             # 三阶金阵：地面佛掌印预警 [{pos, r, t, dur}]
 var tr_chains: Array = []            # 二阶银阵：流光银人之间的银电佛链 [{a, b, cd}]
@@ -427,6 +431,10 @@ func start_run(p_starter: String = "chain_fist", p_qinggong: String = "tashue", 
 	tr_shatter_t = 0.0
 	tr_stacks = 0
 	tr_broke_count = 0
+	tr_phases_broken.clear()
+	tr_finale_done = false
+	mini_broken.clear()
+	mini_hit_player = false
 	tr_palm_t = float(tr_cfg.get("palm_cd", 6.5))
 	tr_palms.clear()
 	tr_chains.clear()
@@ -1747,6 +1755,8 @@ func _update_enemies(dt: float) -> void:
 		if e.stun <= 0.0 and d < e.radius + PLAYER_RADIUS and invuln <= 0.0:
 			if e.melee_t <= 0.0:
 				e.melee_t = MELEE_ANIM
+			if e.is_boss and not e.is_final:
+				mini_hit_player = true
 			_hurt(e.damage * e.atk_mul() * (e.gate_dmg if e.gate_t > 0.0 else 1.0))
 			if e.touch_slow > 0.0:
 				player_slow_t = maxf(player_slow_t, e.touch_slow)
@@ -2236,9 +2246,11 @@ func _boss_guard(e: Enemy, amount: float, emp: bool, bd: bool = false) -> float:
 		e.weak_t = Data.T("break_t")
 		e.guard_regen = Data.T("guard_regen_t")
 		break_count += 1
-		if break_count >= 3 and not Save.story_flag("feat_lingshe_trial"):
-			Save.mark_story_flag("feat_lingshe_trial")
-			banter_emitted.emit("江湖奇遇 · 破罡悟步", "单局三破强敌罡气，身法已臻化境！回竹溪村寻茶馆老包，似有失传「游蛇巧步」残谱相赠！", "res://assets/town/npc/sage.png", Color("#ffe47a"))
+		if e.is_boss and not e.is_final:
+			mini_broken[e.type_id] = true
+			if mini_broken.size() >= 3 and not mini_hit_player and not Save.story_flag("feat_lingshe_trial"):
+				Save.mark_story_flag("feat_lingshe_trial")
+				banter_emitted.emit("江湖奇遇 · 游蛇无伤", "单局破尽三名头目罡气且毫发无伤！身法已具游蛇之灵，回竹溪村寻茶馆老包可获传「游蛇巧步」！", "res://assets/town/npc/sage.png", Color("#ffe47a"))
 		if bd and st("t_podun") > 0.0:
 			stun_enemy(e, st("t_podun"))
 		Sfx.play("armor_break")
@@ -2404,6 +2416,8 @@ func _update_projectiles(dt: float) -> void:
 		if keep:
 			if p.hostile:
 				if invuln <= 0.0 and p.pos.distance_to(player_pos) < p.radius + PLAYER_RADIUS:
+					if p.from_mini:
+						mini_hit_player = true
 					_hurt(p.damage)
 					keep = false
 			else:
@@ -4729,10 +4743,26 @@ func _shatter_tr_bell() -> void:
 	tr_bell_cd = float(tr_cfg.get("interval", 45.0))
 	tr_shatter_t = 8.0
 	tr_broke_count += 1
+	if tr_phase >= 1 and tr_phase <= 3:
+		tr_phases_broken[tr_phase] = true
 	Save.mark_trial_stat("max_tr_broke", float(tr_broke_count))
-	if tr_broke_count >= 3 and not Save.story_flag("feat_lingshe_trial"):
-		Save.mark_story_flag("feat_lingshe_trial")
-		banter_emitted.emit("江湖奇遇 · 破阵悟步", "单局三震少林佛印金钟，步法灵动如游蛇！回竹溪村寻茶馆老包，似有失传「游蛇巧步」残谱相赠！", "res://assets/town/npc/sage.png", Color("#ffe47a"))
+	if tr_phases_broken.size() >= 3 and not tr_finale_done:
+		tr_finale_done = true
+		tr_stacks = int(tr_cfg.get("max_stacks", 5))
+		tr_chains.clear()
+		tr_palms.clear()
+		for b in bosses:
+			if b.alive and b.is_final:
+				b.defense *= 0.75
+		for e in enemies:
+			if e.alive and not e.is_prop:
+				stun_enemy(e, 4.0)
+		shake = maxf(shake, 16.0)
+		add_fx("ring", player_pos, 0.9, {"r0": 24.0, "r1": 460.0, "color": Color("#ffe066")})
+		add_fx("text", player_pos + Vector2(0, -135), 3.0, {"text": "十八金银铜阵 · 彻破！", "size": 46, "color": Color("#ffe888")})
+		if not Save.story_flag("feat_tongren_perfect"):
+			Save.mark_story_flag("feat_tongren_perfect")
+			banter_emitted.emit("江湖奇遇 · 彻破十八阵", "铜银金三阵佛印尽碎，十八金银铜人阵已被你彻破！回竹溪村寻茶馆老包，可将「游蛇巧步」升华为绝世轻功「游龙戏凤」！", "res://assets/town/npc/sage.png", Color("#ffe47a"))
 	tr_stacks = mini(int(tr_cfg.get("max_stacks", 5)), tr_stacks + 1)
 	var stun_r := float(tr_cfg.get("bell_r", 250.0)) * 2.2
 	for e in enemies:
