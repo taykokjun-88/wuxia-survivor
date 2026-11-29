@@ -560,24 +560,124 @@ class Dugu extends SkillBase:
 		combo_t = 0.09
 		wb_hits.clear()
 		w.dugu_combo_log.append(combo_total)
-		_combo_banner()
-		_pulse(_shi_label(), 1.0)
+		var first_label := _shi_label()
+		_combo_banner(first_label)
+		_pulse(first_label, 1.0)
 		return true
 
-	## 连击的醒目大字：二连击 / 四连击 / 九连击，越多越大越红，一眼就能看出
-	func _combo_banner() -> void:
+	## 各「变」专属主题色
+	func _shi_color(label: String) -> Color:
+		match label:
+			"分锋变": return Color("#5ce1ff")
+			"贯甲变": return Color("#ffb830")
+			"掠空变": return Color("#72d6ff")
+			"折锋变": return Color("#c084ff")
+			"滞步变": return Color("#8ceeff")
+			"震浪变": return Color("#ff7043")
+			"落矢变": return Color("#5ee89a")
+			"化劲变": return Color("#38f0d0")
+			_: return Color("#ff3355")
+
+	## 连击醒目大字与连击光影爆发：XX变·二连击 / XX变·四连击 / 九变归一·九连击
+	func _combo_banner(shi_label: String) -> void:
 		if combo_total < 2:
 			return
-		var txt := {2: "二连击", 4: "四连击！", 9: "九连击！！！"}[combo_total] as String
-		var size := {2: 36, 4: 46, 9: 62}[combo_total] as int
-		var col: Color = {2: Color("#ffb347"), 4: Color("#ff6a3d"), 9: Color("#ff2d55")}[combo_total]
-		w.add_fx("text", w.player_pos + Vector2(0, -78 - (combo_total / 3) * 8), 1.1, {"text": txt, "size": size, "color": col})
-		if combo_total >= 4:
-			w.shake = maxf(w.shake, 3.0 if combo_total == 4 else 8.0)
-			w.add_fx("ring", w.player_pos, 0.5, {"r0": 10.0, "r1": pulse_radius() * 1.4, "color": col})
+		var R := pulse_radius()
+		var sc := _shi_color(shi_label)
+		var txt := ""
+		var size := 34
+		var col := sc
+		if combo_total >= 9:
+			txt = "九变归一·九连击！！！"
+			size = 58
+			col = Color("#ff2d55")
+			w.shake = maxf(w.shake, 8.5)
+			w.add_fx("ring", w.player_pos, 0.55, {"r0": 14.0, "r1": R * 1.75, "color": Color("#ff2d55")})
+			w.add_fx("ring", w.player_pos, 0.45, {"r0": 8.0, "r1": R * 1.30, "color": Color("#ffe066")})
+			for k in 9:
+				var an := TAU * float(k) / 9.0 + w.time
+				w.add_fx("ray", w.player_pos, 0.36, {"to": w.player_pos + Vector2.from_angle(an) * (R * 1.35), "width": 14.0, "color": Color("#ffe066") if k % 2 == 0 else Color("#ff3355")})
+		elif combo_total >= 4:
+			txt = "%s·四连击！" % shi_label
+			size = 44
+			col = sc.lerp(Color("#ff8c42"), 0.35)
+			w.shake = maxf(w.shake, 3.8)
+			w.add_fx("ring", w.player_pos, 0.48, {"r0": 12.0, "r1": R * 1.45, "color": col})
+			for k in 4:
+				var an := w.facing.angle() + TAU * float(k) / 4.0 + 0.35
+				w.add_fx("ray", w.player_pos, 0.28, {"to": w.player_pos + Vector2.from_angle(an) * (R * 1.15), "width": 12.0, "color": sc})
+		else:
+			txt = "%s·二连击" % shi_label
+			size = 34
+			col = sc.lerp(Color("#ffd866"), 0.30)
+			w.add_fx("ring", w.player_pos, 0.36, {"r0": 16.0, "r1": R * 1.18, "color": col})
+			w.add_fx("slash", w.player_pos, 0.24, {"angle": w.facing.angle() + PI, "arc": 2.1, "r": R * 0.92, "heavy": false, "color": col})
+		w.add_fx("text", w.player_pos + Vector2(0, -78 - mini(combo_total, 9) / 3 * 8), 1.15, {"text": txt, "size": size, "color": col})
+
+	## 九变各异的专属剑光光影特效
+	func _shi_vfx(label: String, R: float) -> Color:
+		var c := _shi_color(label)
+		var base_a := w.facing.angle() + float(combo_idx) * 0.65
+		match label:
+			"分锋变":
+				# 十字交错双剑弧 + 银青分锋剑芒
+				w.add_fx("slash", w.player_pos, 0.24, {"angle": base_a + 0.65, "arc": 2.4, "r": R * 0.90, "heavy": true, "color": c})
+				w.add_fx("slash", w.player_pos, 0.24, {"angle": base_a - 0.65, "arc": 2.4, "r": R * 0.90, "heavy": true, "color": Color("#e8fbff")})
+				w.add_fx("ray", w.player_pos - Vector2.from_angle(base_a) * (R * 0.7), 0.20, {"to": w.player_pos + Vector2.from_angle(base_a) * (R * 0.95), "width": 12.0, "color": c})
+			"贯甲变":
+				# 熔金重压双震环 + 贯甲破锋强光束
+				w.add_fx("ring", w.player_pos, 0.32, {"r0": 14.0, "r1": R * 1.05, "color": c})
+				w.add_fx("ring", w.player_pos, 0.22, {"r0": R * 0.75, "r1": 18.0, "color": Color("#fff0b3")})
+				w.add_fx("ray", w.player_pos, 0.24, {"to": w.player_pos + Vector2.from_angle(base_a) * (R * 1.10), "width": 20.0, "color": c})
+			"掠空变":
+				# 苍穹满月风刃 + 三道旋风掠影
+				w.add_fx("ring", w.player_pos, 0.30, {"r0": 20.0, "r1": R, "color": c, "vfx": "burst_wind"})
+				w.add_fx("slash", w.player_pos, 0.26, {"angle": base_a, "arc": TAU * 0.92, "r": R * 0.95, "heavy": false, "color": c})
+				for k in 3:
+					var an := base_a + TAU * float(k) / 3.0
+					w.add_fx("ray", w.player_pos + Vector2.from_angle(an) * 20.0, 0.22, {"to": w.player_pos + Vector2.from_angle(an + 0.5) * (R * 0.95), "width": 9.0, "color": c})
+			"折锋变":
+				# 紫电折光四向剑芒 + 雷光波纹
+				w.add_fx("ring", w.player_pos, 0.28, {"r0": 16.0, "r1": R * 0.96, "color": c})
+				for k in 4:
+					var an := base_a + float(k) * (PI * 0.5) + 0.25
+					var mid := w.player_pos + Vector2.from_angle(an) * (R * 0.55)
+					var tip := mid + Vector2.from_angle(an + 0.75) * (R * 0.55)
+					w.add_fx("ray", w.player_pos, 0.22, {"to": mid, "width": 10.0, "color": c})
+					w.add_fx("ray", mid, 0.22, {"to": tip, "width": 8.0, "color": Color("#eedbff")})
+			"滞步变":
+				# 寒霜冰环 + 六芒霜花晶点
+				w.add_fx("ring", w.player_pos, 0.36, {"r0": 12.0, "r1": R * 1.02, "color": c})
+				for k in 6:
+					var an := base_a + TAU * float(k) / 6.0
+					w.add_fx("ring", w.player_pos + Vector2.from_angle(an) * (R * 0.65), 0.30, {"r0": 4.0, "r1": 22.0, "color": c})
+			"震浪变":
+				# 赤橙三重同心震浪 + 中心烈光
+				w.add_fx("splat", w.player_pos, 0.26, {"r": R * 0.45, "color": c})
+				w.add_fx("ring", w.player_pos, 0.26, {"r0": 10.0, "r1": R * 0.68, "color": Color("#ffe082")})
+				w.add_fx("ring", w.player_pos, 0.34, {"r0": 18.0, "r1": R * 1.05, "color": c})
+				w.add_fx("ring", w.player_pos, 0.42, {"r0": 26.0, "r1": R * 1.24, "color": Color("#ff3d2e")})
+			"落矢变":
+				# 翠玉双弧御箭莲华 + 内守光环
+				w.add_fx("slash", w.player_pos, 0.26, {"angle": base_a, "arc": 2.2, "r": R * 0.92, "heavy": true, "color": c})
+				w.add_fx("slash", w.player_pos, 0.26, {"angle": base_a + PI, "arc": 2.2, "r": R * 0.92, "heavy": true, "color": c})
+				w.add_fx("ring", w.player_pos, 0.30, {"r0": R * 0.40, "r1": R * 0.98, "color": Color("#b8ffd6")})
+			"化劲变":
+				# 碧金太极双旋光弧 + 化劲灵环
+				w.add_fx("slash", w.player_pos, 0.28, {"angle": base_a, "arc": 2.8, "r": R * 0.88, "heavy": true, "color": c})
+				w.add_fx("slash", w.player_pos, 0.28, {"angle": base_a + PI, "arc": 2.8, "r": R * 0.72, "heavy": false, "color": Color("#ffd866")})
+				w.add_fx("ring", w.player_pos, 0.30, {"r0": 16.0, "r1": R * 0.96, "color": c})
+			_:
+				# 总纲变：绯红耀金双环 + 六道放射剑光
+				w.add_fx("ring", w.player_pos, 0.34, {"r0": 16.0, "r1": R * 1.08, "color": c})
+				w.add_fx("ring", w.player_pos, 0.28, {"r0": 8.0, "r1": R * 0.78, "color": Color("#ffe066")})
+				for k in 6:
+					var an := base_a + TAU * float(k) / 6.0
+					w.add_fx("ray", w.player_pos, 0.24, {"to": w.player_pos + Vector2.from_angle(an) * (R * 1.02), "width": 11.0, "color": Color("#ffe066") if k % 2 == 0 else c})
+		return c
 
 	func _shi_label() -> String:
-		if combo_total == 9:
+		if combo_total >= 9:
 			return TRUE_NAMES[combo_idx % 9]
 		var learned: Array = w.shi.keys()
 		if learned.is_empty():
@@ -592,7 +692,7 @@ class Dugu extends SkillBase:
 		w.play_anim("true_thrust", 0.2)
 		Sfx.play_skill("dugu", 1 + combo_idx)
 		_cut_in(w.player_pos, R * 1.25 + Data.T("dugu_cut_lv") * L("po_arrow"))
-		w.add_fx("ring", w.player_pos, 0.3, {"r0": 20.0, "r1": R, "color": SwordSkills.SWORD_BLUE, "vfx": "burst_wind"})
+		var vcol := _shi_vfx(label, R)
 		w.fx_slash(w.player_pos, w.facing.angle(), R * 0.8, TAU * 0.9, true)
 		var first: Enemy = null
 		for e in w._query(w.player_pos, R + 30.0):
@@ -609,7 +709,7 @@ class Dugu extends SkillBase:
 		for i in mini(3, L("po_jian") / 3):
 			var Ri := R * (1.0 + 0.16 * (i + 1))
 			w.area_hit_raw(w.player_pos, Ri, dmg * 0.35, tags(), id, 160.0, 0.0, false, true)
-			w.add_fx("ring", w.player_pos, 0.35 + 0.05 * i, {"r0": R * 0.6, "r1": Ri, "color": SwordSkills.SWORD_BLUE})
+			w.add_fx("ring", w.player_pos, 0.35 + 0.05 * i, {"r0": R * 0.6, "r1": Ri, "color": vcol})
 		if first != null:
-			w.add_fx("text", first.pos + Vector2(0, -first.radius - 34), 0.9, {"text": label, "size": 26, "color": GameWorld.VERMILION})
+			w.add_fx("text", first.pos + Vector2(0, -first.radius - 34), 0.9, {"text": label, "size": 26, "color": vcol})
 			_chain_effects(first, dmg, vuln)
