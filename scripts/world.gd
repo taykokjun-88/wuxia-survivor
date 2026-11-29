@@ -2568,6 +2568,7 @@ func _update_pills(dt: float) -> void:
 			var frac := Data.T("pill_large") if pl["kind"] == "large" else Data.T("pill_small")
 			var heal := st("max_hp") * frac
 			hp = minf(st("max_hp"), hp + heal)
+			Sfx.play("pickup_heal")
 			add_fx("text", player_pos + Vector2(0, -34), 1.0, {"text": "%s +%d" % ["大还丹" if pl["kind"] == "large" else "小还丹", int(heal)], "size": 20, "color": VERMILION})
 			pills.remove_at(i)
 			continue
@@ -4697,7 +4698,7 @@ func _shatter_tr_bell() -> void:
 	add_fx("ring", tr_bell_pos, 0.65, {"r0": 24.0, "r1": stun_r, "color": Color("#ffe066", 0.95)})
 	add_fx("text", player_pos + Vector2(0, -104), 2.0, {"text": "★ 古钟震邪！破甲 8 秒 · 禅意 %d 层" % tr_stacks, "size": 26, "color": Color("#ffe47a")})
 	shake = maxf(shake, 8.0)
-	Sfx.play("boss_bell")
+	Sfx.play("bell_ring")
 
 
 func _draw_tongren() -> void:

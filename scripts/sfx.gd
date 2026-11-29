@@ -63,7 +63,7 @@ const RULES := {
 	"block_staff": [140, 1, 2, -5.0, "fb"], "block_swing": [180, 1, 2, -6.5, "fb"], "sp_thrust": [150, 1, 1, -8.5, "cast"], "sp_multi": [180, 1, 2, -8.5, "cast"], "sp_pierce": [240, 1, 3, -6.5, "cast"], "sp_staff_heavy": [200, 1, 2, -7.5, "cast"],
 	"sp_staff_sweep": [220, 1, 2, -7.5, "cast"], "sp_dragon": [420, 1, 4, -5.0, "cast"], "bagua_shift": [1500, 1, 4, -3.0, "evt"], "bagua_bad": [1100, 1, 1, -9.0, "amb"], "xiao_note": [800, 1, 3, -4.5, "evt"], "bell_ring": [600, 1, 3, -4.5, "evt"],
 	"peach_petal": [450, 1, 2, -8.0, "amb"], "poison_dart": [200, 1, 0, -11.0, "amb"],
-	"gear_upgrade": [300, 1, 3, -2.0, "ui"], "gear_fail": [300, 1, 3, -2.0, "ui"], "win_jingle": [2000, 1, 5, -1.0, "evt"], "lose_jingle": [2000, 1, 5, -1.0, "evt"],
+	"gear_upgrade": [300, 1, 3, -2.0, "ui"], "gear_fail": [300, 1, 3, -2.0, "ui"], "pickup_heal": [220, 1, 3, -4.0, "fb"], "win_jingle": [2000, 1, 5, -1.0, "evt"], "lose_jingle": [2000, 1, 5, -1.0, "evt"],
 }
 
 # 全局分类并发与节流：[category_cooldown_ms, category_max_voices]
