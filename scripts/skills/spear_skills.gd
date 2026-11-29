@@ -177,29 +177,32 @@ class Meihua extends Base:
 		return true
 
 
-## 白马银枪：冲刺突刺，贯穿路径
+## 白马银枪：原地释放一道白马幻影向前冲刺一小段距离，击退路径上的敌人并在终点小范围爆炸
 class Baima extends Base:
 	func fire() -> bool:
-		var reach := p("reach") * (1.5 if empowered else 1.0)
-		var t := w.nearest_enemy(reach + 120.0)
+		var reach := p("reach") * (1.4 if empowered else 1.0)
+		var t := w.nearest_enemy(reach + 100.0)
 		if t == null:
 			return false
 		var dir := (t.pos - w.player_pos).normalized()
 		if breakthrough(dir) or wide_sweep():
 			return true
-		var dist := clampf(w.player_pos.distance_to(t.pos) + 70.0, 120.0, reach)
+		var dist := clampf(w.player_pos.distance_to(t.pos) + 50.0, 120.0, reach)
 		var start := w.player_pos
-		w.invuln = maxf(w.invuln, 0.25)
-		line_hit(start, dir, dist, p("width"), p("damage"), p("knock"), 1.2, false)
-		w.player_pos += dir * dist
-		beam_fx("fx_baima_dash", start, w.player_pos, 38.0, Color("#eaf2ff"), 1.4)
-		if int(w.st("t_yiqi")) > 0:                            # 一骑绝尘：冲刺路径留下 2 秒枪痕
+		var end_pos := start + dir * dist
+		# 路径上的敌人受伤并被强力击退
+		line_hit(start, dir, dist, p("width"), p("damage"), p("knock") * 1.6, 1.2, false)
+		w.add_fx("horse_dash", start, 0.34, {"to": end_pos, "color": Color("#eaf4ff")})
+		if int(w.st("t_yiqi")) > 0:                            # 一骑绝尘：白马冲刺路径留下 2 秒枪痕
 			for k in 4:
 				w.add_zone({"kind": "crack", "skill": self, "pos": start + dir * dist * float(k) / 3.0, "r": 55.0, "t": 0.0, "life": 2.0, "tick": 0.0, "dmg": p("damage") * 0.25})
-		if enhanced():                                       # 银龙探海：终点炸开一圈枪气
-			var r := ev(110.0, 135.0, 160.0)
-			w.area_hit(self, w.player_pos, r, p("damage") * ev(0.8, 1.0, 1.2), 200.0)
-			w.add_fx("ring", w.player_pos, 0.35, {"r0": 12.0, "r1": r, "color": Color("#eaf2ff")})
+		# 终点小范围爆炸（银龙探海进一步放大范围与伤害）
+		var boom_r := ev(125.0, 150.0, 175.0) if enhanced() else 85.0
+		var boom_dmg := p("damage") * (ev(1.0, 1.2, 1.4) if enhanced() else 0.75)
+		w.area_hit(self, end_pos, boom_r, boom_dmg, 190.0)
+		w.add_fx("ring", end_pos, 0.36, {"r0": 12.0, "r1": boom_r, "color": Color("#eaf4ff")})
+		w.add_fx("splat", end_pos, 0.28, {"r": boom_r * 0.55, "color": Color("#cfe6ff")})
+		w.shake = maxf(w.shake, 4.5)
 		return true
 
 
@@ -340,24 +343,26 @@ class PanLong extends Base:
 		w.shake = maxf(w.shake, 8.0)
 
 
-## 翠竹巧拨棒：点地绊腿，扇形内敌人被绊倒（定身）并露出破绽
+## 翠竹巧拨棒：中距离前方扇形扫击绊腿，扇形内敌人被绊倒（定身）并露出破绽
 class Dagou extends Base:
 	func fire() -> bool:
 		var reach := p("reach")
-		var t := w.nearest_enemy(reach + 30.0)
+		var t := w.nearest_enemy(reach + 40.0)
 		if t == null:
 			return false
 		var a := (t.pos - w.player_pos).angle()
 		if wide_sweep():
 			return true
+		var dir := Vector2.from_angle(a)
+		var arc := float(def["arc"])
 		var st := p("stun") * (ev(1.3, 1.5, 1.7) if enhanced() else 1.0) * (2.0 if empowered else 1.0)
-		w.fx_slash(w.player_pos, a, reach, float(def["arc"]), false, fxid("slash"))
-		fan_hit(w.player_pos, a, float(def["arc"]) * 0.5, reach, p("damage"), p("knock"), st, 0.2, false)
-		if int(w.st("t_dagouzhen")) > 0:                       # 打狗阵：身周一圈再绊一次
-			for e in w._query(w.player_pos, reach * 0.9):
-				if e.alive and not e.is_boss and e.pos.distance_to(w.player_pos) < reach * 0.9 + e.radius:
-					e.stun = maxf(e.stun, st * 0.7)
-			w.add_fx("ring", w.player_pos, 0.35, {"r0": 15.0, "r1": reach * 0.9, "color": Color("#9ad8a0")})
+		# 中距离定向翠绿扇形扫击（视觉与判定均朝目标方向前伸，不再环绕自身）
+		w.add_fx("slash", w.player_pos, 0.30, {"angle": a, "r": reach, "arc": arc, "heavy": true, "color": Color("#55e088")})
+		w.add_fx("slash", w.player_pos + dir * 22.0, 0.24, {"angle": a, "r": reach * 0.78, "arc": arc * 0.9, "heavy": false, "color": Color("#b8ffd0")})
+		fan_hit(w.player_pos, a, arc * 0.5, reach, p("damage"), p("knock"), st, 0.2, false)
+		if int(w.st("t_dagouzhen")) > 0:                       # 打狗阵：再补一道更远的翠竹扇浪
+			w.add_fx("slash", w.player_pos, 0.36, {"angle": a, "r": reach * 1.15, "arc": arc * 1.25, "heavy": true, "color": Color("#88f0b0")})
+			fan_hit(w.player_pos, a, arc * 0.625, reach * 1.15, p("damage") * 0.5, p("knock") * 0.6, st * 0.7, 0.2, false)
 		return true
 
 

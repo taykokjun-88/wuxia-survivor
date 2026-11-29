@@ -662,7 +662,7 @@ func _apply_synergies() -> void:
 		synergies.append({"name": h["name"], "desc": h["desc"], "harmony": true})
 		if time > 1.0 and not _story_done.has("harmony"):
 			_story_done["harmony"] = true
-			add_fx("ring", player_pos, 0.55, {"r": 120.0, "color": Color("#ffd866", 0.9)})
+			add_fx("ring", player_pos, 0.55, {"r0": 18.0, "r1": 120.0, "color": Color("#ffd866", 0.9)})
 			add_fx("text", player_pos + Vector2(0, -118), 1.6, {"text": "★ 合璧 · %s！" % str(h["name"]), "size": 30, "color": Color("#ffe066")})
 			add_fx("text", player_pos + Vector2(0, -82), 2.8, {"text": Story.harmony_line(school_id, str(h["name"])), "size": 20, "color": Color("#f3ead2")})
 			shake = maxf(shake, 6.5)
@@ -1981,7 +1981,7 @@ func hit_enemy(e: Enemy, base: float, tags: Array, knock_vec: Vector2, sid: Stri
 		if e.bleed_stacks >= 3:                          # 霸刀破岳引爆 ≥3 层既有流血，爆出范围伤害并留 1 层余血
 			bleed_burst(e, true)
 			if effects.size() < MAX_EFFECTS:
-				add_fx("ring", e.pos, 0.35, {"r": 68.0, "color": Color("#ff4a3a", 0.85)})
+				add_fx("ring", e.pos, 0.35, {"r0": 12.0, "r1": 68.0, "color": Color("#ff4a3a", 0.85)})
 				add_fx("text", e.pos + Vector2(0, -e.radius - 18), 0.85, {"text": "血爆！", "size": 28, "color": Color("#ff6a4a")})
 			shake = maxf(shake, 6.5)
 			apply_bleed(e, 1, amount)
@@ -3720,6 +3720,40 @@ func _draw_effects() -> void:
 				var sc: Color = fx.get("color", INK)
 				draw_arc(at, rr * 0.7, ang - arc * 0.5, ang + arc * 0.5, 16, Color(sc, a * 0.85), wdt)
 				draw_arc(at, rr * 0.9, ang - arc * 0.4, ang + arc * 0.4, 16, Color(1, 1, 1, a * 0.6), wdt * 0.4)
+			"horse_dash":
+				var hto: Vector2 = fx["to"]
+				var hc: Color = fx.get("color", Color("#eaf4ff"))
+				var prog := clampf(t / (life * 0.72), 0.0, 1.0)
+				var hdir := (hto - at).normalized()
+				var hcur := at.lerp(hto, prog)
+				var htail := at.lerp(hto, maxf(0.0, prog - 0.55))
+				# 银白冲刺拖尾与气浪
+				draw_line(htail, hcur, Color(hc, a * 0.35), 26.0 * a + 6.0)
+				draw_line(htail, hcur, Color(1.0, 1.0, 1.0, a * 0.85), 6.0 * a + 2.0)
+				# 奔腾白马幻影剪影（朝冲刺方向翻转，带三道淡出残影）
+				var flip_x := -1.0 if hdir.x < 0.0 else 1.0
+				for ghost in 3:
+					var gp := maxf(0.0, prog - float(ghost) * 0.14)
+					var gpos := at.lerp(hto, gp)
+					var ga := a * (0.92 if ghost == 0 else (0.42 if ghost == 1 else 0.18))
+					var bob := sin(gp * TAU * 2.0) * 5.0
+					Depth.upright(self, gpos)
+					var c_body := Color(hc, ga)
+					var c_core := Color(1.0, 1.0, 1.0, ga * 0.85)
+					# 马身 + 昂首马颈 + 马头 + 奔蹄 + 飘逸马尾
+					var pts := PackedVector2Array([
+						Vector2(-24 * flip_x, -12 + bob), Vector2(-10 * flip_x, -20 + bob),
+						Vector2(8 * flip_x, -22 + bob), Vector2(18 * flip_x, -36 + bob),
+						Vector2(28 * flip_x, -30 + bob), Vector2(20 * flip_x, -18 + bob),
+						Vector2(16 * flip_x, -6 + bob), Vector2(-14 * flip_x, -4 + bob),
+					])
+					draw_colored_polygon(pts, c_body)
+					# 四蹄与银枪尖芒
+					draw_line(Vector2(12 * flip_x, -8 + bob), Vector2(24 * flip_x, 4 - bob), c_core, 3.5)
+					draw_line(Vector2(-12 * flip_x, -6 + bob), Vector2(-24 * flip_x, 4 + bob), c_core, 3.5)
+					draw_line(Vector2(-22 * flip_x, -14 + bob), Vector2(-36 * flip_x, -20 - bob), Color(hc, ga * 0.65), 4.0)
+					draw_line(Vector2(-6 * flip_x, -24 + bob), Vector2(38 * flip_x, -24 + bob), c_core, 3.0)
+					Depth.flat(self)
 
 
 # =====================================================================
