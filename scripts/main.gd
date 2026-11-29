@@ -483,6 +483,9 @@ func _enter_town() -> void:
 
 
 func _check_town_milestones() -> void:
+	if Save.school() == "sword" and not Save.cleared().is_empty() and not Save.dugu_unlocked():
+		_start_sword_dugu_story(1)
+		return
 	for pair in [["tongren", "tr_clear"], ["taohua", "th_clear"], ["guangming", "gm_clear"], ["black_wind", "bw_clear"]]:
 		var mid: String = pair[0]
 		var fl: String = pair[1]
@@ -494,6 +497,19 @@ func _check_town_milestones() -> void:
 				_dlg({"id": fl, "name": str(ms["speaker"]), "title": str(ms["title"]), "tex": tex},
 					str(ms["text"]), [{"label": str(ms["opt"]), "action": "close"}])
 			return
+
+
+func _start_sword_dugu_story(step: int) -> void:
+	var st := Story.sword_dugu_step(step)
+	if st.is_empty():
+		return
+	if step == 3:
+		Save.mark_story_flag("sword_dugu_enlighten")
+		hud.sel_starter = "dugu"
+		Sfx.play("dugu_awaken", 0.0, -2.0)
+	var tex: Texture2D = load(str(st["tex"])) if ResourceLoader.exists(str(st["tex"])) else null
+	_dlg({"id": "sword_dugu_%d" % step, "name": str(st["speaker"]), "title": str(st["title"]), "tex": tex},
+		str(st["text"]), [{"label": str(st["opt"]), "action": str(st["action"])}])
 
 
 ## 仅限开发：后端指向本机时，地址里的 ?npc=<id> 让主角一进村就站在那个 NPC 面前（端到端测试用）
@@ -997,6 +1013,10 @@ func _on_dialog_option(i: int) -> void:
 			hud.hide_dialog()
 			state = State.TOWN
 			_on_switch_char()
+		"sword_dugu_2":
+			_start_sword_dugu_story(2)
+		"sword_dugu_3":
+			_start_sword_dugu_story(3)
 		"story_qg_lingshe":
 			Save.unlock_qinggong("lingshe")
 			hud.sel_qg = "lingshe"

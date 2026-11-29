@@ -211,6 +211,31 @@ static func town_milestone(flag: String, school: String) -> Dictionary:
 	return {}
 
 
+## 8a. 剑侠首次通关任意关卡回村：竹林夜悟，自行领悟「无迹九变剑」三幕剧情
+static func sword_dugu_step(step: int) -> Dictionary:
+	var tex := "res://assets/char_select/sword.png"
+	match step:
+		1:
+			return {
+				"speaker": "剑侠", "title": "竹林夜悟 · 一", "tex": tex,
+				"text": "凯旋回村，夜色渐沉。竹溪畔晚风穿林，竹叶沙沙作响。\n\n你独坐青石，以布拭去剑锋尘血，回味方才一战——无论疾影快剑，抑或凌霜劲剑，招式再精妙，终究逃不过起手、收势与换气的定式破绽。\n\n「倘若世间万招皆有定式……那便意味着，万招皆有可破之处。」",
+				"opt": "凝视溪面落叶，继续参悟", "action": "sword_dugu_2",
+			}
+		2:
+			return {
+				"speaker": "剑侠", "title": "竹林夜悟 · 二", "tex": tex,
+				"text": "山风骤起，九片竹叶飘落溪面，随急流盘旋却互不相撞。\n\n你下意识并指为剑，随手虚划——没有固定剑谱，也不拘起手架势，只顺着风势、水势与敌势瞬息生变：分锋、贯甲、掠空、折锋、滞步、震浪、落矢、化劲、总纲……\n\n胸中剑意轰然贯通！原来绝顶剑道并非死记千招，而是「无招胜有招，一念生九变」！",
+				"opt": "拔剑试演九变剑意！", "action": "sword_dugu_3",
+			}
+		3:
+			return {
+				"speaker": "剑侠", "title": "九变自悟 · 绝学已成", "tex": tex,
+				"text": "一道清越剑鸣划破竹林夜空，九道无形剑气掠过竹梢，飘叶尽数一分为二，竹身却毫发无损！\n\n你收剑入鞘，嘴角微扬——独门剑道「无迹九变剑」已由你自行领悟成型。\n\n★ 已解锁剑侠专属隐藏起手：【无迹九变剑】！前往驿站出征时即可选用（前期潜修甚弱，只悟九变，大成后一念破万法）。",
+				"opt": "收剑归鞘，去驿站一试九变剑！", "action": "close",
+			}
+	return {}
+
+
 ## 8b. 村口老村长常驻闲聊：随救匠 / 通关进度动态变化
 static func chief_chat(school: String, rescued: bool, cleared_bw: bool, cleared_gm: bool, cleared_th: bool, cleared_tr: bool = false) -> Dictionary:
 	var h := honorific(school, cleared_th)

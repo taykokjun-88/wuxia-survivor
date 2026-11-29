@@ -872,6 +872,20 @@ func unlocked_qinggong() -> Array:
 	return out
 
 
+func dugu_unlocked() -> bool:
+	return story_flag("sword_dugu_enlighten")
+
+
+func unlocked_starters(school_id: String) -> Array:
+	var out: Array = []
+	for sid in Data.schools.get(school_id, {}).get("starters", []):
+		var s := str(sid)
+		if school_id == "sword" and s == "dugu" and not dugu_unlocked():
+			continue
+		out.append(s)
+	return out
+
+
 func has_qinggong(qid: String) -> bool:
 	return unlocked_qinggong().has(qid)
 

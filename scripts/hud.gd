@@ -785,12 +785,15 @@ func _build_loadout() -> void:
 	box.add_theme_constant_override("separation", 5)
 	right_pc.add_child(box)
 
-	# 起手招式（3 选 1）
-	var sh_l := _label("起手招式（3 选 1）", 15, Color("#e8c468"))
+	# 起手招式（仅展示已解锁起手；剑侠需通关任意关卡触发自悟剧情后解锁「无迹九变剑」）
+	var starters := Save.unlocked_starters(school)
+	if not starters.has(sel_starter) and not starters.is_empty():
+		sel_starter = str(starters[0])
+	var sh_l := _label("起手招式（%d 选 1）" % starters.size(), 15, Color("#e8c468"))
 	sh_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	box.add_child(sh_l)
 	var sgroup := ButtonGroup.new()
-	for id in Data.schools[school]["starters"]:
+	for id in starters:
 		var sd: Dictionary = Data.skills[id]
 		var b := Button.new()
 		b.text = "%s　【%s】\n%s" % [sd["name"], Data.tags_text(id), sd["desc"]]
@@ -810,6 +813,10 @@ func _build_loadout() -> void:
 		b.add_theme_font_size_override("font_size", 12)
 		b.pressed.connect(func(): sel_starter = id)
 		box.add_child(b)
+	if school == "sword" and not Save.dugu_unlocked():
+		var hint_dg := _label("★ 隐藏起手「？？？」：以剑侠通关任意关卡后，回村触发竹林夜悟奇遇自行领悟", 12, Color("#d8b86a"))
+		hint_dg.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		box.add_child(hint_dg)
 
 	# 轻功（仅展示已学会的轻功；初始仅「冲刺」，武馆可银两研习 3 门，隐藏剧情习得 2 门）
 	var unlocked_qg := Save.unlocked_qinggong()
@@ -1421,8 +1428,8 @@ func _confirm_delete_char(id: String, nm: String) -> void:
 func show_loadout(school_id: String, map_id: String = "black_wind") -> void:
 	loadout_map = map_id
 	school = school_id
-	var starters: Array = Data.schools[school]["starters"]
-	if not starters.has(sel_starter):
+	var starters: Array = Save.unlocked_starters(school)
+	if not starters.has(sel_starter) and not starters.is_empty():
 		sel_starter = str(starters[0])
 	_build_loadout()
 	loadout_panel.visible = true
