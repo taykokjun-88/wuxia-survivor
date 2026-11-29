@@ -3340,6 +3340,8 @@ func apply_choice(c: Dictionary) -> void:
 func add_fx(kind: String, at: Vector2, life: float, extra: Dictionary = {}) -> void:
 	var important := kind == "text" and int(extra.get("size", 18)) >= 24
 	if not important:
+		if kind == "text" and not Settings.show_dmg_nums() and str(extra.get("text", "")).is_valid_int():
+			return
 		if not _vis(at, 120.0):
 			return
 		if effects.size() >= MAX_EFFECTS:

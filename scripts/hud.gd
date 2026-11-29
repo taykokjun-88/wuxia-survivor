@@ -23,6 +23,7 @@ signal loadout_cancelled
 signal pause_resume
 signal pause_abandon
 signal pause_guide
+signal pause_settings
 signal dialog_option(index: int)
 signal meta_open_requested
 signal meta_saved(alloc: Dictionary)
@@ -116,6 +117,7 @@ var alchemy_tab := "pills"
 var alchemy_status: Label
 var trials_panel: Control
 var trials_status: Label
+var settings_panel: Control
 var _dlg_body: Label = null
 var _dlg_full := ""
 var _dlg_shown := 0.0
@@ -265,18 +267,11 @@ func _build_overlay() -> void:
 		pause_confirm.visible = true
 		stats_chart_panel.visible = false
 		overlay_body.text = "确定放弃？本局按阵亡结算（得分和修为照常计算），然后返回村子")
-	var snd := _button("音效：%s" % ("开" if Sfx.enabled else "关"), Vector2(150, 48), 19)
-	snd.pressed.connect(func():
-		Sfx.set_enabled(not Sfx.enabled)
-		snd.text = "音效：%s" % ("开" if Sfx.enabled else "关"))
-	var mus := _button("音乐：%s" % ("开" if Bgm.enabled else "关"), Vector2(150, 48), 19)
-	mus.pressed.connect(func():
-		Bgm.set_enabled(not Bgm.enabled)
-		mus.text = "音乐：%s" % ("开" if Bgm.enabled else "关"))
+	var pset := _button("系统设置", Vector2(160, 48), 19)
+	pset.pressed.connect(func(): pause_settings.emit())
 	pause_main.add_child(resume)
 	pause_main.add_child(pguide)
-	pause_main.add_child(snd)
-	pause_main.add_child(mus)
+	pause_main.add_child(pset)
 	pause_main.add_child(quit)
 	pause_box.add_child(pause_main)
 	pause_confirm = _center_row(16)
@@ -3243,6 +3238,160 @@ func show_trials(msg: String = "", is_err: bool = false) -> void:
 	brow.add_child(back)
 	box.add_child(brow)
 	trials_panel.visible = true
+
+
+# ---------------------------------------------------------------------
+# PC / Steam 系统设置（三路音量 / 画面与垂直同步 / 战斗辅助 / 手柄说明）
+# ---------------------------------------------------------------------
+
+func hide_settings() -> void:
+	if settings_panel:
+		settings_panel.queue_free()
+		settings_panel = null
+
+
+func show_settings() -> void:
+	hide_settings()
+	var pb := _panel_box()
+	settings_panel = pb[0]
+	var box: VBoxContainer = pb[1]
+	box.add_theme_constant_override("separation", 12)
+	box.add_child(_label("系统设置", 36, Color("#ffe8a3")))
+
+	var card_st := StyleBoxFlat.new()
+	card_st.bg_color = Color(0.10, 0.08, 0.07, 0.90)
+	card_st.border_color = Color(0.79, 0.64, 0.22, 0.55)
+	card_st.set_border_width_all(1)
+	card_st.set_corner_radius_all(8)
+	card_st.set_content_margin_all(14)
+
+	# 1. 音频三路独立混音
+	var aud_pc := PanelContainer.new()
+	aud_pc.add_theme_stylebox_override("panel", card_st)
+	aud_pc.custom_minimum_size = Vector2(780, 0)
+	var av := VBoxContainer.new()
+	av.add_theme_constant_override("separation", 8)
+	aud_pc.add_child(av)
+	var ah := _label("音频混音", 20, Color("#ffd866"))
+	ah.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	av.add_child(ah)
+	for sp in [["vol_master", "主音量"], ["vol_bgm", "背景音乐"], ["vol_sfx", "战斗音效"]]:
+		var skey: String = sp[0]
+		var sname: String = sp[1]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 14)
+		var lb := _label(sname, 18, Color("#f3ead2"))
+		lb.custom_minimum_size = Vector2(110, 0)
+		lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		row.add_child(lb)
+		var sl := HSlider.new()
+		sl.min_value = 0.0
+		sl.max_value = 100.0
+		sl.step = 5.0
+		sl.value = roundf(float(Settings.get_val(skey)) * 100.0)
+		sl.custom_minimum_size = Vector2(460, 26)
+		sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var val_l := _label("%d%%" % int(sl.value), 18, Color("#ffe89c"))
+		val_l.custom_minimum_size = Vector2(72, 0)
+		sl.value_changed.connect(func(v: float):
+			val_l.text = "%d%%" % int(v)
+			Settings.set_val(skey, v / 100.0)
+			if skey == "vol_sfx" and v > 0.0:
+				Sfx.play("ui_click"))
+		row.add_child(sl)
+		row.add_child(val_l)
+		av.add_child(row)
+	box.add_child(aud_pc)
+
+	# 2. 画面显示与战斗辅助
+	var disp_pc := PanelContainer.new()
+	disp_pc.add_theme_stylebox_override("panel", card_st)
+	disp_pc.custom_minimum_size = Vector2(780, 0)
+	var dv := VBoxContainer.new()
+	dv.add_theme_constant_override("separation", 10)
+	disp_pc.add_child(dv)
+	var dh := _label("画面显示与战斗辅助", 20, Color("#ffd866"))
+	dh.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	dv.add_child(dh)
+
+	# 显示模式（桌面版直接切换；网页版灰置提示）
+	var drow := HBoxContainer.new()
+	drow.add_theme_constant_override("separation", 10)
+	var dlb := _label("显示模式", 18, Color("#f3ead2"))
+	dlb.custom_minimum_size = Vector2(110, 0)
+	dlb.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	drow.add_child(dlb)
+	var cur_dm := str(Settings.get_val("display_mode"))
+	for dm in [["windowed", "窗口化"], ["borderless", "无边框全屏"], ["fullscreen", "独占全屏"]]:
+		var dk: String = dm[0]
+		var db := _button(str(dm[1]), Vector2(138, 36), 16)
+		db.toggle_mode = true
+		db.button_pressed = (cur_dm == dk)
+		db.disabled = not Settings.is_desktop()
+		db.pressed.connect(func():
+			Settings.set_val("display_mode", dk)
+			show_settings())
+		drow.add_child(db)
+	var vs_on := bool(Settings.get_val("vsync"))
+	var vsb := _button("垂直同步：%s" % ("开" if vs_on else "关"), Vector2(150, 36), 16)
+	vsb.disabled = not Settings.is_desktop()
+	vsb.pressed.connect(func():
+		Settings.set_val("vsync", not vs_on)
+		show_settings())
+	drow.add_child(vsb)
+	dv.add_child(drow)
+	if not Settings.is_desktop():
+		var wnote := _label("（网页版请使用浏览器全屏；Steam 桌面版自动启用窗口 / 无边框 / 垂直同步切换）", 13, Color("#9a927c"))
+		wnote.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		dv.add_child(wnote)
+
+	# 屏幕震动 + 伤害数字
+	var qrow := HBoxContainer.new()
+	qrow.add_theme_constant_override("separation", 10)
+	var qlb := _label("屏幕震动", 18, Color("#f3ead2"))
+	qlb.custom_minimum_size = Vector2(110, 0)
+	qlb.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	qrow.add_child(qlb)
+	var cur_sh := Settings.shake_scale()
+	for sh in [[0.0, "关闭"], [0.4, "微弱"], [1.0, "正常"]]:
+		var sv: float = sh[0]
+		var sb := _button(str(sh[1]), Vector2(96, 36), 16)
+		sb.toggle_mode = true
+		sb.button_pressed = absf(cur_sh - sv) < 0.05
+		sb.pressed.connect(func():
+			Settings.set_val("shake_scale", sv)
+			show_settings())
+		qrow.add_child(sb)
+	var dn_on := Settings.show_dmg_nums()
+	var dnb := _button("伤害飘字：%s" % ("开启" if dn_on else "关闭"), Vector2(180, 36), 16)
+	dnb.pressed.connect(func():
+		Settings.set_val("show_dmg_nums", not dn_on)
+		show_settings())
+	qrow.add_child(dnb)
+	dv.add_child(qrow)
+	box.add_child(disp_pc)
+
+	# 3. 手柄 / Steam Deck 键位一览
+	var gpc := PanelContainer.new()
+	gpc.add_theme_stylebox_override("panel", card_st)
+	gpc.custom_minimum_size = Vector2(780, 0)
+	var gv := VBoxContainer.new()
+	gv.add_theme_constant_override("separation", 4)
+	gpc.add_child(gv)
+	var gh := _label("手柄 / Steam Deck 操控映射（即插即用）", 18, Color("#ffd866"))
+	gh.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	gv.add_child(gh)
+	var gl := _label("左摇杆 / 十字键：移动　·　A：交谈/确认　·　B：轻功冲刺/返回　·　X：真气爆发\nY：打开角色状态 [C]　·　RB：饮用药葫芦 [Q]　·　LB：展开信息栏 / 重抽卡　·　Start：暂停", 14, Color("#dfd6be"))
+	gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	gv.add_child(gl)
+	box.add_child(gpc)
+
+	var back := _button("完成并返回  [Esc]", Vector2(210, 44), 18)
+	back.pressed.connect(func(): modal_closed.emit())
+	var brow := _center_row()
+	brow.add_child(back)
+	box.add_child(brow)
+	settings_panel.visible = true
 
 
 ## 村子里的提示：顶部水墨匾额 / 左上可点侠客名帖 + 主线指引 / 右上快捷直达 / 底部操作条

@@ -81,6 +81,7 @@ func _ready() -> void:
 	hud.pause_resume.connect(_on_pause_resume)
 	hud.pause_abandon.connect(_on_pause_abandon)
 	hud.pause_guide.connect(_on_pause_guide)
+	hud.pause_settings.connect(_on_pause_settings)
 	hud.meta_open_requested.connect(_open_meta)
 	hud.meta_saved.connect(_on_meta_saved)
 	hud.talents_open_requested.connect(_open_talents)
@@ -92,6 +93,7 @@ func _ready() -> void:
 	hud.town_quick_action.connect(_on_town_quick_action)
 	world.player_died.connect(_on_end.bind(false))
 	world.victory.connect(_on_end.bind(true))
+	Settings.apply_all()
 	_show_game(false)
 	_boot()
 
@@ -161,13 +163,19 @@ func _process(_dt: float) -> void:
 		return
 	Depth.cam_y = world.player_pos.y
 	cam.position = Vector2(world.player_pos.x, world.player_pos.y * Depth.tilt)
-	if world.shake > 0.0:
-		cam.offset = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * world.shake
+	if world.shake > 0.0 and Settings.shake_scale() > 0.0:
+		cam.offset = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * world.shake * Settings.shake_scale()
 	else:
 		cam.offset = Vector2.ZERO
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton and event.pressed:
+		Settings.gamepad_mode = true
+	elif event is InputEventJoypadMotion and absf(event.axis_value) > 0.4:
+		Settings.gamepad_mode = true
+	elif (event is InputEventKey and event.pressed) or (event is InputEventMouseButton and event.pressed):
+		Settings.gamepad_mode = false
 	match state:
 		State.CHARS:
 			if event.is_action_pressed("ui_left"):
@@ -185,7 +193,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				var npc := town.near_npc()
 				if not npc.is_empty():
 					_talk(npc)
-			elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_C:
+			elif event.is_action_pressed("char_sheet"):
 				_open_meta()
 				get_viewport().set_input_as_handled()
 			elif event.is_action_pressed("ui_cancel"):
@@ -199,6 +207,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					_on_dialog_option(di)
 				elif event.keycode == KEY_ESCAPE:
 					_dialog_close()
+			elif event.is_action_pressed("ui_cancel"):
+				_dialog_close()
 		State.LOADOUT:
 			if event.is_action_pressed("ui_accept"):
 				hud.confirm_loadout()
@@ -222,10 +232,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				world.dojo_mode = false
 				_enter_town()
 				get_viewport().set_input_as_handled()
-			elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_Q:
+			elif event.is_action_pressed("gourd"):
 				world.use_gourd()
 				get_viewport().set_input_as_handled()
-			elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_TAB:
+			elif event.is_action_pressed("hud_toggle"):
 				hud.toggle_hud()
 				get_viewport().set_input_as_handled()
 			elif event.is_action_pressed("ui_cancel"):
@@ -242,6 +252,12 @@ func _unhandled_input(event: InputEvent) -> void:
 					_on_choice(idx)
 				elif event.keycode == KEY_R:
 					_on_reroll()
+			elif event is InputEventJoypadButton and event.pressed:
+				match event.button_index:
+					JOY_BUTTON_X: _on_choice(0)
+					JOY_BUTTON_Y: _on_choice(1)
+					JOY_BUTTON_B: _on_choice(2)
+					JOY_BUTTON_LEFT_SHOULDER: _on_reroll()
 		State.MODAL:
 			if event.is_action_pressed("ui_cancel"):
 				_close_modal()
@@ -612,6 +628,15 @@ func _on_pause_guide() -> void:
 	hud.show_guide("skill", 0)
 
 
+func _on_pause_settings() -> void:
+	if state != State.PAUSED:
+		return
+	modal_return = State.PAUSED
+	state = State.MODAL
+	hud.overlay.visible = false
+	hud.show_settings()
+
+
 ## 放弃本局：按阵亡结算（成绩 / 修为照常），再从结算界面回村
 func _on_pause_abandon() -> void:
 	if state != State.PAUSED:
@@ -877,14 +902,20 @@ func _talk(npc: Dictionary) -> void:
 	_dlg(npc, greet, opts)
 
 
-## 小镇里按 Esc：菜单（继续 / 返回角色选择 / 退出登录）
+## 小镇里按 Esc：菜单（继续 / 系统设置 / 返回角色选择 / 致谢 / 退出）
 func _open_town_menu() -> void:
 	var online := Net.configured()
-	_dlg({"id": "menu", "name": "菜单", "title": "小镇", "greet": ""}, "要去哪儿？",
-		[{"label": "继续游戏", "action": "close"},
+	var opts: Array = [
+		{"label": "继续游戏", "action": "close"},
+		{"label": "系统设置（音量 / 画面 / 手柄）", "action": "settings"},
 		{"label": "返回角色选择", "action": "switch_char"},
 		{"label": "致谢", "action": "credits"},
-		{"label": "退出登录（返回登录画面）" if online else "退出登录（未联网，无登录画面）", "action": "logout", "enabled": online}])
+	]
+	if online:
+		opts.append({"label": "退出登录（返回登录画面）", "action": "logout", "enabled": true})
+	if Settings.is_desktop():
+		opts.append({"label": "退出到桌面", "action": "quit_desktop"})
+	_dlg({"id": "menu", "name": "菜单", "title": "竹溪村", "greet": ""}, "要去哪儿？", opts)
 
 
 func _on_story_event(ev_id: String) -> void:
@@ -949,7 +980,7 @@ func _on_dialog_option(i: int) -> void:
 			hud.hide_dialog()
 			state = State.TOWN
 			_on_switch_char()
-		"gear", "enhance", "alchemy", "meta", "dojo", "trials", "board", "feedback", "guide", "logout":
+		"gear", "enhance", "alchemy", "meta", "dojo", "trials", "settings", "quit_desktop", "board", "feedback", "guide", "logout":
 			hud.hide_dialog()
 			state = State.TOWN
 			match act:
@@ -959,6 +990,11 @@ func _on_dialog_option(i: int) -> void:
 				"meta": _open_meta()
 				"dojo": _enter_dojo()
 				"trials": _open_trials()
+				"settings":
+					_open_modal()
+					hud.show_settings()
+				"quit_desktop":
+					get_tree().quit()
 				"board": _open_board()
 				"feedback": _open_feedback()
 				"guide":
@@ -1188,6 +1224,7 @@ func _close_modal() -> void:
 	hud.hide_smith()
 	hud.hide_alchemy()
 	hud.hide_trials()
+	hud.hide_settings()
 	hud.hide_guide()
 	state = modal_return
 	if modal_return == State.LOADOUT:

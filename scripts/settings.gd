@@ -1,0 +1,86 @@
+class_name Settings
+extends RefCounted
+## 全局系统设置（音频三路独立总线 / 桌面显示模式与垂直同步 / 战斗震动与伤害数字开关 / 手柄模式检测）。
+## 持久化保存在 Save.data["ui"]，Web 与 Steam 桌面端共用同一套代码。
+
+static var gamepad_mode := false
+
+const DEFAULTS := {
+	"vol_master": 1.0,
+	"vol_bgm": 0.85,
+	"vol_sfx": 0.90,
+	"display_mode": "windowed",   # windowed / borderless / fullscreen
+	"vsync": true,
+	"shake_scale": 1.0,           # 0.0 / 0.4 / 1.0
+	"show_dmg_nums": true,
+}
+
+
+static func is_desktop() -> bool:
+	return not OS.has_feature("web")
+
+
+static func _ui_dict() -> Dictionary:
+	var ui: Variant = Save.data.get("ui", {})
+	if not ui is Dictionary:
+		ui = {}
+		Save.data["ui"] = ui
+	return ui as Dictionary
+
+
+static func get_val(key: String) -> Variant:
+	var ui := _ui_dict()
+	if ui.has(key):
+		return ui[key]
+	return DEFAULTS.get(key)
+
+
+static func set_val(key: String, val: Variant) -> void:
+	var ui := _ui_dict()
+	ui[key] = val
+	if key == "vol_bgm":
+		ui["bgm_off"] = float(val) <= 0.01
+	elif key == "vol_sfx":
+		ui["sfx_off"] = float(val) <= 0.01
+	Save.save_data()
+	apply_all()
+
+
+static func shake_scale() -> float:
+	return clampf(float(get_val("shake_scale")), 0.0, 1.0)
+
+
+static func show_dmg_nums() -> bool:
+	return bool(get_val("show_dmg_nums"))
+
+
+static func _apply_bus(bus_name: String, vol: float, base_db: float = 0.0) -> void:
+	var idx := AudioServer.get_bus_index(bus_name)
+	if idx < 0:
+		return
+	var v := clampf(vol, 0.0, 1.0)
+	AudioServer.set_bus_mute(idx, v <= 0.01)
+	AudioServer.set_bus_volume_db(idx, linear_to_db(maxf(0.01, v)) + base_db)
+
+
+static func apply_all() -> void:
+	var vm := clampf(float(get_val("vol_master")), 0.0, 1.0)
+	var vb := clampf(float(get_val("vol_bgm")), 0.0, 1.0)
+	var vs := clampf(float(get_val("vol_sfx")), 0.0, 1.0)
+	if DisplayServer.get_name() != "headless":
+		_apply_bus("Master", vm, 0.0)
+		_apply_bus("Music", vb, 0.0)
+		_apply_bus("SFX", vs, -2.0)
+		Bgm.enabled = vb > 0.01
+		Sfx.enabled = vs > 0.01
+	if is_desktop() and DisplayServer.get_name() != "headless":
+		var mode := str(get_val("display_mode"))
+		match mode:
+			"fullscreen":
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
+			"borderless":
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+			_:
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		DisplayServer.window_set_vsync_mode(
+			DisplayServer.VSYNC_ENABLED if bool(get_val("vsync")) else DisplayServer.VSYNC_DISABLED)

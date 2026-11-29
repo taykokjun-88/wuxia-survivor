@@ -127,6 +127,21 @@ func _add_action(action: String, keys: Array) -> void:
 		InputMap.action_add_event(action, ev)
 
 
+func _add_joy_axis(action: String, axis: JoyAxis, val: float) -> void:
+	var ev := InputEventJoypadMotion.new()
+	ev.axis = axis
+	ev.axis_value = val
+	InputMap.action_add_event(action, ev)
+
+
+func _add_joy_btn(action: String, btn: JoyButton) -> void:
+	if not InputMap.has_action(action):
+		InputMap.add_action(action)
+	var ev := InputEventJoypadButton.new()
+	ev.button_index = btn
+	InputMap.action_add_event(action, ev)
+
+
 func _setup_input() -> void:
 	_add_action("move_left", [KEY_A, KEY_LEFT])
 	_add_action("move_right", [KEY_D, KEY_RIGHT])
@@ -134,6 +149,26 @@ func _setup_input() -> void:
 	_add_action("move_down", [KEY_S, KEY_DOWN])
 	_add_action("dash", [KEY_SPACE, KEY_SHIFT])
 	_add_action("ult", [KEY_E])
+	_add_action("gourd", [KEY_Q])
+	_add_action("hud_toggle", [KEY_TAB])
+	_add_action("char_sheet", [KEY_C])
+	# 手柄 / Steam Deck 完整映射（左摇杆 + 十字键 + A/B/X/Y + LB/RB + Start）
+	_add_joy_axis("move_left", JOY_AXIS_LEFT_X, -1.0)
+	_add_joy_axis("move_right", JOY_AXIS_LEFT_X, 1.0)
+	_add_joy_axis("move_up", JOY_AXIS_LEFT_Y, -1.0)
+	_add_joy_axis("move_down", JOY_AXIS_LEFT_Y, 1.0)
+	_add_joy_btn("move_left", JOY_BUTTON_DPAD_LEFT)
+	_add_joy_btn("move_right", JOY_BUTTON_DPAD_RIGHT)
+	_add_joy_btn("move_up", JOY_BUTTON_DPAD_UP)
+	_add_joy_btn("move_down", JOY_BUTTON_DPAD_DOWN)
+	_add_joy_btn("dash", JOY_BUTTON_B)
+	_add_joy_btn("ult", JOY_BUTTON_X)
+	_add_joy_btn("gourd", JOY_BUTTON_RIGHT_SHOULDER)
+	_add_joy_btn("hud_toggle", JOY_BUTTON_LEFT_SHOULDER)
+	_add_joy_btn("char_sheet", JOY_BUTTON_Y)
+	_add_joy_btn("ui_accept", JOY_BUTTON_A)
+	_add_joy_btn("ui_cancel", JOY_BUTTON_B)
+	_add_joy_btn("ui_cancel", JOY_BUTTON_START)
 
 
 ## 若 assets/fonts/main.ttf|otf 存在则作为全局字体（解决部分平台缺中文字体的问题）。
