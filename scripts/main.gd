@@ -505,7 +505,7 @@ func _check_town_milestones() -> void:
 	if Save.school() == "sword" and not Save.cleared().is_empty() and not Save.dugu_unlocked():
 		_start_sword_dugu_story(1)
 		return
-	for pair in [["yanmen", "ym_clear"], ["tongren", "tr_clear"], ["taohua", "th_clear"], ["guangming", "gm_clear"], ["black_wind", "bw_clear"]]:
+	for pair in [["huashan", "hs_clear"], ["yanmen", "ym_clear"], ["tongren", "tr_clear"], ["taohua", "th_clear"], ["guangming", "gm_clear"], ["black_wind", "bw_clear"]]:
 		var mid: String = pair[0]
 		var fl: String = pair[1]
 		if Save.is_cleared(mid) and not Save.story_flag(fl):
@@ -905,7 +905,7 @@ func _talk(npc: Dictionary) -> void:
 			opts = [{"label": "锻造铺（强化装备 / 洗练词条）", "action": "enhance"},
 				{"label": "整备装备（穿戴 / 对比 / 售卖）", "action": "gear"}, {"label": "告辞", "action": "close"}]
 		"chief":
-			var cc := Story.chief_chat(Save.school(), Save.is_smith_rescued(), Save.is_cleared("black_wind"), Save.is_cleared("guangming"), Save.is_cleared("taohua"), Save.is_cleared("tongren"), Save.is_cleared("yanmen"))
+			var cc := Story.chief_chat(Save.school(), Save.is_smith_rescued(), Save.is_cleared("black_wind"), Save.is_cleared("guangming"), Save.is_cleared("taohua"), Save.is_cleared("tongren"), Save.is_cleared("yanmen"), Save.is_cleared("huashan"))
 			greet = str(cc["text"])
 			var lr := Save.last_run()
 			if not lr.is_empty() and not bool(lr.get("seen", true)):

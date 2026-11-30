@@ -225,7 +225,7 @@ static func entries(cat: String) -> Array:
 					"gallery": vis.get("gallery", []),
 				})
 		"story":
-			return Story.bio_entries(Save.school(), Save.is_cleared("black_wind"), Save.is_cleared("guangming"), Save.is_cleared("taohua"), Save.is_cleared("tongren"), Save.is_cleared("yanmen"))
+			return Story.bio_entries(Save.school(), Save.is_cleared("black_wind"), Save.is_cleared("guangming"), Save.is_cleared("taohua"), Save.is_cleared("tongren"), Save.is_cleared("yanmen"), Save.is_cleared("huashan"))
 		"stage":
 			return _stage_entries()
 		"skill":

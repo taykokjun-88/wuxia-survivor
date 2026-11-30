@@ -1006,10 +1006,20 @@ func _stage_art() -> EnemyArt:
 	return _stage_earts
 
 
+var _tex_cache: Dictionary = {}
+
+
+## 带缓存：HUD 每帧都会调用，不缓存的话每帧重新加载一遍，职业 HUD 框会画成空白并拖慢帧率
 func _load_tex(path: String) -> Texture2D:
-	if path != "" and ResourceLoader.exists(path):
-		return load(path)
-	return null
+	if path == "":
+		return null
+	if _tex_cache.has(path):
+		return _tex_cache[path]
+	var t: Texture2D = null
+	if ResourceLoader.exists(path):
+		t = load(path)
+	_tex_cache[path] = t
+	return t
 
 
 ## 怪物 / Boss 的图：优先高清立绘（assets/maps/<地图>/portrait_<id>.png，线性平滑采样），其次像素精灵第一帧（邻近锐利采样），最后是色块占位
@@ -4097,7 +4107,7 @@ func show_town_hud(on: bool) -> void:
 		b_lbl.text = "点击或按 [C] 打开角色状态 / 天赋 / 装备"
 		b_lbl.add_theme_color_override("font_color", Color("#c8ba98"))
 	(town_layer.get_node("QuickBar/Row/Btn_smith") as Button).disabled = not Save.is_smith_rescued()
-	var q := Story.current_quest(Save.is_smith_rescued(), Save.story_flag("smith_thanked"), Save.is_cleared("black_wind"), Save.is_cleared("guangming"), Save.is_cleared("taohua"), Save.is_cleared("tongren"), Save.is_cleared("yanmen"))
+	var q := Story.current_quest(Save.is_smith_rescued(), Save.story_flag("smith_thanked"), Save.is_cleared("black_wind"), Save.is_cleared("guangming"), Save.is_cleared("taohua"), Save.is_cleared("tongren"), Save.is_cleared("yanmen"), Save.is_cleared("huashan"))
 	(town_layer.get_node("QuestBox/QV/Step") as Label).text = "◆ " + str(q["step"])
 	(town_layer.get_node("QuestBox/QV/Text") as Label).text = str(q["text"])
 	town_layer.visible = on

@@ -226,6 +226,12 @@ static func town_milestone(flag: String, school: String) -> Dictionary:
 				"text": "好一位「%s」！你连少林古刹的十八金银铜阵与戒怒魔僧都一举荡平，还从古刹密室缴获了《少林玄铁录》！\n\n竹溪村的老少听得热血沸腾——如今线索已全部指向北疆雁门关，先在村里好好休整、精炼神兵与仙丹，静候北疆终局之战！" % title,
 				"opt": "北疆雁门关，来日必亲手了结这场风波！",
 			}
+		"hs_clear":
+			return {
+				"speaker": "老村长", "title": "小村村长", "tex": "res://assets/town/npc/chief.png",
+				"text": "「%s」登顶华山的消息传回来了！听说还来了一位神秘高人，问你「何为武、何为侠」？\n\n他让你先沉淀心境。小村里藏着一个你从未留意的人，等你想明白了，去找他吧。" % title,
+				"opt": "何为武，何为侠……我会想明白的。",
+			}
 		"ym_clear":
 			return {
 				"speaker": "千机仙子", "title": "海棠屿岛主", "tex": "res://assets/maps/taohua/portrait_th_boss.png",
@@ -294,7 +300,7 @@ static func sword_dugu_cutscene() -> Array:
 
 
 ## 8b. 村口老村长常驻闲聊：随救匠 / 通关进度动态变化
-static func chief_chat(school: String, rescued: bool, cleared_bw: bool, cleared_gm: bool, cleared_th: bool, cleared_tr: bool = false, cleared_ym: bool = false) -> Dictionary:
+static func chief_chat(school: String, rescued: bool, cleared_bw: bool, cleared_gm: bool, cleared_th: bool, cleared_tr: bool = false, cleared_ym: bool = false, cleared_hs: bool = false) -> Dictionary:
 	var h := honorific(school, cleared_th)
 	if not rescued:
 		return {
@@ -330,6 +336,13 @@ static func chief_chat(school: String, rescued: bool, cleared_bw: bool, cleared_
 				{"label": "翻阅密卷与图鉴", "action": "guide"},
 				{"label": "告辞", "action": "close"}],
 		}
+	if cleared_hs:
+		return {
+			"text": "华山之巅一战，连神秘高人都现了身……老朽虽不懂武，也看得出，那位前辈对「%s」寄予厚望。\n\n他让你沉淀好之后，去找村里的「那个人」。小村里藏着一位你从未留意的人——想明白了，自会找到。" % str(SCHOOL_TITLES.get(school, "一代大侠")),
+			"opts": [{"label": "去驿站再闯江湖", "action": "depart"},
+				{"label": "翻阅列传与密卷", "action": "guide"},
+				{"label": "告辞", "action": "close"}],
+		}
 	if cleared_ym:
 		return {
 			"text": "雁门大捷！北疆烽烟暂息，「%s」的威名传遍天下！\n\n千机仙子与三派群侠驰援雁门的故事，茶馆老包已写进《雁门残卷》。竹溪村永远是你的家，千机仙子的华山邀请函也已送到，华山之约就在眼前！" % str(SCHOOL_TITLES.get(school, "一代大侠")),
@@ -346,7 +359,7 @@ static func chief_chat(school: String, rescued: bool, cleared_bw: bool, cleared_
 
 
 ## 9. 茶馆老包「列传」：四位主角的四章身世小传（随通关进度解锁）
-static func bio_entries(school: String, cleared_bw: bool, cleared_gm: bool, cleared_th: bool, cleared_tr: bool = false, cleared_ym: bool = false) -> Array:
+static func bio_entries(school: String, cleared_bw: bool, cleared_gm: bool, cleared_th: bool, cleared_tr: bool = false, cleared_ym: bool = false, cleared_hs: bool = false) -> Array:
 	var chapters: Array = []
 	match school:
 		"sword":
@@ -447,6 +460,9 @@ static func bio_entries(school: String, cleared_bw: bool, cleared_gm: bool, clea
 		["密卷六 · 华山邀请函", cleared_ym,
 			"【千机仙子亲笔邀请函】\n\n「华山论武，乃习武之人的朝圣之地。\n少侠一路破黑风、平赤焰、解海棠、破铜阵、守雁门，修为声望已足以立于华山之巅。\n谨以此函相邀，赴华山之约。——海棠屿千机」\n\n函末附有一行小字：「此去不论胜负，只论本心。」",
 			"res://assets/maps/taohua/portrait_th_boss.png", "暗线残卷 · 第 6 关 · 华山之巅"],
+		["密卷七 · 神秘武者", cleared_hs,
+			"【华山之巅·登顶之后】\n\n四位宗师落败，众人道贺之际，一名神秘武者忽现，一击将你击退，问：「何为武？何为侠？」\n\n他说，你如今总算有资格触碰真正的「群侠」，让你回去沉淀好，再去小村里找那个人，为你开启「群侠千招」。\n\n（群侠千招：敬请期待）",
+			"res://assets/maps/huashan/portrait_hs_1.png", "暗线残卷 · 群侠千招 · 敬请期待"],
 	]
 	for sc_item in scrolls:
 		var u: bool = bool(sc_item[1])
@@ -462,7 +478,7 @@ static func bio_entries(school: String, cleared_bw: bool, cleared_gm: bool, clea
 
 
 ## 10. 竹溪村左上角「当前主线目标」指引条
-static func current_quest(rescued: bool, smith_thanked: bool, cleared_bw: bool, cleared_gm: bool, cleared_th: bool, cleared_tr: bool = false, cleared_ym: bool = false) -> Dictionary:
+static func current_quest(rescued: bool, smith_thanked: bool, cleared_bw: bool, cleared_gm: bool, cleared_th: bool, cleared_tr: bool = false, cleared_ym: bool = false, cleared_hs: bool = false) -> Dictionary:
 	if not rescued:
 		return {"step": "主线 · 一", "text": "前往北边驿站闯黑风寨，在大 Boss 现身前救出王铁匠", "target_npc": "clerk"}
 	if not smith_thanked:
@@ -477,6 +493,8 @@ static func current_quest(rescued: bool, smith_thanked: bool, cleared_bw: bool, 
 		return {"step": "主线 · 六", "text": "玄铁现踪：前往少林古刹大破十八金银铜阵，力克戒怒魔僧", "target_npc": "clerk"}
 	if not cleared_ym:
 		return {"step": "主线 · 七", "text": "四卷密信已齐！整备丹药装备，前往北疆雁门关迎战铁戟霸王", "target_npc": "clerk"}
+	if cleared_hs:
+		return {"step": "沉淀心境", "text": "神秘武者让你沉淀好之后，去找小村里的「那个人」（群侠千招 · 敬请期待）", "target_npc": "chief"}
 	return {"step": "华山之约", "text": "千机仙子已送上华山邀请函！可在茶馆翻阅《密卷六》，可去驿站赴华山之约", "target_npc": "sage"}
 
 

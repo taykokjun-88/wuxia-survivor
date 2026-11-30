@@ -236,6 +236,10 @@ var hs_bosses: Array[Enemy] = []    # 本轮的宗师
 var hs_watchers: Array = []         # 台边观战的群侠（千机仙子 + 其余三职业）
 var hs_shout_t := 12.0
 var hs_arena_r := 640.0
+var hs_end_t := -1.0                # 登顶结局演出计时（-1 = 未开始）
+var hs_end_step := 0
+var hs_mystic_pos := Vector2.ZERO
+var hs_mystic_on := false
 var ym_on := false                 # 是否处于雁门关
 var ym_true_dmg_grace := 0.0       # 战场真实伤害连击保护：命中后 0.9 秒内不再吃战场真伤
 var ym_hazard_cd := 16.0           # 下一次战场袭击倒计时（箭雨/落石/滚木）
@@ -499,6 +503,9 @@ func start_run(p_starter: String = "chain_fist", p_qinggong: String = "tashue", 
 	hs_watchers.clear()
 	hs_shout_t = 12.0
 	hs_arena_r = float(hs_cfg.get("arena_r", 640.0))
+	hs_end_t = -1.0
+	hs_end_step = 0
+	hs_mystic_on = false
 	ym_array_t = 0.0
 	ym_taunt_pos = Vector2.ZERO
 	ym_taunt_t = 0.0
@@ -3666,6 +3673,7 @@ func _draw() -> void:
 	if hs_on:
 		_draw_huashan_ground()
 		_draw_huashan_watchers()
+		_draw_huashan_mystic()
 	for c in chests:
 		if _vis(c) and pickup_art.has("chest"):
 			var bob2 := sin(time * 4.0) * 3.0
@@ -5503,6 +5511,9 @@ func _tick_huashan(dt: float) -> void:
 		_hs_grant_levels(int(hs_cfg.get("start_level", 10)) - level)
 		hs_wait = float(hs_cfg.get("first_wait", 8.0))
 		banter_emitted.emit("千机仙子", "华山之巅，只论本心。少侠先选好招式，四位宗师会依次登台。我们在台边为你压阵！", "res://assets/maps/taohua/portrait_th_boss.png", Color("#5fe8b8"))
+	if hs_end_t >= 0.0:
+		_hs_tick_ending(dt)
+		return
 	_hs_tick_watchers(dt)
 	var rounds: Array = hs_cfg.get("rounds", [])
 	if not hs_active:
@@ -5519,11 +5530,9 @@ func _tick_huashan(dt: float) -> void:
 	hs_active = false
 	boss_deadline = -1.0
 	if hs_round >= rounds.size() - 1:
-		over = true
-		won = true
-		shake = 14.0
-		_hs_cheer_all("好！！华山之巅，无人能出少侠之右！")
-		victory.emit()
+		hs_end_t = 0.0                          # 终局胜利：先演一段登顶结局，演完才结算通关
+		hs_end_step = 0
+		invuln = maxf(invuln, 40.0)
 		return
 	hs_round += 1
 	hs_wait = float(hs_cfg.get("gap", 8.0))
@@ -5588,6 +5597,69 @@ func _hs_cheer_all(line: String) -> void:
 	banter_emitted.emit(str(w0["name"]), line, "res://assets/maps/taohua/portrait_th_boss.png", w0["color"])
 
 
+## 登顶结局：众人恭贺 → 神秘武者现身一击击退主角 → 问「何为武、何为侠」→ 指路「群侠千招」（无尽模式，暂不开放）
+const HS_ENDING := [
+	[0.6, "qianji", "四位宗师尽数落败！华山之巅，今日有了新的名字——恭喜少侠！"],
+	[4.2, "w1", "这一战，当载入武林！"],
+	[7.2, "w2", "痛快！今日才算见识了什么叫一代大侠！"],
+	[10.5, "appear", ""],
+	[12.0, "strike", ""],
+	[14.0, "mystic", "……何为武？"],
+	[18.0, "mystic", "何为侠？"],
+	[22.0, "mystic", "你走到今日，总算有资格，触碰真正的「群侠」。"],
+	[27.0, "mystic", "回去，把这一路沉淀好。待你想明白了，去找小村里的那个人——他会为你开启「群侠千招」。"],
+	[33.0, "vanish", ""],
+	[34.5, "done", ""],
+]
+
+
+func _hs_tick_ending(dt: float) -> void:
+	hs_end_t += dt
+	invuln = maxf(invuln, 5.0)
+	while hs_end_step < HS_ENDING.size() and hs_end_t >= float(HS_ENDING[hs_end_step][0]):
+		var st_item: Array = HS_ENDING[hs_end_step]
+		hs_end_step += 1
+		var kind := str(st_item[1])
+		var line := str(st_item[2])
+		match kind:
+			"appear":
+				hs_mystic_on = true
+				hs_mystic_pos = player_pos + Vector2(380.0, -120.0)
+				add_fx("ring", hs_mystic_pos, 0.8, {"r0": 20.0, "r1": 260.0, "color": Color("#c9a0ff", 0.9)})
+				add_fx("text", hs_mystic_pos + Vector2(0, -100), 2.4, {"text": "？？？", "size": 36, "color": Color("#d8b8ff")})
+				Sfx.play("boss_warn")
+				shake = 10.0
+			"strike":
+				var dir := (player_pos - hs_mystic_pos).normalized()
+				hs_mystic_pos = player_pos - dir * 40.0               # 一瞬欺近
+				player_pos += dir * 260.0                              # 一击，把主角击退
+				shake = 20.0
+				Sfx.play("boss_slam")
+				add_fx("ring", player_pos, 0.5, {"r0": 12.0, "r1": 200.0, "color": Color("#ffffff", 0.95)})
+				add_fx("text", player_pos + Vector2(0, -70), 1.4, {"text": "一击！", "size": 34, "color": Color("#ffffff")})
+			"vanish":
+				add_fx("ring", hs_mystic_pos, 0.8, {"r0": 40.0, "r1": 20.0, "color": Color("#c9a0ff", 0.9)})
+				hs_mystic_on = false
+			"done":
+				over = true
+				won = true
+				shake = 14.0
+				victory.emit()
+			"mystic":
+				banter_emitted.emit("神秘武者", line, "", Color("#d8b8ff"))
+			_:
+				var wi := 0
+				if kind == "w1":
+					wi = 1
+				elif kind == "w2":
+					wi = 2
+				if hs_watchers.size() > wi:
+					var w: Dictionary = hs_watchers[wi]
+					w["cheer_t"] = 3.0
+					var portrait := "res://assets/maps/taohua/portrait_th_boss.png" if str(w["key"]) == "qianji" else "res://assets/char_select/%s.png" % str(w["key"])
+					banter_emitted.emit(str(w["name"]), line, portrait, w["color"])
+
+
 ## 论剑台边界：主角和宗师都困在圆台内
 func _hs_clamp() -> void:
 	if not hs_on:
@@ -5605,6 +5677,19 @@ func _draw_huashan_ground() -> void:
 	draw_arc(c, hs_arena_r + 1200.0, 0.0, TAU, 96, Color(0.84, 0.88, 0.94, 0.96), 2400.0)    # 云海：台外一片白茫茫
 	draw_arc(c, hs_arena_r + 30.0, 0.0, TAU, 96, Color(0.96, 0.9, 0.7, 0.55), 70.0)
 	draw_arc(c, hs_arena_r, 0.0, TAU, 96, Color(0.55, 0.4, 0.2, 0.95), 6.0)
+
+
+func _draw_huashan_mystic() -> void:
+	if not hs_mystic_on or not _vis(hs_mystic_pos, 160.0):
+		return
+	var p := hs_mystic_pos
+	var bob := sin(time * 3.0) * 3.0
+	draw_circle(p + Vector2(0, 12), 26.0, Color(0, 0, 0, 0.25))
+	draw_arc(p + Vector2(0, 10), 34.0, 0.0, TAU, 32, Color("#c9a0ff", 0.7 + 0.2 * sin(time * 6.0)), 3.0)
+	draw_colored_polygon(PackedVector2Array([p + Vector2(0, -78 + bob), p + Vector2(-26, 12), p + Vector2(26, 12)]), Color(0.1, 0.08, 0.16, 0.96))   # 斗篷剪影
+	draw_circle(p + Vector2(0, -62 + bob), 15.0, Color(0.1, 0.08, 0.16, 0.98))
+	draw_arc(p + Vector2(0, -62 + bob), 15.0, 0.0, TAU, 20, Color("#c9a0ff", 0.8), 2.0)
+	draw_line(p + Vector2(20, -20), p + Vector2(34, -70), Color("#e8d8ff", 0.9), 3.0)                     # 一道剑意
 
 
 func _draw_huashan_watchers() -> void:

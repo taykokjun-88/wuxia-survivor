@@ -4569,7 +4569,20 @@ func _huashan_test() -> void:
 		w.step(dt)
 		if r < 4:
 			_check(w.level == want[r], "胜第 %d 轮后升到 %d 级（实际 %d）" % [r + 1, want[r], w.level])
-	_check(w.over and w.won, "第五轮（四人齐上）击败后通关")
+	_check(not w.over and w.hs_end_t >= 0.0, "四人齐上击败后先演登顶结局，不立刻结算")
+	var saw_mystic := false
+	var pos_before := w.player_pos
+	var max_push := 0.0
+	for i in int(40.0 / dt):
+		w.step(dt)
+		if w.hs_mystic_on:
+			saw_mystic = true
+		max_push = maxf(max_push, w.player_pos.distance_to(pos_before))
+		pos_before = w.player_pos
+		if w.over:
+			break
+	_check(saw_mystic and max_push > 100.0, "神秘武者现身，一击把主角击退（最大位移 %.0f）" % max_push)
+	_check(w.over and w.won, "结局演完后通关")
 	_check(int(w.run_summary()["bosses"]) == 4, "击杀统计 = 4 位宗师（齐上那轮不重复计入）")
 	_free_world(w)
 
@@ -4627,6 +4640,8 @@ func _yanmen_guide_test() -> void:
 	_check(hit or not bool(Data.maps["yanmen"].get("enabled", false)), "未通关时第 5 关显示 ？？？ 且无图库")
 	_check(str(Story.current_quest(true, true, true, true, true, true, false)["step"]) == "主线 · 七", "四关通关后指引去雁门关")
 	_check(str(Story.current_quest(true, true, true, true, true, true, true)["step"]) == "华山之约", "雁门通关后指引华山之约")
+	_check(str(Story.current_quest(true, true, true, true, true, true, true, true)["step"]) == "沉淀心境", "登顶华山后指引去找小村里的神秘人（群侠千招）")
+	_check(not Story.town_milestone("hs_clear", "fist").is_empty(), "登顶里程碑有剧情")
 	_check(not Story.town_milestone("ym_clear", "fist").is_empty(), "雁门通关里程碑有剧情")
 	_check(str(Story.town_milestone("ym_clear", "fist")["speaker"]) == "千机仙子", "雁门通关后由千机仙子送华山邀请函")
 	_check(str(Data.maps["huashan"].get("name", "")) == "华山之巅" and str(Data.maps["huashan"].get("requires_clear", "")) == "yanmen", "第 6 关：华山之巅，需先通关雁门")
