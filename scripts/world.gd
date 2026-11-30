@@ -232,6 +232,7 @@ var ym_hazards: Array = []         # 当前战场袭击队列（真实伤害，�
 var ym_phase2 := false             # 铁戟霸王是否已进入二阶段「全军合围」
 var ym_p2_t := 0.0                 # 二阶段已持续时间
 var ym_ally_idx := 0               # 已登场的友军数量（0..4）
+const YM_ALLY_LEASH := 380.0       # 友军离主角的最大活动半径（不出屏幕）
 var ym_allies: Array = []          # 活跃的友军单位数组
 var ym_ally_plan: Array = []       # 4 名友军的出场排期（根据玩家门派动态补齐其余 3 职业 + 千机仙子）
 var ym_boss_vuln_bonus := 0.0      # 二阶段友军赋予大 Boss 的永久易伤加成
@@ -5606,6 +5607,8 @@ func _tick_yanmen_allies(dt: float) -> void:
 		for e in enemies:
 			if not e.alive or e.is_prop or e.is_final:
 				continue
+			if e.pos.distance_to(player_pos) > YM_ALLY_LEASH:      # 只追主角身边（屏幕内）的敌人
+				continue
 			var d := pos.distance_to(e.pos)
 			if role == "execute":
 				var score := d * (0.35 + 0.65 * clampf(e.hp / maxf(1.0, e.max_hp), 0.0, 1.0))
@@ -5623,9 +5626,14 @@ func _tick_yanmen_allies(dt: float) -> void:
 		var to_d := dest - pos
 		if to_d.length() > 36.0:
 			var spd := 220.0 if role == "execute" else 170.0
+			if pos.distance_to(player_pos) > YM_ALLY_LEASH:      # 离主角太远：全速追回
+				spd = 420.0
 			pos += to_d.normalized() * spd * dt
 			if absf(to_d.x) > 4.0:
 				ad["facing"] = 1.0 if to_d.x >= 0.0 else -1.0
+		var off_p := pos - player_pos
+		if off_p.length() > YM_ALLY_LEASH + 40.0:                # 硬限制：绝不离开主角超过半个屏幕
+			pos = player_pos + off_p.normalized() * (YM_ALLY_LEASH + 40.0)
 		ad["pos"] = pos
 		if role == "tank" and ym_taunt_t > 0.0:
 			ym_taunt_pos = pos

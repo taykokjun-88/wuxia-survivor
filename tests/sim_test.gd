@@ -113,6 +113,7 @@ func _ready() -> void:
 	if only == "yanmen":
 		_yanmen_reinf_test()
 		_yanmen_true_dmg_test()
+		_yanmen_ally_leash_test()
 		_yanmen_guide_test()
 	if only == "touch":
 		await _touch_test()
@@ -4533,6 +4534,30 @@ func _yanmen_reinf_test() -> void:
 	_check(w.chests.size() == chests_before, "增援小 Boss 不掉秘籍箱")
 	fin.alive = false
 	_check(int(w.run_summary()["bosses"]) <= 4, "击杀统计不超过后端上限 4（实际 %d）" % int(w.run_summary()["bosses"]))
+	_free_world(w)
+
+
+func _yanmen_ally_leash_test() -> void:
+	print("\n=== 雁门友军活动范围 ===")
+	var w := GameWorld.new()
+	w.rng_seed = 33
+	w.god = true
+	add_child(w)
+	w.start_run("chain_fist", "tashue", "yanmen")
+	w.time = 100.0
+	var fin := w._spawn_enemy("ym_boss", w.player_pos + Vector2(300, 0))
+	fin.is_boss = true
+	fin.is_final = true
+	w.bosses.append(fin)
+	w._trigger_yanmen_phase2(fin)
+	for i in int(45.0 / (1.0 / 60.0)):
+		w.step(1.0 / 60.0)
+		if i % 300 == 0:
+			w.player_pos += Vector2(900, 0)              # 主角突然跑远，友军必须跟上
+	var worst := 0.0
+	for a in w.ym_allies:
+		worst = maxf(worst, (a["pos"] as Vector2).distance_to(w.player_pos))
+	_check(w.ym_allies.size() == 4 and worst <= GameWorld.YM_ALLY_LEASH + 41.0, "4 名友军始终在主角 %.0f 像素内（最远 %.0f）" % [GameWorld.YM_ALLY_LEASH + 40.0, worst])
 	_free_world(w)
 
 
