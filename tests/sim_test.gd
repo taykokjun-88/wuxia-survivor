@@ -110,6 +110,8 @@ func _ready() -> void:
 		_wuming_test()
 	if only == "bagua":
 		_bagua_test()
+	if only == "gearui":
+		_gear_ui_test()
 	if only == "edition":
 		_edition_test()
 	if only == "huashan":
@@ -4539,6 +4541,54 @@ func _yanmen_reinf_test() -> void:
 	fin.alive = false
 	_check(int(w.run_summary()["bosses"]) <= 4, "击杀统计不超过后端上限 4（实际 %d）" % int(w.run_summary()["bosses"]))
 	_free_world(w)
+
+
+func _gear_ui_test() -> void:
+	print("\n=== 装备界面：穿戴 / 卸下 / 锁定 / 售卖 / 排序 / 一键最优 ===")
+	Save.create_character("fist")
+	var codes := ["weapon.3.4242", "coat.3.77", "coat.0.5", "pants.3.14", "pants.0.12", "boots.2.60", "charm.2.9", "charm.0.2"]
+	Save.set_gear(codes, {})
+	var h := GameHud.new()
+	add_child(h)
+	h.show_gear()
+	_check(h.gear_panel != null and h.gear_panel.visible, "装备界面能打开")
+	var sc := "fist"
+	GearScreen._item_click(h, "coat.3.77", sc)
+	_check(str(h.gear_equip.get("coat", "")) == "coat.3.77", "点击穿戴")
+	GearScreen._item_click(h, "coat.3.77", sc)
+	_check(not h.gear_equip.has("coat"), "再点一下卸下")
+	var n := GearScreen.auto_best(h, sc)
+	_check(n == 5 and h.gear_equip.size() == 5, "一键最优：每个部位都换上分数最高的（换了 %d 件）" % n)
+	var best_coat := str(h.gear_equip["coat"])
+	for c in ["coat.3.77", "coat.0.5"]:
+		_check(Gear.item_score_of(best_coat, 0, sc) >= Gear.item_score_of(c, 0, sc), "最优上衣不低于 %s" % c)
+	_check(not Save.is_gear_locked("charm.0.2"), "默认未锁定")
+	_check(Save.toggle_gear_lock("charm.0.2") and Save.is_gear_locked("charm.0.2"), "锁定")
+	h.gear_drop_mode = true
+	GearScreen._item_click(h, "charm.0.2", sc)
+	_check(not h.gear_discard.has("charm.0.2"), "已锁定的装备不能加入待售")
+	GearScreen._item_click(h, "pants.0.12", sc)
+	_check(h.gear_discard.has("pants.0.12"), "售卖模式：点击加入待售")
+	GearScreen._item_click(h, "pants.0.12", sc)
+	_check(not h.gear_discard.has("pants.0.12"), "再点一下取消待售")
+	for mode in 4:
+		var inv := GearScreen._sorted(Save.items(), mode, sc)
+		_check(inv.size() == codes.size(), "排序方式 %d 不丢装备" % mode)
+	var by_rarity := GearScreen._sorted(Save.items(), 0, sc)
+	_check(int(Gear.parse(str(by_rarity[0]))["rarity"]) >= int(Gear.parse(str(by_rarity[by_rarity.size() - 1]))["rarity"]), "按品级排序：高在前")
+	var newest := GearScreen._sorted(Save.items(), 3, sc)
+	_check(str(newest[0]) == codes[codes.size() - 1], "按最新排序：最后获得的在前")
+	GearScreen.detail(h, "coat.3.77")
+	_check(h.gear_detail.get_child_count() > 3, "详情面板有内容")
+	Save.toggle_gear_lock("charm.0.2")
+	var fresh := Save.mark_gear_seen()
+	_check(fresh.is_empty(), "第一次打开不把已有装备都标成「新」")
+	Save.set_gear(codes + ["boots.0.9"], {})
+	_check(Save.mark_gear_seen() == ["boots.0.9"], "新增的装备被标为「新」")
+	_check(Save.mark_gear_seen().is_empty(), "看过之后不再标「新」")
+	remove_child(h)
+	h.free()
+	Save.set_gear([], {})
 
 
 func _edition_test() -> void:

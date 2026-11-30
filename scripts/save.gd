@@ -468,6 +468,49 @@ func gear_score() -> int:
 	return Gear.total_score(equip(), enh(), school() if school() != "" else "fist", last_starter())
 
 
+## 装备锁定（防误售）与「新装备」标记：只存在本机角色存档里
+func gear_locks() -> Array:
+	var v: Variant = _meta().get("gear_locks", [])
+	return v if v is Array else []
+
+
+func is_gear_locked(code: String) -> bool:
+	return gear_locks().has(code)
+
+
+## 切换锁定，返回切换后是否已锁定
+func toggle_gear_lock(code: String) -> bool:
+	var arr: Array = gear_locks().duplicate()
+	var now_locked := not arr.has(code)
+	if now_locked:
+		arr.append(code)
+	else:
+		arr.erase(code)
+	_meta()["gear_locks"] = arr
+	save_data()
+	return now_locked
+
+
+func gear_seen() -> Array:
+	var v: Variant = _meta().get("gear_seen", [])
+	return v if v is Array else []
+
+
+## 把当前背包里的装备都记为「已看过」，返回此前没看过的（本次要显示「新」标记的）
+func mark_gear_seen() -> Array:
+	var first_time := not _meta().has("gear_seen")      # 第一次打开：已有的装备都算看过，不满屏打「新」
+	var seen: Array = gear_seen()
+	var fresh: Array = []
+	var inv := items()
+	for c in inv:
+		if not first_time and not seen.has(str(c)):
+			fresh.append(str(c))
+	_meta()["gear_seen"] = inv.map(func(c: Variant) -> String: return str(c))   # 同时清掉已卖掉的旧编码
+	if first_time or not fresh.is_empty() or seen.size() != inv.size():
+		save_data()
+	return fresh
+
+
 ## 本角色上次出发选的起手招式（装备分的「适配度」按它算）
 func last_starter() -> String:
 	var ui: Variant = data.get("ui", {})

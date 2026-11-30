@@ -110,6 +110,13 @@ var gear_tab := ""                 # 背包分类：""=全部 / weapon / coat / 
 var smith_tab := ""
 var smith_mode := "enhance"
 var gear_status: Label
+var gear_sort := 0                # 背包排序：0 品级 / 1 分数 / 2 部位 / 3 最新
+var gear_view := ""               # 详情面板当前看的装备编码
+var gear_new_set: Array = []       # 本次打开界面时「新获得」的装备编码
+var gear_flash_slot := ""          # 刚穿上的部位 / 编码：重建界面后闪一下
+var gear_flash_code := ""
+var gear_detail: VBoxContainer
+var gear_first_tile: Control
 var smith_panel: Control
 var smith_status: Label
 var alchemy_panel: Control
@@ -2282,8 +2289,19 @@ func show_gear() -> void:
 	gear_equip = Save.equip()
 	gear_discard = []
 	gear_drop_mode = false
+	gear_view = ""
+	gear_flash_slot = ""
+	gear_flash_code = ""
+	gear_new_set = Save.mark_gear_seen()
 	_build_gear()
 	gear_panel.visible = true
+	_gear_focus.call_deferred()
+
+
+## 手柄 / 键盘：让第一个格子拿到焦点，方向键才能直接用
+func _gear_focus() -> void:
+	if gear_first_tile != null and is_instance_valid(gear_first_tile) and gear_panel != null and gear_panel.visible:
+		gear_first_tile.grab_focus()
 
 
 func hide_gear() -> void:
@@ -2322,6 +2340,7 @@ func _slot_tabs(codes: Array, current: String, on_pick: Callable, btn_w: int = 1
 func _gear_refresh() -> void:
 	_build_gear()
 	gear_panel.visible = true
+	_gear_focus.call_deferred()
 
 
 func _gear_item_click(code: String) -> void:
@@ -2389,255 +2408,7 @@ func _gear_button(code: String, w_min: int, h_min: int, compact: bool = false) -
 
 
 func _build_gear() -> void:
-	if gear_panel:
-		gear_panel.queue_free()
-	var pb := _panel_box()
-	gear_panel = pb[0]
-	var box: VBoxContainer = pb[1]
-	box.add_theme_constant_override("separation", 8)
-	var sc_id := Save.school() if Save.school() != "" else "fist"
-	var total_pts := Gear.total_score(gear_equip, Save.enh(), sc_id, Save.last_starter(), Save.reforge())
-
-	# 1. 顶栏：角色状态中心 3 标签 + 银两与装备总分
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 18)
-	top.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_child(top)
-	top.add_child(_char_sheet_tabs("gear"))
-	var top_badge := _label("银两 %d　·　装备总分 %d" % [Save.silver(), total_pts], 15, Color("#ffe8a3"))
-	top_badge.add_theme_constant_override("outline_size", 3)
-	top_badge.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	top.add_child(top_badge)
-
-	# 2. 主体双栏：左 = 侠客立绘 + 五大装备槽(478px) | 右 = 江湖行囊背包(744px)
-	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 14)
-	cols.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_child(cols)
-
-	# === 左栏：侠客整备纸娃娃 ===
-	var left_pc := PanelContainer.new()
-	left_pc.add_theme_stylebox_override("panel", _loadout_card_style(Color(0.82, 0.66, 0.26, 0.65), Color(0.08, 0.07, 0.06, 0.94), 1, 10, 8))
-	left_pc.custom_minimum_size = Vector2(478, 566)
-	cols.add_child(left_pc)
-	var lv := VBoxContainer.new()
-	lv.add_theme_constant_override("separation", 7)
-	left_pc.add_child(lv)
-
-	# 预计算已穿戴装备与总属性
-	var worn: Array = []
-	var worn_by_slot := {}
-	var worn_score_by_slot := {}
-	for slot in Gear.slot_ids():
-		if gear_equip.has(slot):
-			var wcode := str(gear_equip[slot])
-			var wit := Gear.make(wcode, sc_id, Save.enh_level(wcode), Save.reforge_ver(wcode))
-			worn.append(wit)
-			worn_by_slot[slot] = wit
-			worn_score_by_slot[slot] = Gear.item_score_of(wcode, Save.enh_level(wcode), sc_id, Save.last_starter(), Save.reforge_ver(wcode))
-	var bon := Gear.bonuses(worn)
-	var tot: Array = []
-	for k in bon["stats"]:
-		tot.append(Gear.stat_text(str(k), float(bon["stats"][k])))
-
-	# 左栏上部：侠客立绘 + 穿戴总览卡（高 204px）
-	var hero_row := HBoxContainer.new()
-	hero_row.add_theme_constant_override("separation", 10)
-	lv.add_child(hero_row)
-	var pframe := PanelContainer.new()
-	pframe.add_theme_stylebox_override("panel", _loadout_card_style(Color(0.84, 0.68, 0.28, 0.72), Color(0.06, 0.05, 0.04, 0.96), 2, 3, 3))
-	pframe.custom_minimum_size = Vector2(148, 204)
-	hero_row.add_child(pframe)
-	var pwrap := Control.new()
-	pwrap.custom_minimum_size = Vector2(140, 196)
-	pwrap.clip_contents = true
-	pframe.add_child(pwrap)
-	var htex := _school_portrait(sc_id)
-	if htex == null:
-		htex = _load_tex("res://assets/char_select/%s.png" % sc_id)
-	if htex != null:
-		var htr := TextureRect.new()
-		htr.set_anchors_preset(Control.PRESET_FULL_RECT)
-		htr.texture = htex
-		htr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		htr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		htr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-		pwrap.add_child(htr)
-	var sum_v := VBoxContainer.new()
-	sum_v.add_theme_constant_override("separation", 5)
-	sum_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hero_row.add_child(sum_v)
-	var cname := Save.char_name() if Save.char_name() != "" else str(Data.schools[sc_id]["name"])
-	var nm_l := _label("%s · %s" % [cname, Data.schools[sc_id]["name"]], 17, Color("#ffe8a3"))
-	nm_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	sum_v.add_child(nm_l)
-	var sc_l := _label("装备总分：%d 分（已穿 %d / %d）" % [total_pts, worn.size(), Gear.slot_ids().size()], 14, Color("#f0c050"))
-	sc_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	sum_v.add_child(sc_l)
-	var stat_pc := PanelContainer.new()
-	stat_pc.add_theme_stylebox_override("panel", _loadout_card_style(Color(0.45, 0.65, 0.48, 0.45), Color(0.06, 0.08, 0.06, 0.85), 1, 8, 6))
-	stat_pc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	sum_v.add_child(stat_pc)
-	var stat_lbl := _label("已穿戴属性合计：\n" + ("　".join(tot) if not tot.is_empty() else "尚未穿戴装备，点击右侧行囊装备即可穿上。"), 12, Color("#9ad0a0"))
-	stat_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	stat_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	stat_pc.add_child(stat_lbl)
-	var tip_l := _label("点击已穿戴部位可卸下 · ★ 词条可在铁匠铺洗练", 11, Color("#9a927c"))
-	tip_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	sum_v.add_child(tip_l)
-
-	# 左栏下部：五大装备槽（竖排 5 张稀有度发光卡，每张高 56px）
-	var sh_l := _label("已穿戴 · 五大部位", 14, Color("#e8c468"))
-	sh_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	lv.add_child(sh_l)
-	for slot in Gear.slot_ids():
-		var sd := Gear.slot_def(slot)
-		var bt: Button
-		if gear_equip.has(slot):
-			var wcode := str(gear_equip[slot])
-			bt = _gear_button(wcode, 454, 56, true)
-			bt.text = "[%s] " % sd["name"] + bt.text
-			bt.pressed.connect(func():
-				gear_equip.erase(slot)
-				_gear_refresh())
-		else:
-			bt = Button.new()
-			bt.custom_minimum_size = Vector2(454, 56)
-			bt.focus_mode = Control.FOCUS_NONE
-			bt.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			bt.add_theme_font_size_override("font_size", 13)
-			bt.text = "[%s]　尚未装备\n点击右侧行囊中的%s穿戴" % [sd["name"], sd["name"]]
-			bt.add_theme_color_override("font_color", Color("#7e7766"))
-			bt.add_theme_color_override("font_disabled_color", Color("#7e7766"))
-			_slot_icon(bt, slot)
-			_gear_card_apply_style(bt, Color(0.42, 0.38, 0.30, 0.45), Color(0.06, 0.06, 0.05, 0.72), 1)
-			bt.disabled = true
-		lv.add_child(bt)
-
-	# === 右栏：江湖行囊（分类筛选 + 2 列稀有度卡片 + 红绿评分对比） ===
-	var right_pc := PanelContainer.new()
-	right_pc.add_theme_stylebox_override("panel", _loadout_card_style(Color(0.79, 0.64, 0.22, 0.58), Color(0.08, 0.07, 0.06, 0.94), 1, 12, 8))
-	right_pc.custom_minimum_size = Vector2(744, 566)
-	cols.add_child(right_pc)
-	var rv := VBoxContainer.new()
-	rv.add_theme_constant_override("separation", 6)
-	right_pc.add_child(rv)
-
-	var inv: Array = []
-	for c in Save.items():
-		if not gear_discard.has(c):
-			inv.append(c)
-	inv.sort_custom(func(a, b): return int(Gear.parse(a)["rarity"]) > int(Gear.parse(b)["rarity"]))
-	var sell_total := 0
-	for scode in gear_discard:
-		sell_total += Gear.discard_silver(int(Gear.parse(str(scode))["rarity"]))
-	var sell_hint := "【售卖模式：点击加入待售清单，保存后入账】" if gear_drop_mode else "点击穿戴 · 悬停查看红绿属性对比（↑提升 / ↓降低）"
-	if gear_discard.size() > 0:
-		sell_hint += " · 待售 %d 件（+%d 银）" % [gear_discard.size(), sell_total]
-	var bh_row := HBoxContainer.new()
-	var bag_t := _label("江湖行囊  %d / %d" % [inv.size(), int(Data.gear["inventory_max"])], 16, Color("#f08070") if gear_drop_mode else Color("#ffe8a3"))
-	bag_t.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	bh_row.add_child(bag_t)
-	var bag_h := _label(sell_hint, 12, Color("#f0a090") if gear_drop_mode else Color("#b8ad90"))
-	bag_h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bag_h.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	bh_row.add_child(bag_h)
-	rv.add_child(bh_row)
-
-	rv.add_child(_slot_tabs(inv, gear_tab, func(k: String) -> void:
-		gear_tab = k
-		_gear_refresh(), 112, 30, 13))
-	if gear_tab != "":
-		inv = inv.filter(func(c) -> bool: return str(Gear.parse(str(c))["slot"]) == gear_tab)
-
-	var sc := ScrollContainer.new()
-	sc.custom_minimum_size = Vector2(720, 444)
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 6)
-	sc.add_child(grid)
-	rv.add_child(sc)
-	if inv.is_empty():
-		var empty_l := _label("行囊空空如也。击败关卡 Boss 即可掉落本流派神兵利器！" if gear_tab == "" else "该部位暂无库存装备。", 15, Color("#8d8670"))
-		empty_l.custom_minimum_size = Vector2(700, 120)
-		empty_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		grid.add_child(empty_l)
-	for c in inv:
-		var cs := str(c)
-		var bt2 := _gear_button(cs, 352, 60)
-		if gear_equip.values().has(cs):
-			bt2.text = "【已装备】" + bt2.text
-			_gear_card_apply_style(bt2, Color("#56d67a"), Color(0.08, 0.16, 0.10, 0.94), 2)
-			bt2.tooltip_text = "已装备：再点一下卸下\n" + bt2.tooltip_text
-		elif gear_drop_mode:
-			var sv := Gear.discard_silver(int(Gear.parse(cs)["rarity"]))
-			var lines_s := bt2.text.split("\n")
-			lines_s[0] += " [售+%d银]" % sv
-			bt2.text = "\n".join(lines_s)
-			_gear_card_apply_style(bt2, Color("#e06858"), Color(0.16, 0.08, 0.07, 0.94), 1)
-			bt2.tooltip_text = "点击售卖（+%d 银两，保存后入账）\n" % sv + bt2.tooltip_text
-		else:
-			var slot_k := str(Gear.parse(cs)["slot"])
-			var cand_it := Gear.make(cs, sc_id, Save.enh_level(cs), Save.reforge_ver(cs))
-			var cand_pts := Gear.item_score_of(cs, Save.enh_level(cs), sc_id, Save.last_starter(), Save.reforge_ver(cs))
-			var cmp := Gear.compare_text(cand_it, worn_by_slot.get(slot_k, {}))
-			var lines_bt := bt2.text.split("\n")
-			if not worn_by_slot.has(slot_k):
-				lines_bt[0] += " [新↑]"
-			else:
-				var diff := cand_pts - int(worn_score_by_slot.get(slot_k, 0))
-				if diff > 0:
-					lines_bt[0] += " [+%d↑]" % diff
-				elif diff < 0:
-					lines_bt[0] += " [%d↓]" % diff
-				else:
-					lines_bt[0] += " [平]"
-			bt2.text = "\n".join(lines_bt)
-			if cmp != "":
-				bt2.tooltip_text = "与已穿戴对比：" + cmp + "\n" + bt2.tooltip_text
-		bt2.pressed.connect(_gear_item_click.bind(cs))
-		grid.add_child(bt2)
-
-	gear_status = _label("", 14, Color("#9ad0a0"))
-	gear_status.custom_minimum_size = Vector2(0, 20)
-	rv.add_child(gear_status)
-
-	# 3. 底栏：主操作按钮（高 44px）
-	var btns := _center_row(14)
-	var dm := _button("售卖模式：%s" % ("开" if gear_drop_mode else "关"), Vector2(150, 42), 15)
-	if gear_drop_mode:
-		_gear_card_apply_style(dm, Color("#e86a58"), Color(0.28, 0.10, 0.08, 0.94), 2)
-	dm.pressed.connect(func():
-		gear_drop_mode = not gear_drop_mode
-		_gear_refresh())
-	var bulk := _button("一键售卖白/蓝装", Vector2(174, 42), 15)
-	bulk.pressed.connect(func():
-		var added := 0
-		for code_i in Save.items():
-			var cs := str(code_i)
-			if gear_discard.has(cs) or gear_equip.values().has(cs):
-				continue
-			if int(Gear.parse(cs)["rarity"]) <= 1:
-				gear_discard.append(cs)
-				added += 1
-		if added > 0:
-			gear_drop_mode = true
-		_gear_refresh()
-		if added == 0 and gear_status != null:
-			gear_status.text = "行囊里没有未穿戴的普通 / 特别装备可售卖。")
-	var save := _button("保存装备%s" % ("（+%d 银）" % sell_total if sell_total > 0 else ""), Vector2(210 if sell_total > 0 else 176, 42), 18)
-	save.add_theme_color_override("font_color", Color("#fff6da"))
-	_gear_card_apply_style(save, Color("#e8b949"), Color("#7c241b"), 2)
-	save.pressed.connect(func(): gear_saved.emit(gear_equip.duplicate(), gear_discard.duplicate()))
-	var cancel := _button("返回  [Esc]", Vector2(150, 42), 16)
-	cancel.pressed.connect(func(): modal_closed.emit())
-	btns.add_child(dm)
-	btns.add_child(bulk)
-	btns.add_child(save)
-	btns.add_child(cancel)
-	box.add_child(btns)
+	GearScreen.build(self)
 
 
 # ---------------------------------------------------------------------
