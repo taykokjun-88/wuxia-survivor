@@ -23,7 +23,7 @@ var cur_bi := 0                  # 当前页：0 / 1 / 2 = 按 _order() 的第�
 var _states: Dictionary = {}     # 节点状态缓存：判断「能不能点」要把整套加点重新校验一遍，很贵，只在加点变化时重算（原来每帧每个节点都算，天赋页会卡、音乐也被拖得不流畅）
 var _dirty := true
 var _redraw_acc := 0.0
-var _ripple_id := ""             # 刚加点的节点：画一圈涟漪 + 火花
+var _ripple_id := ""             # 刚加点的节点：画一圈波纹 + 火花
 var _ripple_t := 9.0
 var _page_tween: Tween
 var _gray: Dictionary = {}       # 图标 → 灰度小图（锁定的节点用灰色，只有可点 / 已点的才有颜色）
@@ -423,7 +423,7 @@ func _draw_gnode(id: String, col: Color, font: Font, bold: Font) -> void:
 	else:
 		draw_circle(Vector2(px0 + 7.0, py0), 5.0, Color(ring, 0.95) if rank > 0 else Color(0.2, 0.2, 0.22, 0.9))
 		draw_arc(Vector2(px0 + 7.0, py0), 5.0, 0.0, TAU, 14, Color(0, 0, 0, 0.7), 1.0)
-	if id == _ripple_id and _ripple_t < 0.65:                  # 刚加 / 减一点：涟漪 + 火花
+	if id == _ripple_id and _ripple_t < 0.65:                  # 刚加 / 减一点：波纹 + 火花
 		var rt := _ripple_t / 0.65
 		var rc := chip.get_center()
 		draw_rect(chip.grow(4.0 + 22.0 * rt), Color(ring.lightened(0.4), 0.8 * (1.0 - rt)), false, 3.0)
