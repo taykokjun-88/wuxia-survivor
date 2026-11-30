@@ -22,7 +22,7 @@ Dramatic 16:9 widescreen 2D Chinese wuxia anime ultimate skill cut-in illustrati
 ---
 
 ## 2. 剑侠（常规）奥义特写 → `ult_cutin_sword.jpg`
-- **对应大招**：「青霜剑影 · 万剑归宗！」
+- **对应大招**：「青霜剑影 · 千锋齐啸！」
 - **主色调**：深靛夜蓝 + 寒银 + 冰青剑光
 - **Gemini Prompt (`16:9`)**：
 ```text
@@ -73,7 +73,7 @@ Dramatic 16:9 widescreen 2D Chinese wuxia anime ultimate skill cut-in illustrati
 ```
 
 ### 7. 剑侠（常规）奥义战场特效 → `ult_vfx_sword.jpg`
-- **对应效果**：青霜万剑归宗放射剑阵
+- **对应效果**：青霜千锋齐啸放射剑阵
 - **Gemini Prompt (`1:1`)**：
 ```text
 2D game VFX spell effect top-down circular burst, isolated on pure solid black #000000 background, centered with dark margin around edges. Luminous Chinese wuxia Ten-Thousand Swords burst: eighteen sleek glowing frost-silver and pale-cyan ethereal jian sword-beams radiating symmetrically outward from a bright cyan lotus-star core, accompanied by icy wind rings and shimmering silver sword-qi trails. Radiant additive game effect art, NO character, NO text, NO border.
