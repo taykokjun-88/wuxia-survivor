@@ -168,7 +168,7 @@ func _desired_bgm() -> String:
 	return stage_bgm
 
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
 	Bgm.play(_desired_bgm())
 	var in_cs := cutscene != null and cutscene.is_playing()
 	touch.set_mode("" if in_cs else ("play" if state == State.PLAY else ("town" if state == State.TOWN else "")))
@@ -180,6 +180,8 @@ func _process(_dt: float) -> void:
 		return
 	Depth.cam_y = world.player_pos.y
 	cam.position = Vector2(world.player_pos.x, world.player_pos.y * Depth.tilt)
+	if state != State.PLAY:                # 选卡 / 暂停 / 结算时战斗不推进：震屏在这里衰减，否则画面会停在震动状态一直抖
+		world.tick_shake(dt)
 	if world.shake > 0.0 and Settings.shake_scale() > 0.0:
 		cam.offset = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * world.shake * Settings.shake_scale()
 	else:
