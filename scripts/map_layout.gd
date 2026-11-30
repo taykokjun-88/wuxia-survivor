@@ -22,6 +22,7 @@ var outside_color := Color("#16120e")
 var edge_color := Color("#5a4528")
 var edge_w := 14.0
 var raw: Dictionary = {}
+var special: Dictionary = {}       # 关卡机制的锚点：{ "bagua": Vector2 ... }
 
 var _grid: PackedByteArray = PackedByteArray()      # 0 深处 / 1 贴边 / 2 在外面
 var _gw := 0
@@ -111,6 +112,8 @@ func setup(d: Dictionary) -> void:
 	for g in d.get("gates", []):
 		gates.append({"pos": Vector2(float(g["x"]), float(g["y"])), "name": str(g.get("name", ""))})
 	gate_ratio = float(d.get("gate_ratio", 0.0))
+	for k in d.get("anchors", {}):
+		special[str(k)] = Vector2(float(d["anchors"][k][0]), float(d["anchors"][k][1]))
 	_build_grid()
 	loaded = true
 
@@ -165,6 +168,10 @@ func _cell_state(p: Vector2) -> int:
 	if gx < 0 or gy < 0 or gx >= _gw or gy >= _gh:
 		return 2
 	return _grid[gy * _gw + gx]
+
+
+func edge_dist(p: Vector2) -> float:
+	return _edge_dist(p)
 
 
 func _edge_dist(p: Vector2) -> float:

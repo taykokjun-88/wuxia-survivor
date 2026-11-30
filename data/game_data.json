@@ -5827,6 +5827,7 @@
         }
       },
       "banner": "res://assets/maps/guangming/stage_banner.jpg",
+      "layout": "res://data/layouts/guangming.json",
       "suggest": "适合局外 Lv10~25",
       "exp": {
         "mult": 2.0,
@@ -5977,6 +5978,7 @@
         }
       },
       "banner": "res://assets/maps/taohua/stage_banner.jpg",
+      "layout": "res://data/layouts/taohua.json",
       "suggest": "适合局外 Lv22~32",
       "exp": {
         "mult": 3.0,
@@ -6132,6 +6134,7 @@
         }
       },
       "banner": "res://assets/maps/tongren/stage_banner.jpg",
+      "layout": "res://data/layouts/tongren.json",
       "suggest": "适合局外 Lv30~42",
       "exp": {
         "mult": 4.0,
@@ -6250,6 +6253,7 @@
         }
       },
       "banner": "res://assets/maps/yanmen/stage_banner.jpg",
+      "layout": "res://data/layouts/yanmen.json",
       "suggest": "适合局外 Lv36~50",
       "exp": {
         "mult": 4.4,

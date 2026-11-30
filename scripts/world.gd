@@ -215,6 +215,7 @@ var _emp_ctx := -1                # 延迟命中（弹体 / 区域）的催动�
 var enemy_art: EnemyArt            # 怪物立绘；没有素材的怪物画占位图形
 var map_art_dir := ""
 var map_layout: MapLayout           # 当前地图的固定布局（疆界 / 物件 / 碰撞 / 出入口）；旧的无限地图为 null
+var map_nav: MapNav                 # 固定地图的寻路流场（怪被墙挡住时绕路）
 var map_art: MapArt                 # 当前地图的像素美术（地面 + 物件）；没有素材时为 null
 var vfx: Vfx                       # 招式特效素材（没有素材的特效继续用程序绘制）
 var vfx_layer: VfxLayer
@@ -403,6 +404,10 @@ func _load_map_layout() -> void:
 			push_warning("地图布局加载失败：" + lp)
 	if map_art != null:
 		map_art.set_layout(map_layout)
+	map_nav = null
+	if map_layout != null:
+		map_nav = MapNav.new()
+		map_nav.build(map_layout, map_art)
 
 
 func start_run(p_starter: String = "chain_fist", p_qinggong: String = "tashue", p_map: String = "black_wind", p_diff: Dictionary = {}, p_xinfa: String = "") -> void:
@@ -464,7 +469,7 @@ func start_run(p_starter: String = "chain_fist", p_qinggong: String = "tashue", 
 	rerolls_used = 0
 	bagua_cfg = Data.maps[map_id].get("bagua", {})
 	bagua_on = not bagua_cfg.is_empty()
-	bagua_center = Vector2.ZERO
+	bagua_center = map_layout.special.get("bagua", Vector2.ZERO) if map_layout != null else Vector2.ZERO
 	bagua_gates = []
 	bagua_next = []
 	bagua_t = 0.0
@@ -1124,6 +1129,8 @@ func step(dt: float) -> void:
 	_spawn(dt)
 	_update_props(dt)
 	_rebuild_grid()
+	if map_nav != null:
+		map_nav.update(player_pos, dt)
 	_update_enemies(dt)
 	for s: SkillBase in skills.values():
 		s.tick(dt)
@@ -1997,9 +2004,18 @@ func _update_enemies(dt: float) -> void:
 		var to := player_pos - e.pos
 		var d := to.length()
 		if d > RELOCATE_DIST and not e.is_boss:
-			e.pos = _ring_pos()
+			e.pos = _ring_pos() if map_layout == null else map_layout.spawn_point(_ring_pos(), player_pos)
 			continue
 		var dir := to / d if d > 0.001 else Vector2.ZERO
+		if map_nav != null and d > 120.0 and d < 1800.0:            # 被墙 / 障碍挡住：沿流场绕过去
+			e.nav_t -= dt
+			if e.nav_t <= 0.0:
+				e.nav_t = 0.2 + float(e.uid % 7) * 0.03
+				e.nav_use = not map_nav.los_clear(e.pos, player_pos)
+			if e.nav_use:
+				var nd := map_nav.dir_from(e.pos)
+				if nd != Vector2.ZERO:
+					dir = nd
 		if ym_taunt_t > 0.0 and not e.is_final and e.pos.distance_to(ym_taunt_pos) <= 320.0:
 			var to_taunt := ym_taunt_pos - e.pos
 			var td := to_taunt.length()

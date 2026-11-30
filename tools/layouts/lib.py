@@ -33,12 +33,16 @@ class Layout:
             it["s"] = sc
         self.d["props"].append(it)
 
-    def line(self, pid, p0, p1, step, block=None, s=None, wobble=0.0, skip=()):
-        n = max(1, int(math.hypot(p1[0] - p0[0], p1[1] - p0[1]) / step))
+    def line(self, pid, p0, p1, step, block=None, s=None, wobble=0.0, skip=(), gaps=()):
+        """gaps=[(d0,d1)]：沿线距起点 d0~d1 像素的一段留空（门洞）。"""
+        L = math.hypot(p1[0] - p0[0], p1[1] - p0[1])
+        n = max(1, int(L / step))
         for i in range(n + 1):
             if i in skip:
                 continue
             t = i / n
+            if any(g0 <= t * L <= g1 for g0, g1 in gaps):
+                continue
             x = p0[0] + (p1[0] - p0[0]) * t + math.sin(i * 1.7) * wobble
             y = p0[1] + (p1[1] - p0[1]) * t + math.cos(i * 2.3) * wobble
             self.prop(pid, x, y, block, s)
@@ -130,7 +134,8 @@ class Layout:
         for p in self.d["props"]:
             x, y = T((p["x"], p["y"]))
             r = 3 if p.get("block") else 2
-            dr.ellipse([x - r, y - r, x + r, y + r], fill=pc.get(p["id"], (255, 0, 255)), outline=(255, 255, 255) if p.get("block") else None)
+            hc = (hash(p["id"]) * 2654435761) & 0xFFFFFF
+            dr.ellipse([x - r, y - r, x + r, y + r], fill=pc.get(p["id"], ((hc >> 16) & 255 | 60, (hc >> 8) & 255 | 60, hc & 255 | 60)), outline=(255, 255, 255) if p.get("block") else None)
         for g in self.d["gates"]:
             x, y = T((g["x"], g["y"]))
             dr.ellipse([x - 7, y - 7, x + 7, y + 7], outline=(255, 255, 0), width=3)
@@ -138,6 +143,16 @@ class Layout:
         dr.ellipse([sx - 6, sy - 6, sx + 6, sy + 6], fill=(255, 255, 255))
         path.parent.mkdir(parents=True, exist_ok=True)
         im.save(path)
+
+
+def blob(cx, cy, rx, ry, bumps=((3, 0.10, 0.0), (5, 0.06, 1.3), (7, 0.03, 2.1)), n=72):
+    """不规则椭圆（岛屿 / 山顶台地）：半径 = 1 + Σ amp·sin(k·θ + phase)。"""
+    pts = []
+    for i in range(n):
+        t = math.tau * i / n
+        r = 1 + sum(a * math.sin(k * t + ph) for k, a, ph in bumps)
+        pts.append((round(cx + math.cos(t) * rx * r), round(cy + math.sin(t) * ry * r)))
+    return pts
 
 
 def point_in_poly(pt, poly):

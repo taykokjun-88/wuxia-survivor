@@ -3,6 +3,8 @@ extends RefCounted
 ## 轻量敌人数据（不使用 Node，便于同屏上千敌人）。
 
 var uid := 0
+var nav_t := 0.0            # 地图寻路：下次重新判断「被墙挡住」的倒计时
+var nav_use := false        # 被墙挡住看不到主角：沿流场绕路
 var type_id := ""
 var pos := Vector2.ZERO
 var hp := 1.0

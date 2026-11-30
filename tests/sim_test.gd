@@ -1003,7 +1003,7 @@ func _map_collision_test() -> void:
 	var w := _s2_world(91)
 	_check(w.map_art != null and w.map_art.has_blockers, "赤焰巅地图有挡路物件")
 	var wb := _new_world(92)
-	_check(wb.map_art != null and not wb.map_art.has_blockers, "黑风寨没有碰撞物件（装饰）")
+	_check(wb.map_art != null and wb.map_layout != null and wb.map_art.has_blockers, "黑风寨用固定布局：帐篷 / 拒马 / 内墙是实心的")
 	_free_world(wb)
 	# 找一个碰撞块，把玩家 / 怪 / 弹体放进去
 	var rc := Rect2()
@@ -6135,5 +6135,18 @@ func _layout_test() -> void:
 				gate_hit += 1
 				break
 	_check(gate_hit > 5 and gate_hit < 75, "刷怪有一部分从出入口进场（%d/80）" % gate_hit)
+	# 寻路：怪在内墙另一侧，要绕到口子再过来（不是贴着墙原地磨）
+	w.enemies.clear()
+	w.player_pos = Vector2(-800, -700)
+	var wall_e := w._spawn_enemy("bandit", Vector2(-800, -1500))
+	wall_e.speed = 240.0
+	var crossed := false
+	for i in 900:
+		w.player_pos = Vector2(-800, -700)
+		w.step(1.0 / 60.0)
+		if wall_e.pos.y > -1180.0:
+			crossed = true
+			break
+	_check(crossed, "怪被内墙挡住后会绕到口子过来（最终位置 %s）" % str(wall_e.pos.round()))
 	w.queue_free()
 	w2.queue_free()
