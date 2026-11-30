@@ -46,7 +46,7 @@ func _ready() -> void:
 			w.start_run(str(st), ["tashue", "feiyan", "yufeng", "lingshe"][sd % 4], map_id)
 			var pick_rng := RandomNumberGenerator.new()
 			pick_rng.seed = sd
-			for i in int(1050.0 / DT):
+			for i in int(1100.0 / DT):
 				TestBot.drive(w, TestBot.engage_for(w))
 				w.step(DT)
 				TestBot.resolve_choices(w, pick_rng, true)
@@ -60,6 +60,8 @@ func _ready() -> void:
 				if b.alive:
 					alive += "%s %d%%" % [b.boss_name, int(b.hp / b.max_hp * 100.0)]
 			cause += " [Boss击杀 %s][场上 %s]" % [", ".join(w.boss_log), alive]
+			if map_id == "yanmen":
+				cause += "[ym_p2=%d]" % (1 if w.ym_phase2 else 0)
 			print("RES|%s|%s|%s|lv%d|%s|gear%d|%s|seed%d|%s|%d|Lv%d|kills%d|%s" % [school, st, map_id, lv, alloc_name, gear_score, tal, sd, "WIN" if w.won else "LOSE", int(w.time), w.level, w.kills, cause])
 			w.queue_free()
 	get_tree().quit()
@@ -93,8 +95,12 @@ func _talents(school: String, plan: String, lv: int) -> Dictionary:
 	return t
 
 
-## 装备分：普通 5 / 特别 10 / 稀有 20 / 传说 40；20 分 = 两件特别（武器 + 上衣），50 分 = 五件特别，70+ 分 = 五件稀有
+## 装备分：普通 5 / 特别 10 / 稀有 20 / 传说 40；20 分 = 两件特别（武器 + 上衣），50 分 = 五件特别，70~100 分 = 五件稀有（100 分），130 分 = 两件传说 + 三件稀有（140 分），200 分 = 五件传说
 func _equip(score: int) -> Dictionary:
+	if score >= 200:
+		return {"weapon": "weapon.3.111", "coat": "coat.3.222", "pants": "pants.3.333", "boots": "boots.3.444", "charm": "charm.3.555"}
+	if score >= 130:
+		return {"weapon": "weapon.3.111", "coat": "coat.3.222", "pants": "pants.2.333", "boots": "boots.2.444", "charm": "charm.2.555"}
 	if score >= 70:
 		return {"weapon": "weapon.2.111", "coat": "coat.2.222", "pants": "pants.2.333", "boots": "boots.2.444", "charm": "charm.2.555"}
 	if score >= 50:
