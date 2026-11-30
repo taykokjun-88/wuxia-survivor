@@ -225,6 +225,17 @@ var kill_streak_tier := 0          # 连斩档位：0 / 1(30) / 2(80) / 3(150) /
 var max_hit_dmg := 0.0             # 本局最高单次伤害
 var run_herbs: Dictionary = {}     # 本局自动采集的草药：{herb_id: count}
 var ym_cfg: Dictionary = {}        # 第 5 关雁门关战场机制配置
+# ---- 华山之巅（第 6 关）：小场地、无杂兵、连战四位宗师 + 四人齐上，开局 10 级、每胜一场 +10 级；群侠台边观战
+var hs_cfg: Dictionary = {}
+var hs_on := false
+var hs_started := false
+var hs_active := false              # 当前是否有一轮在打
+var hs_round := 0                   # 当前 / 即将开始的轮次（0 起）
+var hs_wait := 0.0
+var hs_bosses: Array[Enemy] = []    # 本轮的宗师
+var hs_watchers: Array = []         # 台边观战的群侠（千机仙子 + 其余三职业）
+var hs_shout_t := 12.0
+var hs_arena_r := 640.0
 var ym_on := false                 # 是否处于雁门关
 var ym_true_dmg_grace := 0.0       # 战场真实伤害连击保护：命中后 0.9 秒内不再吃战场真伤
 var ym_hazard_cd := 16.0           # 下一次战场袭击倒计时（箭雨/落石/滚木）
@@ -478,6 +489,16 @@ func start_run(p_starter: String = "chain_fist", p_qinggong: String = "tashue", 
 	ym_ally_plan.clear()
 	ym_boss_vuln_bonus = 0.0
 	ym_array_pos = Vector2.ZERO
+	hs_cfg = Data.maps[map_id].get("huashan_duel", {})
+	hs_on = not hs_cfg.is_empty()
+	hs_started = false
+	hs_active = false
+	hs_round = 0
+	hs_wait = 0.0
+	hs_bosses.clear()
+	hs_watchers.clear()
+	hs_shout_t = 12.0
+	hs_arena_r = float(hs_cfg.get("arena_r", 640.0))
 	ym_array_t = 0.0
 	ym_taunt_pos = Vector2.ZERO
 	ym_taunt_t = 0.0
@@ -623,7 +644,7 @@ func start_run(p_starter: String = "chain_fist", p_qinggong: String = "tashue", 
 	next_elite = Data.T("elite_first")
 	next_wave = Data.T("wave_first")
 	mini_idx = 0
-	boss_spawned = false
+	boss_spawned = hs_on              # 华山之巅没有杂兵与计时 Boss：直接视作「大 Boss 已现身」，关掉刷怪 / 合围 / 精英 / 怪潮
 	max_enemies = int(Data.T("max_enemies"))
 
 
@@ -1051,6 +1072,7 @@ func step(dt: float) -> void:
 	_tick_tongren(dt)
 	_tick_qiyu(dt)
 	_tick_yanmen(dt)
+	_tick_huashan(dt)
 	if dojo_mode:
 		_tick_dojo(dt)
 	_spawn(dt)
@@ -1068,6 +1090,7 @@ func step(dt: float) -> void:
 	_update_chests()
 	_compact_enemies()
 	_update_effects(dt)
+	_hs_clamp()
 	queue_redraw()
 
 
@@ -3640,6 +3663,9 @@ func _draw() -> void:
 	for it in absorb_items:
 		if _vis(it["pos"], 80.0):
 			_draw_absorb(it)
+	if hs_on:
+		_draw_huashan_ground()
+		_draw_huashan_watchers()
 	for c in chests:
 		if _vis(c) and pickup_art.has("chest"):
 			var bob2 := sin(time * 4.0) * 3.0
@@ -5417,6 +5443,195 @@ func _tick_yanmen_hazards(dt: float) -> void:
 						player_pos += dr * 65.0
 				keep_h.append(hd)
 	ym_hazards = keep_h
+
+
+# =====================================================================
+# 华山之巅：论剑台（第 6 关）
+# =====================================================================
+
+const HS_SHOUTS := {
+	"qianji": ["少侠，稳住阵脚！", "海棠有灵，护你周全！", "这一剑，漂亮！", "不要急，看准破绽！"],
+	"fist": ["打得好！拳掌无敌！", "寸劲！再来一记！", "别退，震他个措手不及！"],
+	"sword": ["剑意如风，再快一分！", "好剑！痛快！", "看他破绽，一剑封喉！"],
+	"blade": ["劈下去！别留手！", "好刀法！血性！", "斩他个落花流水！"],
+	"spear": ["稳住枪势，杨家无敌！", "冲！别让他喘气！", "好枪！继续压上去！"],
+}
+
+
+func _hs_grant_levels(n: int) -> void:
+	if n <= 0:
+		return
+	level += n
+	pending_levels += n
+	exp_now = 0
+	exp_next = _exp_for(level)
+	Sfx.play("level_up")
+	var old_max := st("max_hp")
+	recalc()
+	hp = minf(st("max_hp"), hp + maxf(0.0, st("max_hp") - old_max) + st("max_hp") * 0.35)
+	add_fx("ring", player_pos, 0.9, {"r0": 20.0, "r1": 300.0, "color": GOLD})
+	add_fx("text", player_pos + Vector2(0, -100), 2.4, {"text": "★ 境界突破 · Lv.%d" % level, "size": 34, "color": GOLD})
+
+
+func _hs_make_watchers() -> void:
+	hs_watchers.clear()
+	var others: Array[String] = []
+	for sc in ["fist", "sword", "blade", "spear"]:
+		if sc != school_id:
+			others.append(sc)
+	var keys: Array[String] = ["qianji"]
+	keys.append_array(others)
+	var cols := {"qianji": Color("#5fe8b8"), "fist": Color("#7fe8d8"), "sword": Color("#9ad0ff"), "blade": Color("#ff8a68"), "spear": Color("#ffd866")}
+	for i in keys.size():
+		var k: String = keys[i]
+		var ang: float = [0.92, 0.08, 0.64, 0.36][i] * PI                # 左 / 右 / 左下 / 右下：围着论剑台观战，主角在场内总能看到
+		hs_watchers.append({
+			"key": k,
+			"name": "千机仙子" if k == "qianji" else str(Data.schools.get(k, {}).get("name", k)),
+			"pos": Vector2.from_angle(ang) * (hs_arena_r + 96.0),
+			"color": cols.get(k, Color.WHITE),
+			"cheer_t": 0.0,
+		})
+
+
+func _tick_huashan(dt: float) -> void:
+	if not hs_on or over:
+		return
+	if not hs_started:
+		hs_started = true
+		_hs_make_watchers()
+		_hs_grant_levels(int(hs_cfg.get("start_level", 10)) - level)
+		hs_wait = float(hs_cfg.get("first_wait", 8.0))
+		banter_emitted.emit("千机仙子", "华山之巅，只论本心。少侠先选好招式，四位宗师会依次登台。我们在台边为你压阵！", "res://assets/maps/taohua/portrait_th_boss.png", Color("#5fe8b8"))
+	_hs_tick_watchers(dt)
+	var rounds: Array = hs_cfg.get("rounds", [])
+	if not hs_active:
+		if pending_levels > 0:
+			return                                      # 先把升级三选一选完，再开下一轮
+		hs_wait -= dt
+		if hs_wait <= 0.0 and hs_round < rounds.size():
+			_hs_start_round(rounds)
+		return
+	for b in hs_bosses:
+		if b.alive:
+			return
+	# 本轮宗师全部倒下
+	hs_active = false
+	boss_deadline = -1.0
+	if hs_round >= rounds.size() - 1:
+		over = true
+		won = true
+		shake = 14.0
+		_hs_cheer_all("好！！华山之巅，无人能出少侠之右！")
+		victory.emit()
+		return
+	hs_round += 1
+	hs_wait = float(hs_cfg.get("gap", 8.0))
+	_hs_grant_levels(int(hs_cfg.get("round_levels", 10)))
+	_hs_cheer_all("胜了！再接再厉！")
+
+
+func _hs_start_round(rounds: Array) -> void:
+	var ids: Array = rounds[hs_round]
+	var last := hs_round >= rounds.size() - 1
+	var mults: Array = hs_cfg.get("hp_mult", [])
+	var m := float(mults[hs_round]) if hs_round < mults.size() else 1.0
+	hs_bosses.clear()
+	for i in ids.size():
+		_spawn_boss(str(ids[i]), false)
+		var e: Enemy = bosses[bosses.size() - 1]
+		e.pos = Vector2.from_angle(float(i) * TAU / float(ids.size()) + PI * 1.25) * hs_arena_r * (0.55 if ids.size() > 1 else 0.5)
+		e.max_hp *= m
+		e.hp = e.max_hp
+		e.guard_max = e.max_hp * Data.T("boss_guard_pct")
+		e.guard = e.guard_max
+		e.is_reinf = last                      # 最后一轮是前四位的再现：不重复计入击杀数 / 不再掉秘籍
+		hs_bosses.append(e)
+	hs_active = true
+	var title := "第 %d 轮" % (hs_round + 1)
+	if last:
+		title = "终局 · 四位宗师齐上！"
+	add_fx("text", player_pos + Vector2(0, -130), 2.4, {"text": title, "size": 38, "color": VERMILION})
+	shake = 8.0
+	if last:
+		_hs_cheer_all("四人一起上了！撑住！")
+
+
+func _hs_tick_watchers(dt: float) -> void:
+	hs_shout_t -= dt
+	for w in hs_watchers:
+		w["cheer_t"] = maxf(0.0, float(w["cheer_t"]) - dt)
+	if hs_shout_t > 0.0 or hs_watchers.is_empty() or not hs_active:
+		return
+	hs_shout_t = rng.randf_range(9.0, 16.0)
+	var w: Dictionary = hs_watchers[rng.randi() % hs_watchers.size()]
+	var pool: Array = HS_SHOUTS.get(str(w["key"]), HS_SHOUTS["qianji"])
+	if hp < st("max_hp") * 0.3:
+		pool = ["撑住！别倒下！", "喝药！快喝药！"]
+	_hs_shout(w, str(pool[rng.randi() % pool.size()]))
+
+
+func _hs_shout(w: Dictionary, line: String) -> void:
+	w["cheer_t"] = 2.2
+	add_fx("text", (w["pos"] as Vector2) + Vector2(0, -92), 2.4, {"text": "%s：%s" % [w["name"], line], "size": 21, "color": w["color"]})
+	var key := str(w["key"])
+	var portrait := "res://assets/maps/taohua/portrait_th_boss.png" if key == "qianji" else "res://assets/char_select/%s.png" % key
+	banter_emitted.emit(str(w["name"]), line, portrait, w["color"])        # 对话条一定看得到（友军可能在屏幕外）
+
+
+func _hs_cheer_all(line: String) -> void:
+	if hs_watchers.is_empty():
+		return
+	for w in hs_watchers:
+		w["cheer_t"] = 2.6
+	var w0: Dictionary = hs_watchers[0]
+	banter_emitted.emit(str(w0["name"]), line, "res://assets/maps/taohua/portrait_th_boss.png", w0["color"])
+
+
+## 论剑台边界：主角和宗师都困在圆台内
+func _hs_clamp() -> void:
+	if not hs_on:
+		return
+	var lim := hs_arena_r - PLAYER_RADIUS
+	if player_pos.length() > lim:
+		player_pos = player_pos.normalized() * lim
+	for b in bosses:
+		if b.alive and b.pos.length() > hs_arena_r - b.radius:
+			b.pos = b.pos.normalized() * (hs_arena_r - b.radius)
+
+
+func _draw_huashan_ground() -> void:
+	var c := Vector2.ZERO
+	draw_arc(c, hs_arena_r + 1200.0, 0.0, TAU, 96, Color(0.84, 0.88, 0.94, 0.96), 2400.0)    # 云海：台外一片白茫茫
+	draw_arc(c, hs_arena_r + 30.0, 0.0, TAU, 96, Color(0.96, 0.9, 0.7, 0.55), 70.0)
+	draw_arc(c, hs_arena_r, 0.0, TAU, 96, Color(0.55, 0.4, 0.2, 0.95), 6.0)
+
+
+func _draw_huashan_watchers() -> void:
+	for w in hs_watchers:
+		var pos: Vector2 = w["pos"]
+		if not _vis(pos, 140.0):
+			continue
+		var col: Color = w["color"]
+		var key := str(w["key"])
+		var face := -1.0 if pos.x > 0.0 else 1.0
+		var at := time + pos.x * 0.01
+		draw_circle(pos + Vector2(0, 6), 30.0, Color(1, 1, 1, 0.35))
+		draw_arc(pos + Vector2(0, 6), 30.0, 0.0, TAU, 28, Color(col, 0.9), 2.4)
+		Depth.upright(self, pos)
+		var done := false
+		var hop := absf(sin(at * 9.0)) * 4.0 if float(w["cheer_t"]) > 0.0 else 0.0     # 喊话时蹦一下
+		if key == "qianji" and enemy_art != null and enemy_art.has("th_boss"):
+			enemy_art.draw_frame(self, "th_boss", int(at * 4.0) % 4, pos + Vector2(0, 14.0 - hop), face < 0.0, Color(1, 1, 1, 0.98), 0.0, 1.0, false, enemy_art.zoom_for_height("th_boss", 56.0 * Data.T("player_zoom") * 1.45))
+			done = true
+		else:
+			var asa := _ally_sprites(key)
+			if asa != null:
+				done = asa.draw(self, "idle", at, pos + Vector2(0, 14.0 - hop), face < 0.0, Color(1, 1, 1, 0.98), Data.T("player_zoom"))
+		if not done:
+			draw_circle(pos + Vector2(0.0, -34.0), 20.0, Color(0.09, 0.08, 0.07, 0.94))
+			draw_arc(pos + Vector2(0.0, -34.0), 20.0, 0.0, TAU, 24, col, 2.6)
+		Depth.flat(self)
 
 
 func _timeout_text() -> String:

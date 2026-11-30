@@ -1023,13 +1023,12 @@ func _on_dialog_option(i: int) -> void:
 				var stars := "★".repeat(int(m["stars"]))
 				if not bool(m["enabled"]):
 					var shown := str(m["name"])
-					if m.has("name_after_unlock") and Save.is_cleared(str(m.get("requires_clear", ""))):
-						shown = str(m["name_after_unlock"])             # 通关雁门后，邀请函已到：显示真名
 					opts.append({"label": "%s　%s　（敬请期待 · 需局外 Lv%d）" % [shown, stars, int(m["min_meta_level"])], "action": "close", "enabled": false})
 				elif lv < int(m["min_meta_level"]):
 					opts.append({"label": "%s　%s　（需局外 Lv%d）" % [m["name"], stars, int(m["min_meta_level"])], "action": "close", "enabled": false})
 				elif not Save.map_unlocked(str(id)):
-					opts.append({"label": "%s　%s　（需先通关 %s）" % [m["name"], stars, Data.maps[str(m["requires_clear"])]["name"]], "action": "close", "enabled": false})
+					var nm_locked := str(m["name"]) if (not m.has("hidden_until") or Save.is_cleared(str(m["hidden_until"]))) else "？？？"     # 通关前一关之前，名字保持神秘
+					opts.append({"label": "%s　%s　（需先通关 %s）" % [nm_locked, stars, Data.maps[str(m["requires_clear"])]["name"]], "action": "close", "enabled": false})
 				else:
 					var rec := ""
 					for r in Save.recommend_status(str(id)):

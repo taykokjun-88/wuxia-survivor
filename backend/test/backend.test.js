@@ -139,6 +139,13 @@ test('令牌：resume / 过期 / logout', (e) => {
   assert.strictEqual(e.call({ action: 'resume', nick: '小红', token: l.token }).err, 'bad_token', '30 天后过期');
 });
 
+test('华山之巅：开局即 10 级，等级速度按地图加成放宽', (e) => {
+  const me = reg(e, '登顶君');
+  assert.strictEqual(submit(e, me, RUN({ map: 'taohua', seconds: 200, level: 50, kills: 0, bosses: 4 })).err, 'bad_run', '普通地图 200 秒 50 级仍然无效');
+  assert.notStrictEqual(submit(e, me, RUN({ map: 'huashan', seconds: 200, level: 50, kills: 0, bosses: 4 })).err, 'bad_run', '华山 200 秒 50 级有效');
+  assert.strictEqual(submit(e, me, RUN({ map: 'huashan', seconds: 100, level: 50, kills: 0, bosses: 4, won: true })).err, 'bad_run', '华山 100 秒通关早于下限 150 秒');
+});
+
 test('成绩：校验规则', (e) => {
   const me = reg(e, '选手');
   const bad = (o, why) => assert.strictEqual(submit(e, me, RUN(o)).err, 'bad_run', why);

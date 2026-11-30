@@ -110,6 +110,8 @@ func _ready() -> void:
 		_wuming_test()
 	if only == "bagua":
 		_bagua_test()
+	if only == "huashan":
+		_huashan_test()
 	if only == "yanmen":
 		_yanmen_reinf_test()
 		_yanmen_true_dmg_test()
@@ -4537,6 +4539,41 @@ func _yanmen_reinf_test() -> void:
 	_free_world(w)
 
 
+func _huashan_test() -> void:
+	print("\n=== 华山之巅：论剑四轮 + 四人齐上 ===")
+	var w := GameWorld.new()
+	w.rng_seed = 41
+	w.god = true
+	add_child(w)
+	w.start_run("chain_fist", "tashue", "huashan")
+	_check(w.hs_on and w.boss_spawned, "进入华山：论剑模式开启，不刷杂兵")
+	var dt := 1.0 / 60.0
+	for i in 30:
+		w.step(dt)
+	_check(w.level == 10 and w.pending_levels >= 9 and w.hs_watchers.size() == 4, "开局直接 10 级（Lv%d），4 名友军在台边观战" % w.level)
+	w.player_pos = Vector2(5000, 0)
+	w.step(dt)
+	_check(w.player_pos.length() <= w.hs_arena_r, "场地很小：主角出不了论剑台（%.0f）" % w.player_pos.length())
+	var want := [20, 30, 40, 50]
+	for r in 5:
+		w.pending_levels = 0
+		var guard := 0
+		while not w.hs_active and guard < 3000:
+			w.pending_levels = 0
+			w.step(dt)
+			guard += 1
+		_check(w.hs_active and w.hs_bosses.size() == (1 if r < 4 else 4), "第 %d 轮出场 %d 位宗师" % [r + 1, w.hs_bosses.size()])
+		for b in w.hs_bosses.duplicate():
+			b.hp = 0.0
+			w._kill(b)
+		w.step(dt)
+		if r < 4:
+			_check(w.level == want[r], "胜第 %d 轮后升到 %d 级（实际 %d）" % [r + 1, want[r], w.level])
+	_check(w.over and w.won, "第五轮（四人齐上）击败后通关")
+	_check(int(w.run_summary()["bosses"]) == 4, "击杀统计 = 4 位宗师（齐上那轮不重复计入）")
+	_free_world(w)
+
+
 func _yanmen_ally_leash_test() -> void:
 	print("\n=== 雁门友军活动范围 ===")
 	var w := GameWorld.new()
@@ -4592,7 +4629,7 @@ func _yanmen_guide_test() -> void:
 	_check(str(Story.current_quest(true, true, true, true, true, true, true)["step"]) == "华山之约", "雁门通关后指引华山之约")
 	_check(not Story.town_milestone("ym_clear", "fist").is_empty(), "雁门通关里程碑有剧情")
 	_check(str(Story.town_milestone("ym_clear", "fist")["speaker"]) == "千机仙子", "雁门通关后由千机仙子送华山邀请函")
-	_check(str(Data.maps["huashan"].get("name_after_unlock", "")) == "华山之巅" and str(Data.maps["huashan"].get("requires_clear", "")) == "yanmen", "第 6 关：华山之巅，需先通关雁门")
+	_check(str(Data.maps["huashan"].get("name", "")) == "华山之巅" and str(Data.maps["huashan"].get("requires_clear", "")) == "yanmen", "第 6 关：华山之巅，需先通关雁门")
 	c["yanmen"] = true
 	Save.set_cleared(c)
 	var found := false

@@ -229,7 +229,7 @@ static func town_milestone(flag: String, school: String) -> Dictionary:
 		"ym_clear":
 			return {
 				"speaker": "千机仙子", "title": "海棠屿岛主", "tex": "res://assets/maps/taohua/portrait_th_boss.png",
-				"text": "雁门烽烟既息，「%s」之名已传遍天下。\n\n华山论武，自古便是习武之人心中的「朝圣地」。以少侠如今的修为与声望，已有资格登上华山之巅。我代天下同道，送上这封邀请函，邀你赴华山之约。\n\n（邀请函已收入茶馆《密卷六》。华山之巅正在筹备，开放之日，驿站自会有人相告。）" % title,
+				"text": "雁门烽烟既息，「%s」之名已传遍天下。\n\n华山论武，自古便是习武之人心中的「朝圣地」。以少侠如今的修为与声望，已有资格登上华山之巅。我代天下同道，送上这封邀请函，邀你赴华山之约。\n\n（邀请函已收入茶馆《密卷六》。华山之巅已开，去驿站即可赴约。）" % title,
 				"opt": "华山之约，我必赴会！",
 			}
 
@@ -477,7 +477,7 @@ static func current_quest(rescued: bool, smith_thanked: bool, cleared_bw: bool, 
 		return {"step": "主线 · 六", "text": "玄铁现踪：前往少林古刹大破十八金银铜阵，力克戒怒魔僧", "target_npc": "clerk"}
 	if not cleared_ym:
 		return {"step": "主线 · 七", "text": "四卷密信已齐！整备丹药装备，前往北疆雁门关迎战铁戟霸王", "target_npc": "clerk"}
-	return {"step": "华山之约", "text": "千机仙子已送上华山邀请函！可在茶馆翻阅《密卷六》，静候华山之巅开放", "target_npc": "sage"}
+	return {"step": "华山之约", "text": "千机仙子已送上华山邀请函！可在茶馆翻阅《密卷六》，可去驿站赴华山之约", "target_npc": "sage"}
 
 
 ## 11. 小村 NPC 头顶金色「！」提醒判定
