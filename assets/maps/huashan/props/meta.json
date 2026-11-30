@@ -1,0 +1,72 @@
+{
+ "stele": {
+  "file": "stele.png",
+  "w": 70,
+  "h": 139
+ },
+ "lantern": {
+  "file": "lantern.png",
+  "w": 96,
+  "h": 140
+ },
+ "pine": {
+  "file": "pine.png",
+  "w": 147,
+  "h": 139
+ },
+ "sword_rock": {
+  "file": "sword_rock.png",
+  "w": 137,
+  "h": 128
+ },
+ "bell": {
+  "file": "bell.png",
+  "w": 124,
+  "h": 155
+ },
+ "incense": {
+  "file": "incense.png",
+  "w": 110,
+  "h": 145
+ },
+ "drum": {
+  "file": "drum.png",
+  "w": 140,
+  "h": 144
+ },
+ "banner": {
+  "file": "banner.png",
+  "w": 97,
+  "h": 152
+ },
+ "stone_lion": {
+  "file": "stone_lion.png",
+  "w": 114,
+  "h": 146
+ },
+ "tripod": {
+  "file": "tripod.png",
+  "w": 112,
+  "h": 144
+ },
+ "rock_spire": {
+  "file": "rock_spire.png",
+  "w": 116,
+  "h": 145
+ },
+ "bamboo": {
+  "file": "bamboo.png",
+  "w": 143,
+  "h": 136
+ },
+ "plum": {
+  "file": "plum.png",
+  "w": 130,
+  "h": 136
+ },
+ "cloud": {
+  "file": "cloud.png",
+  "w": 149,
+  "h": 83
+ }
+}

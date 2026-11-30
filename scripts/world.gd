@@ -5702,7 +5702,7 @@ func _hs_tick_ending(dt: float) -> void:
 				shake = 14.0
 				victory.emit()
 			"mystic":
-				banter_emitted.emit("神秘武者", line, "", Color("#d8b8ff"))
+				banter_emitted.emit("神秘武者", line, "res://assets/maps/huashan/portrait_mystic.png", Color("#d8b8ff"))
 			_:
 				var wi := 0
 				if kind == "w1":
@@ -5742,6 +5742,9 @@ func _draw_huashan_mystic() -> void:
 	var bob := sin(time * 3.0) * 3.0
 	draw_circle(p + Vector2(0, 12), 26.0, Color(0, 0, 0, 0.25))
 	draw_arc(p + Vector2(0, 10), 34.0, 0.0, TAU, 32, Color("#c9a0ff", 0.7 + 0.2 * sin(time * 6.0)), 3.0)
+	if enemy_art != null and enemy_art.has("hs_mystic"):                                                   # 有立绘就画立绘
+		enemy_art.draw(self, "hs_mystic", time, p + Vector2(0, 12.0 + bob * 0.5), player_pos.x < p.x)
+		return
 	draw_colored_polygon(PackedVector2Array([p + Vector2(0, -78 + bob), p + Vector2(-26, 12), p + Vector2(26, 12)]), Color(0.1, 0.08, 0.16, 0.96))   # 斗篷剪影
 	draw_circle(p + Vector2(0, -62 + bob), 15.0, Color(0.1, 0.08, 0.16, 0.98))
 	draw_arc(p + Vector2(0, -62 + bob), 15.0, 0.0, TAU, 20, Color("#c9a0ff", 0.8), 2.0)

@@ -978,5 +978,55 @@
   "scale": 0.8402,
   "foot": 16,
   "fh": 142.0
+ },
+ "hs_1": {
+  "file": "hs_1.png",
+  "frames": 4,
+  "fps": 6.0,
+  "w": 256,
+  "h": 256,
+  "scale": 0.7937,
+  "foot": 16,
+  "fh": 150.0
+ },
+ "hs_2": {
+  "file": "hs_2.png",
+  "frames": 4,
+  "fps": 6.0,
+  "w": 256,
+  "h": 256,
+  "scale": 0.7895,
+  "foot": 16,
+  "fh": 150.0
+ },
+ "hs_3": {
+  "file": "hs_3.png",
+  "frames": 4,
+  "fps": 6.0,
+  "w": 256,
+  "h": 256,
+  "scale": 0.7895,
+  "foot": 16,
+  "fh": 150.0
+ },
+ "hs_4": {
+  "file": "hs_4.png",
+  "frames": 4,
+  "fps": 6.0,
+  "w": 256,
+  "h": 256,
+  "scale": 0.7895,
+  "foot": 16,
+  "fh": 150.0
+ },
+ "hs_mystic": {
+  "file": "hs_mystic.png",
+  "frames": 4,
+  "fps": 6.0,
+  "w": 256,
+  "h": 256,
+  "scale": 0.7368,
+  "foot": 16,
+  "fh": 140.0
  }
 }
