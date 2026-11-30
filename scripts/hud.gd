@@ -1008,6 +1008,44 @@ func _stage_art() -> EnemyArt:
 
 var _tex_cache: Dictionary = {}
 
+## 局内左上角紧凑 HUD：每套职业框里「圆章 / 气血槽 / 内力槽」的位置，单位 = 贴图原始像素（宽 540）。
+## c = (圆心 x, 圆心 y, 内圈半径)，hp / mp = 槽的矩形。五套框的高度各不相同（180 / 219 / 183 / 184 / 138）。
+const HUD_COMPACT := {
+	"fist": {"c": Vector3(90, 90, 58), "hp": Rect2(205, 52, 285, 30), "mp": Rect2(205, 94, 285, 30)},
+	"sword": {"c": Vector3(52, 92, 42), "hp": Rect2(125, 56, 345, 36), "mp": Rect2(125, 100, 345, 36)},
+	"blade": {"c": Vector3(75, 100, 52), "hp": Rect2(170, 64, 310, 32), "mp": Rect2(170, 104, 310, 32)},
+	"spear": {"c": Vector3(95, 92, 50), "hp": Rect2(172, 52, 310, 34), "mp": Rect2(172, 96, 310, 34)},
+	"dugu": {"c": Vector3(68, 66, 34), "hp": Rect2(120, 38, 225, 24), "mp": Rect2(120, 66, 225, 24)},
+}
+
+
+## 展开模式的竖长卷轴框：t = 顶部冠饰高度、b = 底部饰边高度、l = 左右边框厚度（贴图原始像素，图宽 580）。
+## 画法：上下两段按横向比例原样贴，中间拉伸；内容整体平移到冠饰下面、边框里面。
+const HUD_EXPANDED := {
+	"fist": {"t": 130.0, "b": 45.0, "l": 55.0},
+	"sword": {"t": 100.0, "b": 180.0, "l": 62.0},
+	"blade": {"t": 150.0, "b": 110.0, "l": 85.0},
+	"spear": {"t": 120.0, "b": 90.0, "l": 85.0},
+	"dugu": {"t": 120.0, "b": 75.0, "l": 45.0},
+}
+
+
+## 贴图像素矩形 → 屏幕矩形
+func _rs(r: Rect2, org: Vector2, k: float) -> Rect2:
+	return Rect2(org + r.position * k, r.size * k)
+
+
+## 嵌在框内槽位里的细条（字号随槽高）
+func _bar_in(r: Rect2, ratio: float, color: Color, label: String) -> void:
+	var font := ThemeDB.fallback_font
+	canvas.draw_rect(r, Color(0.05, 0.05, 0.06, 0.65))
+	canvas.draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(ratio, 0.0, 1.0), r.size.y)), color)
+	canvas.draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(ratio, 0.0, 1.0), r.size.y * 0.35)), Color(1, 1, 1, 0.16))
+	canvas.draw_rect(r, Color(0, 0, 0, 0.8), false, 1.2)
+	var fs := clampi(int(r.size.y) - 3, 9, 14)
+	canvas.draw_string_outline(font, r.position + Vector2(6.0, r.size.y * 0.5 + float(fs) * 0.36), label, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 8.0, fs, 3, Color(0, 0, 0, 0.8))
+	canvas.draw_string(font, r.position + Vector2(6.0, r.size.y * 0.5 + float(fs) * 0.36), label, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 8.0, fs, Color.WHITE)
+
 
 ## 带缓存：HUD 每帧都会调用，不缓存的话每帧重新加载一遍，职业 HUD 框会画成空白并拖慢帧率
 func _load_tex(path: String) -> Texture2D:
@@ -4800,20 +4838,38 @@ func _draw_hud() -> void:
 
 	# 职业专属状态栏（缩小 / 展示：武者 / 剑侠 / 剑侠·无迹九变 / 刀客 / 杨家将）
 	var hud_key := "dugu" if (w.school_id == "sword" and w.skills.has("dugu")) else w.school_id
+	var c_frame_h := 96.0
 	var plate_h := 178.0 + 20.0 + w.skills.size() * (ICON + 12.0) + 8.0 + 20.0 + w.xinfa.size() * 24.0 + w.synergies.size() * 19.0 + 4.0 + 48.0 + _shi_extra_h()
 	plate_h = maxf(plate_h, 430.0)
+	var exp_dx := 0.0                  # 展开模式内容平移（让内容落在冠饰下面、边框里面）
+	var exp_dy := 0.0
+	var exp_w := 248.0
+	var exp_h := plate_h
 	if not hud_expanded:
 		var c_tex := _load_tex("res://assets/ui/hud/hud_compact_%s.png" % hud_key)
 		var c_rect := Rect2(8.0, 22.0, 282.0, 96.0)
 		if c_tex != null:
+			c_rect.size.y = 282.0 * float(c_tex.get_height()) / float(c_tex.get_width())
+			c_frame_h = c_rect.size.y      # 按贴图原比例画，不再把五套不同高度的框压成同一个高度
 			canvas.draw_texture_rect(c_tex, c_rect, false)
 		else:
 			_plate(c_rect)
 	else:
 		var e_tex := _load_tex("res://assets/ui/hud/hud_expanded_%s.png" % hud_key)
-		var e_rect := Rect2(6.0, 20.0, 296.0, plate_h)
+		var elay: Dictionary = HUD_EXPANDED.get(hud_key, HUD_EXPANDED["fist"])
+		var ek := 296.0 / 580.0
+		exp_dx = 6.0 + float(elay["l"]) * ek + 6.0 - 30.0
+		exp_dy = 20.0 + float(elay["t"]) * ek + 10.0 - 68.0
+		exp_w = 296.0 - 2.0 * float(elay["l"]) * ek - 12.0
+		exp_h = plate_h + exp_dy + float(elay["b"]) * ek * 0.5
+		var e_rect := Rect2(6.0, 20.0, 296.0, exp_h)
 		if e_tex != null:
-			canvas.draw_texture_rect(e_tex, e_rect, false)
+			var th := float(e_tex.get_height())
+			var tt := float(elay["t"])
+			var tb := float(elay["b"])
+			canvas.draw_texture_rect_region(e_tex, Rect2(6.0, 20.0, 296.0, tt * ek), Rect2(0.0, 0.0, 580.0, tt))
+			canvas.draw_texture_rect_region(e_tex, Rect2(6.0, 20.0 + tt * ek, 296.0, exp_h - (tt + tb) * ek), Rect2(0.0, tt, 580.0, th - tt - tb))
+			canvas.draw_texture_rect_region(e_tex, Rect2(6.0, 20.0 + exp_h - tb * ek, 296.0, tb * ek), Rect2(0.0, th - tb, 580.0, tb))
 		else:
 			_plate(e_rect)
 	_plate(Rect2(vw * 0.5 - 70.0, 22, 140, 40))
@@ -4828,41 +4884,58 @@ func _draw_hud() -> void:
 	var realm_char: String = ["虚", "平", "盈"][realm]
 	var realm_light: Color = [Color("#9bb8e8"), Color("#e8d4a2"), Color("#5ef0e0")][realm]
 	if not hud_expanded:
-		# 缩小模式：左侧圆章内嵌等级与境界印记，右侧精简气血/内力条
-		var scx := 42.0
-		var scy := 69.0
-		canvas.draw_arc(Vector2(scx, scy), 21.0, 0.0, TAU, 28, Color(realm_light, 0.85), 2.0)
-		canvas.draw_string(bold, Vector2(scx - 20.0, scy - 2.0), "Lv%d" % w.level, HORIZONTAL_ALIGNMENT_CENTER, 40.0, 14, Color("#ffe89c"))
-		canvas.draw_string(bold, Vector2(scx - 16.0, scy + 15.0), realm_char + ("定" if w.meditating() else ""), HORIZONTAL_ALIGNMENT_CENTER, 32.0, 14, realm_light)
-		_bar(Vector2(78.0, 42.0), Vector2(194.0, 16.0), w.hp / max_hp, GameWorld.VERMILION, "气血 %d/%d%s" % [int(w.hp), int(max_hp), (" 盾%d" % int(w.shield)) if w.shield > 0.0 else ""])
-		_bar(Vector2(78.0, 63.0), Vector2(194.0, 14.0), w.neili / max_n, realm_col, "内力 %d/%d" % [int(w.neili), int(max_n)])
+		# 缩小模式：圆章里写等级与境界，血条 / 内力条按每套框的槽位摆（坐标取自贴图原图，见 HUD_COMPACT）
+		var lay: Dictionary = HUD_COMPACT.get(hud_key, HUD_COMPACT["fist"])
+		var ks := 282.0 / 540.0
+		var corg := Vector2(8.0, 22.0)
+		var cc: Vector3 = lay["c"]
+		var ccen := corg + Vector2(cc.x, cc.y) * ks
+		var crad := cc.z * ks
+		canvas.draw_arc(ccen, crad - 2.0, 0.0, TAU, 32, Color(realm_light, 0.8), 2.0)
+		var lvfs := 15 if crad >= 24.0 else 12
+		canvas.draw_string(bold, ccen + Vector2(-crad, -3.0), "Lv%d" % w.level, HORIZONTAL_ALIGNMENT_CENTER, crad * 2.0, lvfs, Color("#ffe89c"))
+		canvas.draw_string(bold, ccen + Vector2(-crad, float(lvfs) - 1.0), realm_char + ("定" if w.meditating() else ""), HORIZONTAL_ALIGNMENT_CENTER, crad * 2.0, lvfs, realm_light)
+		var hr := _rs(lay["hp"], corg, ks)
+		var mr := _rs(lay["mp"], corg, ks)
+		_bar_in(hr, w.hp / max_hp, GameWorld.VERMILION, "气血 %d/%d%s" % [int(w.hp), int(max_hp), (" 盾%d" % int(w.shield)) if w.shield > 0.0 else ""])
+		_bar_in(mr, w.neili / max_n, realm_col, "内力 %d/%d" % [int(w.neili), int(max_n)])
 		for t in [Data.T("xu_below"), w.ying_at()]:
-			canvas.draw_line(Vector2(78.0 + 194.0 * float(t), 63.0), Vector2(78.0 + 194.0 * float(t), 77.0), Color(1, 1, 1, 0.85), 1.6)
+			canvas.draw_line(Vector2(mr.position.x + mr.size.x * float(t), mr.position.y), Vector2(mr.position.x + mr.size.x * float(t), mr.end.y), Color(1, 1, 1, 0.85), 1.4)
+		var info := "攻+%d%%  防%.1f" % [int(w.st("damage_pct") * 100.0), w.st("armor")]
 		if hud_key == "dugu":
-			# 无迹九变专属：底部九变星印进度条（9 颗星印随层数逐一点亮，9/18/27 破境变色）
+			# 无迹九变专属：框上自带一排九颗星印，按层数逐颗点亮（9/18/27 破境变色）；攻防写在右侧两个小槽里
 			var tot := w.shi_total()
 			var stg := w.dugu_stage()
 			var scol := Color("#ff4d6a") if stg >= 3 else (Color("#ffd866") if stg >= 2 else (Color("#70e8ff") if w.dugu_micro() else Color("#b8a888")))
 			for si in 9:
-				var sx := 86.0 + float(si) * 14.5
-				var sy := 88.0
+				var sp := corg + Vector2(165.0 + 26.55 * float(si), 107.5) * ks
 				var lit := tot >= (si + 1) * 3
-				canvas.draw_circle(Vector2(sx, sy), 4.0, Color(0.05, 0.04, 0.04, 0.9))
-				canvas.draw_circle(Vector2(sx, sy), 2.8, scol if lit else Color(0.32, 0.28, 0.24, 0.65))
-			canvas.draw_string(bold, Vector2(218.0, 92.0), "%d/%d" % [tot, w.shi_th(3)], HORIZONTAL_ALIGNMENT_RIGHT, 54.0, 12, scol)
+				canvas.draw_circle(sp, 4.2, Color(0.05, 0.04, 0.04, 0.92))
+				canvas.draw_circle(sp, 3.0, scol if lit else Color(0.32, 0.28, 0.24, 0.65))
+			var tp := corg + Vector2(392.0, 111.0) * ks
+			canvas.draw_string(bold, tp, "%d/%d" % [tot, w.shi_th(3)], HORIZONTAL_ALIGNMENT_LEFT, 60.0, 11, scol)
+			var sr1 := _rs(Rect2(356.0, 48.0, 138.0, 19.0), corg, ks)
+			var sr2 := _rs(Rect2(356.0, 70.0, 138.0, 19.0), corg, ks)
+			canvas.draw_string(font, sr1.position + Vector2(2.0, sr1.size.y - 1.0), "攻+%d%%" % int(w.st("damage_pct") * 100.0), HORIZONTAL_ALIGNMENT_CENTER, sr1.size.x, 11, Color("#dfd4ba"))
+			canvas.draw_string(font, sr2.position + Vector2(2.0, sr2.size.y - 1.0), "防%.1f" % w.st("armor"), HORIZONTAL_ALIGNMENT_CENTER, sr2.size.x, 11, Color("#dfd4ba"))
 		else:
-			canvas.draw_string(font, Vector2(78.0, 92.0), "攻+%d%%  防%.1f" % [int(w.st("damage_pct") * 100.0), w.st("armor")], HORIZONTAL_ALIGNMENT_LEFT, 150.0, 12, Color("#dfd4ba"))
+			var ip := Vector2(56.0, corg.y + c_frame_h + 11.0)          # 框里没有放文字的地方：攻防写在框下沿
+			canvas.draw_string_outline(font, ip, info, HORIZONTAL_ALIGNMENT_LEFT, 150.0, 11, 3, Color(0, 0, 0, 0.85))
+			canvas.draw_string(font, ip, info, HORIZONTAL_ALIGNMENT_LEFT, 150.0, 11, Color("#e8dcc0"))
 	else:
-		# 展示模式：顶部冠饰留空，内容居中排在深色古卷内
-		_bar(Vector2(30.0, 68.0), Vector2(214.0, 18.0), w.hp / max_hp, GameWorld.VERMILION, "气血 %d/%d" % [int(w.hp), int(max_hp)])
-		_bar(Vector2(30.0, 92.0), Vector2(214.0, 18.0), w.neili / max_n, realm_col, "内力 %d/%d" % [int(w.neili), int(max_n)])
+		# 展示模式：冠饰下面留空，内容整体平移进边框（exp_dx / exp_dy 由 HUD_EXPANDED 算出）
+		canvas.draw_set_transform(Vector2(exp_dx, exp_dy), 0.0, Vector2.ONE)
+		var ebw := exp_w - 40.0
+		_bar(Vector2(30.0, 68.0), Vector2(ebw, 18.0), w.hp / max_hp, GameWorld.VERMILION, "气血 %d/%d" % [int(w.hp), int(max_hp)])
+		_bar(Vector2(30.0, 92.0), Vector2(ebw, 18.0), w.neili / max_n, realm_col, "内力 %d/%d" % [int(w.neili), int(max_n)])
 		for t in [Data.T("xu_below"), w.ying_at()]:
-			canvas.draw_line(Vector2(30.0 + 214.0 * float(t), 92.0), Vector2(30.0 + 214.0 * float(t), 110.0), Color(1, 1, 1, 0.85), 1.8)
-		canvas.draw_string(bold, Vector2(249.0, 107.0), realm_char, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, realm_light)
+			canvas.draw_line(Vector2(30.0 + ebw * float(t), 92.0), Vector2(30.0 + ebw * float(t), 110.0), Color(1, 1, 1, 0.85), 1.8)
+		canvas.draw_string(bold, Vector2(30.0 + ebw + 5.0, 107.0), realm_char, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, realm_light)
 		if w.meditating():
-			canvas.draw_string(bold, Vector2(268.0, 107.0), "定", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#ffd866"))
+			canvas.draw_string(bold, Vector2(30.0 + ebw + 24.0, 107.0), "定", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#ffd866"))
 		if w.shield > 0.0:
-			canvas.draw_string(font, Vector2(249.0, 82.0), "盾%d" % int(w.shield), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#8ce4ff"))
+			canvas.draw_string(font, Vector2(30.0 + ebw - 60.0, 82.0), "盾%d" % int(w.shield), HORIZONTAL_ALIGNMENT_RIGHT, 60.0, 13, Color("#8ce4ff"))
+		canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if w.school_id == "blade":                       # 刀魂条：屏幕下方居中，文字在条内；满了提示「霸刀破岳」
 		var sfull := w.soul >= 100.0
 		var bx := vw * 0.5 - 190.0
@@ -4987,6 +5060,7 @@ func _draw_hud() -> void:
 		canvas.draw_circle(Vector2(rx + 10.0, 57.0), 4.0, Color("#7a7262") if p_used else Color("#ffd866"))
 		canvas.draw_string(font, Vector2(rx + 18.0, 61.0), ptxt, HORIZONTAL_ALIGNMENT_LEFT, pw - 22.0, 12, Color("#9a9280") if p_used else Color("#ffe288"))
 	if hud_expanded:
+		canvas.draw_set_transform(Vector2(exp_dx, exp_dy), 0.0, Vector2.ONE)
 		var detail := ""
 		match realm:
 			GameWorld.Realm.YING: detail = "盈境：伤害 +%d%%，招式自动催动" % int(round((Data.T("ying_dmg") + w.st("ying_dmg") - 1.0) * 100.0))
@@ -4994,10 +5068,11 @@ func _draw_hud() -> void:
 			GameWorld.Realm.XU: detail = "虚境：回气加快，不能催动"
 		if w.meditating():
 			detail += "　入定中"
-		canvas.draw_string(font, Vector2(30, 152), detail, HORIZONTAL_ALIGNMENT_LEFT, 248, 12, Color("#7fe8d8"))
+		canvas.draw_string(font, Vector2(30, 152), detail, HORIZONTAL_ALIGNMENT_LEFT, exp_w, 12, Color("#7fe8d8"))
 		canvas.draw_string(bold, Vector2(30, 132), "Lv %d" % w.level, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color("#ffe89c"))
 		canvas.draw_string(font, Vector2(96, 132), "攻击 +%d%%　防御 %.1f" % [int(w.st("damage_pct") * 100.0), w.st("armor")],
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#dfd4ba"))
+		canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	# 计时 / 击杀 / 动态连斩条
 	canvas.draw_string(font, Vector2(vw * 0.5 - 60, 40), _fmt_time(w.time), HORIZONTAL_ALIGNMENT_CENTER, 120, 32, ink)
@@ -5159,6 +5234,7 @@ func _draw_hud() -> void:
 		canvas.draw_string(font, Vector2(tx_tab, strip_y + 18.0), tab_txt, HORIZONTAL_ALIGNMENT_CENTER, tw_tab, 11, Color("#e8d49c"))
 	else:
 		# 展示模式：古风长卷内部高对比浅色排版
+		canvas.draw_set_transform(Vector2(exp_dx, exp_dy), 0.0, Vector2.ONE)
 		var y := 174.0
 		canvas.draw_string(font, Vector2(30, y), "招式 %d/%d" % [w.skills.size(), GameWorld.MAX_SKILLS],
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#e8c468"))
@@ -5200,7 +5276,9 @@ func _draw_hud() -> void:
 			y += 19.0
 		y += 6.0
 		canvas.draw_string(font, Vector2(30, y), "轻功：%s" % w.qg["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#7fe8d8"))
-		canvas.draw_string(font, Vector2(30, plate_h + 20.0 - 22.0), ("点「详」收起" if touch_mode else "[Tab] 收起详情"), HORIZONTAL_ALIGNMENT_CENTER, 248.0, 12, Color("#cfc6ae"))
+		canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		var elay2: Dictionary = HUD_EXPANDED.get(hud_key, HUD_EXPANDED["fist"])
+		canvas.draw_string(font, Vector2(6.0 + float(elay2["l"]) * 296.0 / 580.0, 20.0 + exp_h - float(elay2["b"]) * 296.0 / 580.0 - 4.0), ("点「详」收起" if touch_mode else "[Tab] 收起详情"), HORIZONTAL_ALIGNMENT_CENTER, exp_w + 12.0, 12, Color("#cfc6ae"))
 
 	# 操作提示 + 轻功次数
 	var charges := int(w.qg.get("charges", 1))
