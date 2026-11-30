@@ -1,4 +1,4 @@
-# A1 强度平衡基线矩阵（手动触发）：4 职业 × 3 地图 × 3 天赋流派（刚 / 柔 / 灵），并行跑完并上传原始结果。
+# A1 强度平衡基线矩阵（手动触发）：4 职业 × 5 地图 × 3 天赋流派（刚 / 柔 / 灵），并行跑完并上传原始结果。
 name: Balance Baseline (A1)
 
 on:
@@ -22,6 +22,8 @@ jobs:
           - { id: black_wind, lv: 10, gear: 20 }
           - { id: guangming, lv: 20, gear: 50 }
           - { id: taohua, lv: 30, gear: 70 }
+          - { id: tongren, lv: 36, gear: 100 }
+          - { id: yanmen, lv: 43, gear: 130 }
     steps:
       - uses: actions/checkout@v4
       - name: 跑 ${{ matrix.school }} × ${{ matrix.map.id }}（刚 / 柔 / 灵）
