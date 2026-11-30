@@ -35,6 +35,7 @@ func _ready() -> void:
 		_talent_map_test()
 		_talent_skill_test()
 		_talent_grid_ui_test()
+		await _talent_layout_test()
 		_fist_talent_test()
 		_fist_sig_test()
 		_sword_tree_test()
@@ -114,6 +115,7 @@ func _ready() -> void:
 		_bagua_test()
 	if only == "talentui":
 		_talent_grid_ui_test()
+		await _talent_layout_test()
 	if only == "gearui":
 		_gear_ui_test()
 	if only == "legend":
@@ -4757,6 +4759,93 @@ func _talent_grid_ui_test() -> void:
 			_check(g.hover_id != hid or true, "%s：方向键移动光标不报错" % sc)
 		remove_child(g)
 		g.free()
+
+
+## 回归（T024）：说明框高度曾随文字行数变化，整列重新居中，鼠标一经过节点天赋树就上下跳
+func _talent_layout_test() -> void:
+	print("\n=== 天赋页布局：悬停 / 移动光标时天赋树不动 ===")
+	var old_path: String = Save.path
+	var old_url: String = Net.api_url
+	var save_file := "user://test_talent_layout_save.json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_file))
+	Save.path = save_file
+	Save.load_data()
+	Net.api_url = ""
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	main.set_physics_process(false)
+	main.set_process(false)                    # main 每帧按设备重设 touch_mode，会盖掉下面手动切换的触屏文字
+	await get_tree().process_frame
+	var old_touch := GameHud.touch_mode
+	var hud: GameHud = main.hud
+	for sc in ["fist", "sword", "blade", "spear"]:
+		Save.create_character(sc)
+		Save.store_meta(1900000, {})
+		for touch in [false, true]:
+			var tag := "%s（%s）" % [sc, "触屏" if touch else "键鼠"]
+			GameHud.touch_mode = touch
+			hud.show_talents()
+			for i in 3:
+				await get_tree().process_frame
+			var tree := hud.talents_tree as TalentGrid
+			_check(tree != null and Save.school() == sc, "%s：打开了天赋页" % tag)
+			if tree == null:
+				continue
+			var info := hud.talents_info_node.get_parent() as Control
+			var column := tree.get_parent() as Control
+			var tree_pos := tree.global_position
+			var info_size := info.size
+			_check(column.get_combined_minimum_size().y <= 720.0, "%s：整页高度不超出屏幕（%.0f）" % [tag, column.get_combined_minimum_size().y])
+			var moved: Array[String] = []
+			var cut: Array[String] = []
+			var missed: Array[String] = []
+			for bi in 3:
+				tree.set_page(bi)
+				var branch: String = str(tree._order()[bi])
+				var targets: Array = []                       # [节点 id（空串 = 没指着任何节点）, 鼠标位置]
+				for id in tree._all:
+					if str(tree._all[id]["branch"]) == branch:
+						targets.append([id, tree.g_chip(tree._all[id]).get_center()])
+						targets.append(["", Vector2(1.0, tree.size.y - 1.0)])
+				targets.append([tree._ji_id, tree.g_ji_pos()])
+				for t in targets:                             # 鼠标在节点和空白处之间来回移动
+					var mv := InputEventMouseMotion.new()
+					mv.position = t[1]
+					tree._gui_input(mv)
+					await get_tree().process_frame
+					if tree.hover_id != str(t[0]):
+						missed.append(str(t[0]))
+					if not tree.global_position.is_equal_approx(tree_pos) or not info.size.is_equal_approx(info_size):
+						moved.append(str(t[0]))
+					if hud.talents_info_node.get_line_count() > hud.talents_info_node.get_visible_line_count():
+						cut.append(str(t[0]))
+				tree.notification(Control.NOTIFICATION_MOUSE_EXIT)
+				await get_tree().process_frame
+				if not tree.global_position.is_equal_approx(tree_pos):
+					moved.append("移出控件")
+				for d in [Vector2.DOWN, Vector2.DOWN, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT, Vector2.UP]:   # 手柄 / 键盘光标
+					tree._cursor_move(d)
+					await get_tree().process_frame
+					if not tree.global_position.is_equal_approx(tree_pos):
+						moved.append(tree.hover_id)
+			_check(missed.is_empty(), "%s：鼠标指到了预期的节点 %s" % [tag, str(missed.slice(0, 5))])
+			_check(moved.is_empty(), "%s：天赋树位置和说明框尺寸不变 %s" % [tag, str(moved.slice(0, 5))])
+			_check(cut.is_empty(), "%s：每段说明都能完整显示 %s" % [tag, str(cut.slice(0, 5))])
+			# 超长文字：截断，不撑大说明框
+			hud.talents_info_node.text = "说明文字很长。".repeat(200)
+			for i in 2:
+				await get_tree().process_frame
+			_check(tree.global_position.is_equal_approx(tree_pos) and info.size.is_equal_approx(info_size), "%s：超长说明不撑大说明框" % tag)
+			var shown := hud.talents_info_node.get_visible_line_count()
+			_check(shown == GameHud.TALENT_INFO_LINES, "%s：说明框装得下 %d 行（实际 %d 行，文字高 %.0f）" % [tag, GameHud.TALENT_INFO_LINES, shown, hud.talents_info_node.size.y])
+			hud.hide_talents()
+	GameHud.touch_mode = old_touch
+	remove_child(main)
+	main.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_file))
+	Save.path = old_path
+	Save.load_data()
+	Net.api_url = old_url
 
 
 func _edition_test() -> void:
