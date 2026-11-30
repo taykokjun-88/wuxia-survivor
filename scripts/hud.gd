@@ -4097,7 +4097,7 @@ func show_town_hud(on: bool) -> void:
 		b_lbl.text = "点击或按 [C] 打开角色状态 / 天赋 / 装备"
 		b_lbl.add_theme_color_override("font_color", Color("#c8ba98"))
 	(town_layer.get_node("QuickBar/Row/Btn_smith") as Button).disabled = not Save.is_smith_rescued()
-	var q := Story.current_quest(Save.is_smith_rescued(), Save.story_flag("smith_thanked"), Save.is_cleared("black_wind"), Save.is_cleared("guangming"), Save.is_cleared("taohua"), Save.is_cleared("tongren"))
+	var q := Story.current_quest(Save.is_smith_rescued(), Save.story_flag("smith_thanked"), Save.is_cleared("black_wind"), Save.is_cleared("guangming"), Save.is_cleared("taohua"), Save.is_cleared("tongren"), Save.is_cleared("yanmen"))
 	(town_layer.get_node("QuestBox/QV/Step") as Label).text = "◆ " + str(q["step"])
 	(town_layer.get_node("QuestBox/QV/Text") as Label).text = str(q["text"])
 	town_layer.visible = on

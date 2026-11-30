@@ -226,6 +226,12 @@ static func town_milestone(flag: String, school: String) -> Dictionary:
 				"text": "好一位「%s」！你连少林古刹的十八金银铜阵与戒怒魔僧都一举荡平，还从古刹密室缴获了《少林玄铁录》！\n\n竹溪村的老少听得热血沸腾——如今线索已全部指向北疆雁门关，先在村里好好休整、精炼神兵与仙丹，静候北疆终局之战！" % title,
 				"opt": "北疆雁门关，来日必亲手了结这场风波！",
 			}
+		"ym_clear":
+			return {
+				"speaker": "老村长", "title": "小村村长", "tex": "res://assets/town/npc/chief.png",
+				"text": "雁门大捷！「%s」力挫铁戟霸王，北疆烽烟暂息，消息传遍了整个江湖！\n\n茶馆老包已把这一战抄成《雁门残卷》，伏笔直指华山论剑。先在村里好好休整，来日再战！" % title,
+				"opt": "华山论剑，来日再会！",
+			}
 	return {}
 
 
@@ -287,7 +293,7 @@ static func sword_dugu_cutscene() -> Array:
 
 
 ## 8b. 村口老村长常驻闲聊：随救匠 / 通关进度动态变化
-static func chief_chat(school: String, rescued: bool, cleared_bw: bool, cleared_gm: bool, cleared_th: bool, cleared_tr: bool = false) -> Dictionary:
+static func chief_chat(school: String, rescued: bool, cleared_bw: bool, cleared_gm: bool, cleared_th: bool, cleared_tr: bool = false, cleared_ym: bool = false) -> Dictionary:
 	var h := honorific(school, cleared_th)
 	if not rescued:
 		return {
@@ -323,6 +329,13 @@ static func chief_chat(school: String, rescued: bool, cleared_bw: bool, cleared_
 				{"label": "翻阅密卷与图鉴", "action": "guide"},
 				{"label": "告辞", "action": "close"}],
 		}
+	if cleared_ym:
+		return {
+			"text": "雁门大捷！北疆烽烟暂息，「%s」的威名传遍天下！\n\n千机仙子与三派群侠驰援雁门的故事，茶馆老包已写进《雁门残卷》。竹溪村永远是你的家，只待来日华山论剑！" % str(SCHOOL_TITLES.get(school, "一代大侠")),
+			"opts": [{"label": "去驿站再闯江湖", "action": "depart"},
+				{"label": "翻阅列传与密卷", "action": "guide"},
+				{"label": "告辞", "action": "close"}],
+		}
 	return {
 		"text": "哈哈，如今整个江湖谁人不知「%s」大破少林十八金银铜阵的威名！\n\n竹溪村虽小，却永远是你歇脚的地方。四份玄铁密卷均已齐聚茶馆老包处，不妨常去翻阅，也别忘了在药铺炼些洗髓仙丹，静候北疆雁门关的决战！" % str(SCHOOL_TITLES.get(school, "一代大侠")),
 		"opts": [{"label": "去驿站再闯江湖", "action": "depart"},
@@ -332,7 +345,7 @@ static func chief_chat(school: String, rescued: bool, cleared_bw: bool, cleared_
 
 
 ## 9. 茶馆老包「列传」：四位主角的四章身世小传（随通关进度解锁）
-static func bio_entries(school: String, cleared_bw: bool, cleared_gm: bool, cleared_th: bool, cleared_tr: bool = false) -> Array:
+static func bio_entries(school: String, cleared_bw: bool, cleared_gm: bool, cleared_th: bool, cleared_tr: bool = false, cleared_ym: bool = false) -> Array:
 	var chapters: Array = []
 	match school:
 		"sword":
@@ -427,6 +440,9 @@ static func bio_entries(school: String, cleared_bw: bool, cleared_gm: bool, clea
 		["密卷四 · 少林玄铁录", cleared_tr,
 			"【从戒怒魔僧禅房密匣搜出的北疆血书】\n\n「十八金银铜阵已成，中原群雄皆为囊中物。待腊月风雪封山，北疆狼骑即刻南下攻关——雁门关外，静候大功告成！」\n\n真相终于大白！黑风寨劫铁匠、赤焰巅乱五大派、少林古刹铸铜阵，全都是北疆铁骑南下前的层层布局。下一战，北疆雁门关，决战将至！",
 			"res://assets/maps/tongren/portrait_tr_boss.png", "暗线残卷 · 直指第 5 关雁门关"],
+		["密卷五 · 雁门残卷", cleared_ym,
+			"【雁门关城头拾得的断戟与战报】\n\n铁戟霸王狂怒合围之际，千机仙子率三派群侠星夜驰援，阵法与刀枪拳剑并举，终于守住雁门，北疆铁骑折戟而退。\n\n战报末页只有一行：「南疆事了，华山论剑在即。」",
+			"res://assets/maps/yanmen/portrait_ym_boss.png", "暗线残卷 · 雁门关 · 伏笔指向华山论剑"],
 	]
 	for sc_item in scrolls:
 		var u: bool = bool(sc_item[1])
@@ -442,7 +458,7 @@ static func bio_entries(school: String, cleared_bw: bool, cleared_gm: bool, clea
 
 
 ## 10. 竹溪村左上角「当前主线目标」指引条
-static func current_quest(rescued: bool, smith_thanked: bool, cleared_bw: bool, cleared_gm: bool, cleared_th: bool, cleared_tr: bool = false) -> Dictionary:
+static func current_quest(rescued: bool, smith_thanked: bool, cleared_bw: bool, cleared_gm: bool, cleared_th: bool, cleared_tr: bool = false, cleared_ym: bool = false) -> Dictionary:
 	if not rescued:
 		return {"step": "主线 · 一", "text": "前往北边驿站闯黑风寨，在大 Boss 现身前救出王铁匠", "target_npc": "clerk"}
 	if not smith_thanked:
@@ -455,7 +471,9 @@ static func current_quest(rescued: bool, smith_thanked: bool, cleared_bw: bool, 
 		return {"step": "主线 · 五", "text": "雾散阵开：前往东海海棠屿破阵问剑千机仙子", "target_npc": "clerk"}
 	if not cleared_tr:
 		return {"step": "主线 · 六", "text": "玄铁现踪：前往少林古刹大破十八金银铜阵，力克戒怒魔僧", "target_npc": "clerk"}
-	return {"step": "北疆筹备", "text": "四卷玄铁密信已齐！可在茶馆老包处翻阅《少林玄铁录》，静候雁门关", "target_npc": "sage"}
+	if not cleared_ym:
+		return {"step": "主线 · 七", "text": "四卷密信已齐！整备丹药装备，前往北疆雁门关迎战铁戟霸王", "target_npc": "clerk"}
+	return {"step": "备战华山", "text": "雁门大捷！可在茶馆翻阅《雁门残卷》，静候华山论剑", "target_npc": "sage"}
 
 
 ## 11. 小村 NPC 头顶金色「！」提醒判定

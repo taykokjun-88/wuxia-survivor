@@ -1038,7 +1038,7 @@ func step(dt: float) -> void:
 		timeout_fail = true
 		over = true
 		won = false
-		add_fx("text", player_pos + Vector2(0, -90), 2.0, {"text": "寨主逃遁了……", "size": 34, "color": VERMILION})
+		add_fx("text", player_pos + Vector2(0, -90), 2.0, {"text": _timeout_text(), "size": 34, "color": VERMILION})
 		player_died.emit()
 		return
 	shake = maxf(0.0, shake - 30.0 * dt)
@@ -5407,6 +5407,18 @@ func _tick_yanmen_hazards(dt: float) -> void:
 						player_pos += dr * 65.0
 				keep_h.append(hd)
 	ym_hazards = keep_h
+
+
+func _timeout_text() -> String:
+	if map_id == "yanmen":
+		return "北疆大军合围成功，功败垂成……" if ym_phase2 else "时限已过，铁戟霸王冷笑退兵……"
+	var nm := ""
+	for b in bosses:
+		if b.is_final and not b.is_reinf:
+			nm = b.boss_name
+	if map_id == "black_wind" and nm != "":
+		return "%s逃遁了……" % nm
+	return "限时已到，%s遁走……" % nm if nm != "" else "限时已到，大敌遁走……"
 
 
 func _trigger_yanmen_phase2(boss: Enemy) -> void:
