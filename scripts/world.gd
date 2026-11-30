@@ -214,6 +214,7 @@ var empower_count := 0
 var _emp_ctx := -1                # 延迟命中（弹体 / 区域）的催动状态：-1 未设置，0 否，1 是
 var enemy_art: EnemyArt            # 怪物立绘；没有素材的怪物画占位图形
 var map_art_dir := ""
+var map_layout: MapLayout           # 当前地图的固定布局（疆界 / 物件 / 碰撞 / 出入口）；旧的无限地图为 null
 var map_art: MapArt                 # 当前地图的像素美术（地面 + 物件）；没有素材时为 null
 var vfx: Vfx                       # 招式特效素材（没有素材的特效继续用程序绘制）
 var vfx_layer: VfxLayer
@@ -393,9 +394,21 @@ func _load_map_art() -> void:
 		map_art = null
 
 
+func _load_map_layout() -> void:
+	map_layout = null
+	var lp := str(Data.maps[map_id].get("layout", ""))
+	if lp != "":
+		map_layout = MapLayout.load_file(lp)
+		if map_layout == null:
+			push_warning("地图布局加载失败：" + lp)
+	if map_art != null:
+		map_art.set_layout(map_layout)
+
+
 func start_run(p_starter: String = "chain_fist", p_qinggong: String = "tashue", p_map: String = "black_wind", p_diff: Dictionary = {}, p_xinfa: String = "") -> void:
 	map_id = p_map
 	_load_map_art()
+	_load_map_layout()
 	set_difficulty(p_diff)
 	starter_id = p_starter
 	shi.clear()
@@ -559,7 +572,7 @@ func start_run(p_starter: String = "chain_fist", p_qinggong: String = "tashue", 
 	vacuum_t = 0.0
 	absorb_gap = 0.0
 	shield = 0.0
-	player_pos = Vector2.ZERO
+	player_pos = map_layout.start if map_layout != null else Vector2.ZERO
 	facing = Vector2.RIGHT
 	player_knock = Vector2.ZERO
 	player_slow_t = 0.0
@@ -1301,6 +1314,8 @@ func _update_player(dt: float) -> void:
 		player_pos += move * st("move_speed") * (1.0 + spd_pct) * (0.55 if player_slow_t > 0.0 else 1.0) * (1.0 - bagua_slow) * dt
 	if map_art != null and map_art.has_blockers:        # 残墙 / 石柱挡人（含冲刺、击退）
 		player_pos = map_art.push_out(player_pos, PLAYER_RADIUS)
+	if map_layout != null:                                  # 疆界：走不出地图
+		player_pos = map_layout.clamp_inside(player_pos, PLAYER_RADIUS)
 
 	# 内力 / 气血 / 护盾
 	var max_n := st("max_neili")
@@ -1661,6 +1676,10 @@ func _boss_alive() -> bool:
 
 
 func _ring_pos() -> Vector2:
+	if map_layout != null and map_layout.gate_ratio > 0.0 and rng.randf() < map_layout.gate_ratio:      # 从出入口进场
+		var g := map_layout.pick_gate(player_pos, 520.0, SPAWN_DIST + 500.0, rng)
+		if g != Vector2.INF:
+			return g
 	return player_pos + Vector2.from_angle(rng.randf() * TAU) * (SPAWN_DIST + rng.randf() * 60.0)
 
 
@@ -1731,7 +1750,7 @@ func _spawn_enemy(type: String, at: Vector2) -> Enemy:
 	next_uid += 1
 	e.born = time
 	e.type_id = type
-	e.pos = at
+	e.pos = map_layout.spawn_point(at, player_pos) if map_layout != null else at
 	e.max_hp = float(def["hp"]) * _hp_time_scale() * float(difficulty["hp"]) * Data.T("enemy_hp_mult")
 	e.hp = e.max_hp
 	e.speed = float(def["speed"]) * (1.0 + minf(time / 900.0, 0.3)) * rng.randf_range(0.9, 1.1) * float(difficulty["speed"]) * Data.T("enemy_speed_mult")
@@ -2011,6 +2030,8 @@ func _update_enemies(dt: float) -> void:
 		e.pos += (vel + e.knock) * dt
 		if map_art != null and map_art.has_blockers and d < 900.0:
 			e.pos = map_art.push_out(e.pos, e.radius * 0.8)
+		if map_layout != null and not e.is_prop:
+			e.pos = map_layout.clamp_inside(e.pos, e.radius * 0.6)
 		e.knock *= maxf(0.0, 1.0 - 7.0 * dt)
 		if e.melee_t > 0.0:
 			e.melee_t -= dt
@@ -3821,6 +3842,8 @@ func _hash(cx: int, cy: int) -> int:
 func _draw_background() -> void:
 	if map_art != null:
 		map_art.draw_ground(self, player_pos, Vector2(680.0, 400.0 / Depth.tilt))
+		if map_layout != null:
+			map_layout.draw_outside(self, player_pos, Vector2(760.0, 470.0 / Depth.tilt))
 		return
 	# 水墨风占位：淡墨山石 + 草丛笔触，按格子哈希稳定生成
 	var cs := 180

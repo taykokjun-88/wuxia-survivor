@@ -18,6 +18,10 @@ var has_blockers := false
 var _bcache: Dictionary = {}        # 格子 -> Array[Rect2]（该格内所有挡路物件的脚下碰撞块）
 var seed_v := 1
 var clear_radius := 230.0           # 出生点周围不放物件
+var layout: MapLayout = null        # 有布局时：物件与碰撞全部来自布局（固定摆放，不再随机撒）
+var _lay_props: Dictionary = {}     # 格子 -> Array[{id,pos,...}]
+var _lay_circles: Dictionary = {}   # 格子 -> Array[Vector3]
+var _lay_rects: Dictionary = {}     # 格子 -> Array[Rect2]（布局里的不可见碰撞体）
 
 
 func load_dir(dir: String, weights: Dictionary = {}) -> bool:
@@ -65,6 +69,53 @@ func load_dir(dir: String, weights: Dictionary = {}) -> bool:
 	return loaded
 
 
+## 挂上固定布局：物件 / 碰撞体按格子分桶；之后随机撒物件与噪声地貌都不再使用
+func set_layout(l: MapLayout) -> void:
+	layout = l
+	_lay_props.clear()
+	_lay_circles.clear()
+	_lay_rects.clear()
+	_bcache.clear()
+	if l == null:
+		has_blockers = not block_ids.is_empty()
+		return
+	for it in l.props:
+		if not props.has(str(it["id"])):
+			push_warning("布局里的物件没有素材：" + str(it["id"]))
+			continue
+		var key := _cell_of(it["pos"])
+		if not _lay_props.has(key):
+			_lay_props[key] = []
+		(_lay_props[key] as Array).append(it)
+	for c in l.colliders:
+		if c.has("rect"):
+			var rc: Rect2 = c["rect"]
+			for key in _cells_over(rc.grow(40.0)):
+				if not _lay_rects.has(key):
+					_lay_rects[key] = []
+				(_lay_rects[key] as Array).append(rc)
+		else:
+			var cv: Vector3 = c["circle"]
+			var bb := Rect2(cv.x - cv.z - 40.0, cv.y - cv.z - 40.0, (cv.z + 40.0) * 2.0, (cv.z + 40.0) * 2.0)
+			for key in _cells_over(bb):
+				if not _lay_circles.has(key):
+					_lay_circles[key] = []
+				(_lay_circles[key] as Array).append(cv)
+	has_blockers = true
+
+
+func _cell_of(p: Vector2) -> Vector2i:
+	return Vector2i(int(floorf(p.x / PROP_CELL)), int(floorf(p.y / PROP_CELL)))
+
+
+func _cells_over(r: Rect2) -> Array:
+	var out: Array = []
+	for cy in range(int(floorf(r.position.y / PROP_CELL)), int(floorf(r.end.y / PROP_CELL)) + 1):
+		for cx in range(int(floorf(r.position.x / PROP_CELL)), int(floorf(r.end.x / PROP_CELL)) + 1):
+			out.append(Vector2i(cx, cy))
+	return out
+
+
 func _h(a: int, b: int, s: int = 0) -> int:
 	return absi(((a * 73856093) ^ (b * 19349663) ^ ((s + seed_v) * 83492791)) % 2147483647)
 
@@ -90,6 +141,8 @@ func _vn(x: float, y: float, s: int) -> float:
 
 ## 某个瓦片用哪一种：0 泥地（基底）、1 枯草、2 灰烬、3 石板（少量）
 func tile_index(cx: int, cy: int) -> int:
+	if layout != null:
+		return mini(layout.ground_tile(cx, cy), ground.size() - 1)
 	if ground.size() == 1:
 		return 0
 	var x := float(cx)
@@ -120,6 +173,8 @@ func draw_ground(ci: CanvasItem, center: Vector2, half: Vector2) -> void:
 
 ## 某个格子里的物件：[{id, pos}]，确定性（同一格子永远是同样的物件）
 func _cell_props(cx: int, cy: int) -> Array:
+	if layout != null:
+		return _lay_props.get(Vector2i(cx, cy), [])
 	var out: Array = []
 	var ids: Array = []
 	var total := 0.0
@@ -171,13 +226,16 @@ func _cell_blockers(cx: int, cy: int) -> Array:
 		return _bcache[key]
 	var rects: Array = []
 	for pr in _cell_props(cx, cy):
-		if not block_ids.has(pr["id"]):
+		if not bool(pr.get("block", block_ids.has(pr["id"]))):
 			continue
 		var d: Dictionary = props[pr["id"]]
 		var at: Vector2 = pr["pos"]
-		var hw: float = float(d["w"]) * 0.40
-		var fh: float = clampf(float(d["h"]) * 0.30, 10.0, 28.0)
+		var sc: float = float(pr.get("s", 1.0))
+		var hw: float = float(pr.get("bw", float(d["w"]) * 0.40 * sc))
+		var fh: float = float(pr.get("bh", clampf(float(d["h"]) * 0.30 * sc, 10.0, 28.0)))
 		rects.append(Rect2(at.x - hw, at.y - fh, hw * 2.0, fh + 2.0))
+	if layout != null:
+		rects.append_array(_lay_rects.get(key, []))
 	_bcache[key] = rects
 	return rects
 
@@ -212,6 +270,13 @@ func push_out(pos: Vector2, r: float) -> Vector2:
 						pos.y = rc.position.y - r
 					else:
 						pos.y = rc.end.y + r
+			if layout != null:
+				for cv: Vector3 in _lay_circles.get(Vector2i(cx + dx, cy + dy), []):
+					var c2 := Vector2(cv.x, cv.y)
+					var df := pos - c2
+					var dl := df.length()
+					if dl < cv.z + r:
+						pos = c2 + (df / dl if dl > 0.001 else Vector2.RIGHT) * (cv.z + r)
 	return pos
 
 
@@ -225,14 +290,19 @@ func blocked(pos: Vector2, r: float = 2.0) -> bool:
 			for rc: Rect2 in _cell_blockers(cx + dx, cy + dy):
 				if rc.grow(r).has_point(pos):
 					return true
+			if layout != null:
+				for cv: Vector3 in _lay_circles.get(Vector2i(cx + dx, cy + dy), []):
+					if pos.distance_to(Vector2(cv.x, cv.y)) < cv.z + r:
+						return true
 	return false
 
 
 ## 画一个物件：pos 是物件脚底中心；先画一个柔和的椭圆影子
 func draw_prop(ci: CanvasItem, p: Dictionary) -> void:
 	var d: Dictionary = props[p["id"]]
-	var w: float = d["w"]
-	var h: float = d["h"]
+	var sc: float = float(p.get("s", 1.0))
+	var w: float = float(d["w"]) * sc
+	var h: float = float(d["h"]) * sc
 	var at: Vector2 = p["pos"]
 	ci.draw_set_transform(at + Vector2(0, -2), 0.0, Vector2(1.0, 0.32))
 	ci.draw_circle(Vector2.ZERO, w * 0.42, Color(0, 0, 0, 0.22))

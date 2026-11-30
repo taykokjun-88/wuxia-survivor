@@ -4516,6 +4516,16 @@ func _draw_minimap(pos: Vector2, size: float) -> void:
 	var center := pos + Vector2(size, size) * 0.5
 	canvas.draw_rect(Rect2(pos, Vector2(size, size)), Color("#1c1812", 0.72))
 	canvas.draw_rect(Rect2(pos, Vector2(size, size)), Color("#c9a227", 0.8), false, 2.0)
+	if w.map_layout != null:                    # 疆界：界内涂亮一点、描边，一眼看出离边有多远
+		var sq := PackedVector2Array([pos, pos + Vector2(size, 0), pos + Vector2(size, size), pos + Vector2(0, size)])
+		var mp := PackedVector2Array()
+		for bp in w.map_layout.poly:
+			mp.append(center + (bp - w.player_pos) * k)
+		for piece in Geometry2D.intersect_polygons(mp, sq):
+			canvas.draw_colored_polygon(piece, Color("#4a3f2c", 0.9))
+			var lp := PackedVector2Array(piece)
+			lp.append(piece[0])
+			canvas.draw_polyline(lp, Color("#c9a227", 0.55), 1.5)
 	for i in 2:
 		var r := size * 0.5 * (0.5 + 0.5 * i)
 		canvas.draw_arc(center, r, 0.0, TAU, 32, Color(1, 1, 1, 0.08), 1.0)

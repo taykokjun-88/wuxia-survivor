@@ -121,6 +121,8 @@ func _ready() -> void:
 		_edition_test()
 	if only == "huashan":
 		_huashan_test()
+	if only == "" or only == "layout":
+		_layout_test()
 	if only == "yanmen":
 		_yanmen_reinf_test()
 		_yanmen_true_dmg_test()
@@ -6060,3 +6062,78 @@ func _reset_state_test() -> void:
 	_free_world(w)
 	print("  跨局状态重置 & 刀客爆血防连环炸  OK")
 
+
+
+func _layout_test() -> void:
+	print("\n=== 地图框架：疆界 / 固定物件 / 碰撞 / 刷怪 ===")
+	for mid in Data.maps:
+		var lp := str(Data.maps[mid].get("layout", ""))
+		if lp == "":
+			continue
+		var lay := MapLayout.load_file(lp)
+		_check(lay != null, "%s：布局文件能加载" % mid)
+		if lay == null:
+			continue
+		var errs := lay.validate()
+		_check(errs.is_empty(), "%s：布局校验通过 %s" % [mid, str(errs.slice(0, 3))])
+		_check(lay.gates.size() >= 1 and lay.props.size() > 0, "%s：有出入口 %d、物件 %d" % [mid, lay.gates.size(), lay.props.size()])
+	var w := GameWorld.new()
+	w.rng_seed = 77
+	w.god = true
+	add_child(w)
+	w.start_run("chain_fist", "tashue", "black_wind")
+	var lay2: MapLayout = w.map_layout
+	_check(lay2 != null and w.player_pos == lay2.start, "黑风寨：加载布局，主角站在出生点")
+	_check(lay2.contains(lay2.start) and not lay2.contains(Vector2(9000, 0)) and not lay2.contains(lay2.bounds.position - Vector2(10, 10)), "边界：内外判断")
+	# 走不出去：朝一个方向猛冲
+	w.player_pos = Vector2(2000, 100)
+	for i in 120:
+		w.input_move = Vector2.RIGHT
+		w.step(1.0 / 60.0)
+	_check(lay2.contains(w.player_pos), "主角朝边界一直走，停在界内（%s）" % str(w.player_pos.round()))
+	# 怪：刷怪点落在界外会被收回界内
+	w.player_pos = Vector2(2100, 100)
+	var out_all := 0
+	for i in 60:
+		var e := w._spawn_enemy("bandit", w.player_pos + Vector2.from_angle(float(i) * 0.1047) * 780.0)
+		if not lay2.contains(e.pos):
+			out_all += 1
+	_check(out_all == 0, "贴着边界刷怪：60 只全部落在界内（界外 %d）" % out_all)
+	# 怪被击退到界外会被拉回
+	var ev := w._spawn_enemy("bandit", w.player_pos + Vector2(-300, 0))
+	ev.knock = Vector2(9000, 0)
+	for i in 30:
+		w.step(1.0 / 60.0)
+	_check(lay2.contains(ev.pos), "怪被击飞出界后留在界内")
+	# 固定物件：每次加载一样，且没有随机撒物件
+	var first: Array = w.map_art.visible_props(Vector2(-1500, -300), Vector2(700, 420))
+	var w2 := GameWorld.new()
+	add_child(w2)
+	w2.start_run("chain_fist", "tashue", "black_wind")
+	var again: Array = w2.map_art.visible_props(Vector2(-1500, -300), Vector2(700, 420))
+	_check(first.size() > 3 and first.size() == again.size(), "固定摆放：两次加载同一视野都是 %d 个物件" % first.size())
+	# 挡路物件：帐篷挡人
+	var tent_pos := Vector2.ZERO
+	for it in lay2.props:
+		if it["id"] == "tent":
+			tent_pos = it["pos"]
+			break
+	_check(w.map_art.blocked(tent_pos + Vector2(0, -6), 2.0), "帐篷是实心的，会挡人和弹体")
+	var pushed := w.map_art.push_out(tent_pos + Vector2(0, -6), 12.0)
+	_check(pushed.distance_to(tent_pos + Vector2(0, -6)) > 4.0, "站进帐篷里会被顶出来")
+	# 不可见的墙：内墙正中是口子，两侧是墙
+	_check(w.map_art.blocked(Vector2(-800, -1248), 2.0) and not w.map_art.blocked(Vector2(0, -1248), 2.0), "内墙：两侧挡路，正中的口子能过")
+	# 路径 / 区域地貌
+	_check(lay2.ground_tile(0, 3) == 3 and lay2.ground_tile(3, 1) == 0, "地貌：大路是石板（3），校场是夯土（0）")
+	# 出入口：按比例从出入口刷怪
+	var gate_hit := 0
+	w.player_pos = Vector2(0, 1000)
+	for i in 80:
+		var rp := w._ring_pos()
+		for g in lay2.gates:
+			if rp.distance_to(g["pos"]) < 90.0:
+				gate_hit += 1
+				break
+	_check(gate_hit > 5 and gate_hit < 75, "刷怪有一部分从出入口进场（%d/80）" % gate_hit)
+	w.queue_free()
+	w2.queue_free()

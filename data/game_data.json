@@ -5584,6 +5584,7 @@
       "min_meta_level": 1,
       "stars": 1,
       "banner": "res://assets/maps/black_wind/stage_banner.jpg",
+      "layout": "res://data/layouts/black_wind.json",
       "banner_bosses": [
         "mini_boss_1",
         "mini_boss_2",
