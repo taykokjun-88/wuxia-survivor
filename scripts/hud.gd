@@ -89,7 +89,7 @@ var guide_panel: Control
 var guide_cat := "play"
 var guide_index := 0
 static var touch_mode := false      # 触屏设备：提示文字里的「按 E / 空格 / Tab」换成触控按键说法
-const TALENT_INFO_LINES := 3        # 天赋页说明框最多显示几行（现有最长的说明正好 3 行）
+const TALENT_INFO_LINES := 2        # 天赋页说明框最多 2 行（制作人实测：3 行会让整页超过 720）
 const TALENT_INFO_H := 70.0         # 天赋页说明框固定高度：装得下 3 行 15 号字，整页不超过 720
 var end_box: HBoxContainer
 var end_continue_btn: Button
