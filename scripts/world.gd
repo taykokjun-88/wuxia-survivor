@@ -76,6 +76,19 @@ var sword_break_count := 0           # 统计：「剑破天下」触发次数�
 var dugu_combo_log: Array = []     # 统计：真·无迹九变剑的连击段数（测试用）
 var soul := 0.0                    # 刀魂（刀客，0~100）
 var soul_idle := 0.0
+# ---- 传说武器的独门词条（见 data gear.uniques；stats 里 u_<id> = 1 表示已装备）
+var u_any := false
+var u_hit_count: Dictionary = {}     # 崩山震脉：敌人 uid → 命中次数
+var u_speed_t := 0.0                 # 追月步
+var u_crit_t := 0.0                  # 白虹
+var u_guard_cd := 0.0                # 金钟自护
+var u_guard_buff_t := 0.0            # 守魂
+var u_dodge_t := 0.0                 # 无影
+var u_thunder_t := 8.0               # 引雷
+var u_pulse_t := 4.0                 # 镇岳
+var u_kills := 0                     # 追云
+var u_depth := 0                     # 防止沉海连环爆炸无限递归
+var u_burns: Dictionary = {}         # 焚岳：敌人 uid → {e, n, t, dmg}
 var tulong_equipped := false         # 装备了传说「斩蛟宝刀」（赤焰巅彩蛋）
 var tulong_on := false               # 彩蛋已触发：无视 50% 防御、护盾双倍伤害、破盾后易伤
 var fist_ult_t := 0.0              # 武者「拳掌无敌」剩余时间
@@ -488,6 +501,17 @@ func start_run(p_starter: String = "chain_fist", p_qinggong: String = "tashue", 
 	ym_phase2 = false
 	ym_true_dmg_grace = 0.0
 	ym_p2_t = 0.0
+	u_hit_count.clear()
+	u_burns.clear()
+	u_speed_t = 0.0
+	u_crit_t = 0.0
+	u_guard_cd = 0.0
+	u_guard_buff_t = 0.0
+	u_dodge_t = 0.0
+	u_thunder_t = 8.0
+	u_pulse_t = 4.0
+	u_kills = 0
+	u_depth = 0
 	ym_ally_idx = 0
 	ym_allies.clear()
 	ym_ally_plan.clear()
@@ -1080,6 +1104,8 @@ func step(dt: float) -> void:
 	_tick_qiyu(dt)
 	_tick_yanmen(dt)
 	_tick_huashan(dt)
+	if u_any:
+		_u_tick(dt)
 	if dojo_mode:
 		_tick_dojo(dt)
 	_spawn(dt)
@@ -1271,7 +1297,7 @@ func _update_player(dt: float) -> void:
 		if dash_t <= 0.0:
 			_end_dash()
 	else:
-		var spd_pct := st("speed_pct") + bagua_spd + kill_streak_speed_bonus() + 0.03 * float(tr_stacks) + (float(qg.get("buff_speed", 0.0)) if buff_t > 0.0 else 0.0) + (tal_spd_v if tal_spd_t > 0.0 else 0.0) + (0.3 if (fist_ult_t > 0.0 and st("t_jinshen") > 0.0) else 0.0) + (0.25 if st("ji_sword") > 0.0 and time < ji_haste_until else 0.0)
+		var spd_pct := st("speed_pct") + bagua_spd + kill_streak_speed_bonus() + 0.03 * float(tr_stacks) + (float(qg.get("buff_speed", 0.0)) if buff_t > 0.0 else 0.0) + (tal_spd_v if tal_spd_t > 0.0 else 0.0) + (0.3 if (fist_ult_t > 0.0 and st("t_jinshen") > 0.0) else 0.0) + (0.25 if st("ji_sword") > 0.0 and time < ji_haste_until else 0.0) + (0.3 if u_speed_t > 0.0 else 0.0)
 		player_pos += move * st("move_speed") * (1.0 + spd_pct) * (0.55 if player_slow_t > 0.0 else 1.0) * (1.0 - bagua_slow) * dt
 	if map_art != null and map_art.has_blockers:        # 残墙 / 石柱挡人（含冲刺、击退）
 		player_pos = map_art.push_out(player_pos, PLAYER_RADIUS)
@@ -1340,6 +1366,8 @@ func _start_dash(move: Vector2, max_charges: int) -> void:
 		dash_t = float(qg["dash_time"])
 		dash_dir = dir
 		invuln = maxf(invuln, dash_t + 0.08)
+		if u_any and st("u_sword_1") > 0.0:
+			u_crit_t = 3.0                                   # 白虹
 
 
 func _end_dash() -> void:
@@ -2051,7 +2079,8 @@ func _hurt(amount: float, true_dmg: bool = false) -> void:
 	var dmg := amount
 	if not true_dmg:
 		# 闪避（游蛇巧步）与免伤（铁布衫）
-		if st("dodge_chance") > 0.0 and neili >= float(qg.get("dodge_cost", 0.0)) and rng.randf() < st("dodge_chance"):
+		var dodge_p := st("dodge_chance") + (0.4 if u_dodge_t > 0.0 else 0.0)
+		if dodge_p > 0.0 and neili >= float(qg.get("dodge_cost", 0.0)) and rng.randf() < dodge_p:
 			neili -= float(qg.get("dodge_cost", 0.0))
 			invuln = 0.3
 			add_fx("text", player_pos + Vector2(0, -24), 0.6, {"text": "闪", "size": 24, "color": JADE})
@@ -2071,6 +2100,10 @@ func _hurt(amount: float, true_dmg: bool = false) -> void:
 		dmg = maxf(maxf(1.0, dmg * 0.25), dmg - st("armor"))
 		if tal_dr_t > 0.0:
 			dmg *= 1.0 - tal_dr_v
+		if u_any and st("u_spear_5") > 0.0:                       # 镇军：伤害 -10%，气血 <30% 再 -20%
+			dmg *= 0.9
+			if hp < st("max_hp") * 0.3:
+				dmg *= 0.8
 		if gourd_guard_t > 0.0:                                   # 金钟护体饮：减伤 25%
 			dmg *= 0.75
 		if tb_t > 0.0 and st("t_bumie") > 0.0:                    # 不灭：真·霸刀期间受伤 −10%/级
@@ -2079,6 +2112,14 @@ func _hurt(amount: float, true_dmg: bool = false) -> void:
 			dmg *= 1.0 - minf(0.6, Data.T("meditate_reduce") + st("med_reduce"))
 	since_hit = 0.0
 	invuln = 0.5 if true_dmg else 0.6
+	if u_any:
+		if st("u_sword_5") > 0.0:
+			u_dodge_t = 1.5                                   # 无影
+		if st("u_fist_5") > 0.0 and u_guard_cd <= 0.0 and not true_dmg:
+			u_guard_cd = 10.0                                 # 金钟自护
+			shield = maxf(shield, st("max_hp") * 0.15)
+			add_fx("ring", player_pos, 0.5, {"r0": 14.0, "r1": 90.0, "color": Color("#ffd866")})
+			add_fx("text", player_pos + Vector2(0, -60), 1.0, {"text": "金钟自护", "size": 20, "color": Color("#ffd866")})
 	if not true_dmg:
 		if st("thorns") > 0.0:
 			area_hit_raw(player_pos, 90.0, st("thorns"), [], "thorns", 150.0)
@@ -2154,6 +2195,8 @@ func _kill(e: Enemy) -> void:
 		_break_prop(e)
 		return
 	kills += 1
+	if u_any:
+		_u_on_kill(e)
 	_note_kill_streak(e)
 	if school_id == "spear" and st("t_wmzm") > 0.0:
 		wm_boost = 0.25 * st("t_wmzm")
@@ -2346,6 +2389,8 @@ func hit_enemy(e: Enemy, base: float, tags: Array, knock_vec: Vector2, sid: Stri
 			m *= 1.0 + 0.5 * (Data.T("blade_break_mult") - 1.0)
 	if e.stun > 0.0 and st("t_zhenduan") > 0.0:                      # 天赋「震断筋骨」：被击晕的敌人受到的所有伤害 +8%/级
 		m *= 1.0 + 0.08 * st("t_zhenduan")
+	if u_any:
+		m *= _u_dmg_mult(e)
 	if sid == "dugu":
 		var qi := shi_lv("po_qi")
 		if qi > 0:
@@ -2377,7 +2422,10 @@ func hit_enemy(e: Enemy, base: float, tags: Array, knock_vec: Vector2, sid: Stri
 		e.weak_fx = 0.8
 		Sfx.play("vuln_break")
 		add_fx("text", e.pos + Vector2(0, -e.radius - 14), 0.85, {"text": "破绽", "size": 22, "color": JADE})
-	var crit := force_crit or force_crit_t > 0.0 or bd or (sk != null and sk.hit_crit(e)) or rng.randf() < crit_p
+	var u_force := u_any and u_crit_t > 0.0 and st("u_sword_1") > 0.0                   # 白虹：冲刺后的下一击必暴击
+	var crit := force_crit or force_crit_t > 0.0 or bd or u_force or (sk != null and sk.hit_crit(e)) or rng.randf() < crit_p
+	if u_force:
+		u_crit_t = 0.0
 	if crit:
 		m *= st("crit_mult") + (float(sk.mods["crit_dmg"]) if sk != null else 0.0)
 	var emp := (_emp_ctx == 1) if _emp_ctx >= 0 else (sk != null and sk.empowered)
@@ -2404,6 +2452,8 @@ func hit_enemy(e: Enemy, base: float, tags: Array, knock_vec: Vector2, sid: Stri
 		slow_enemy(e, 1.0 - minf(0.6, hs), 1.5)
 	if sk != null and float(sk.mods["heal"]) > 0.0:
 		hp = minf(st("max_hp"), hp + minf(0.6 * heal_mult(), amount * float(sk.mods["heal"]) * heal_mult()))       # 吸血要克制：每次命中最多回 0.6
+	if u_any and st("u_blade_2") > 0.0 and hp < st("max_hp") * 0.5:        # 饮血：气血 <50% 时伤害的 5% 转为气血（同样要克制）
+		hp = minf(st("max_hp"), hp + minf(0.8 * heal_mult(), amount * 0.05 * heal_mult()))
 	skill_dmg[sid] = float(skill_dmg.get(sid, 0.0)) + amount
 	if amount > max_hit_dmg:
 		max_hit_dmg = amount
@@ -2476,6 +2526,8 @@ func hit_enemy(e: Enemy, base: float, tags: Array, knock_vec: Vector2, sid: Stri
 	if e.gate_t > 0.0:
 		amount *= e.gate_def                                    # 休门里的怪少受 30% 伤害
 	damage_enemy(e, amount, knock_vec, crit)
+	if u_any and e.alive and not sid.begins_with("u_"):
+		_u_on_hit(e, amount, crit)
 	Sfx.play("hit_crit" if crit else ("hit_blade" if school_id == "blade" else ("hit_sword" if (school_id == "sword" or school_id == "spear") else "hit_fist")))
 	return amount
 
@@ -3442,6 +3494,8 @@ func block_chance() -> float:
 ## 成功格挡：挥棍划半个圈、稍微震退近身的敌人；棍势 +10；盘龙守势中龙影反击
 func _on_block() -> void:
 	block_count += 1
+	if u_any and st("u_spear_2") > 0.0:
+		u_guard_buff_t = 3.0                                   # 守魂
 	if school_id != "spear":
 		return
 	add_gs(10.0)                                           # 枪路 / 棍路都攒棍势
@@ -5719,6 +5773,122 @@ func _draw_huashan_watchers() -> void:
 			draw_circle(pos + Vector2(0.0, -34.0), 20.0, Color(0.09, 0.08, 0.07, 0.94))
 			draw_arc(pos + Vector2(0.0, -34.0), 20.0, 0.0, TAU, 24, col, 2.6)
 		Depth.flat(self)
+
+
+
+# =====================================================================
+# 传说武器的独门词条（20 个，见 data gear.uniques）
+# =====================================================================
+
+func _u_base() -> float:
+	return 60.0 * (1.0 + float(level) * 0.03)                  # 追加伤害的基数：和同等级的招式伤害同一量级（还会吃面板增伤）
+
+
+func _u_dmg_mult(e: Enemy) -> float:
+	var m := 1.0
+	if st("u_fist_2") > 0.0 and neili >= st("max_neili") * 0.9:        # 归元不灭
+		m *= 1.2
+	if st("u_sword_2") > 0.0 and (e.slow_t > 0.0 or e.stun > 0.0):    # 寒潭
+		m *= 1.3
+	if st("u_blade_4") > 0.0 and (e.is_boss or e.is_elite):           # 斩将
+		m *= 1.2
+	if st("u_blade_5") > 0.0 and school_id == "blade" and soul >= 100.0:   # 噬魂
+		m *= 1.25
+	if st("u_spear_1") > 0.0 and hp >= st("max_hp") * 0.8:            # 龙胆
+		m *= 1.15
+	if st("u_spear_2") > 0.0 and u_guard_buff_t > 0.0:                # 守魂
+		m *= 1.35
+	return m
+
+
+func _u_on_hit(e: Enemy, amount: float, crit: bool) -> void:
+	if st("u_fist_1") > 0.0 and crit and rng.randf() < 0.2:            # 金刚震脉：暴击追加拳风
+		area_hit_raw(e.pos, 90.0, amount * 0.7 / maxf(0.1, dmg_mult()), ["范围"], "u_fist1", 90.0)
+		add_fx("ring", e.pos, 0.3, {"r0": 10.0, "r1": 90.0, "color": Color("#ffb040")})
+	if st("u_fist_3") > 0.0 and not e.is_prop:                          # 崩山震脉：每 6 次命中眩晕
+		var n := int(u_hit_count.get(e.uid, 0)) + 1
+		if n >= 6:
+			n = 0
+			stun_enemy(e, 1.0)
+			add_fx("text", e.pos + Vector2(0, -e.radius - 14), 0.8, {"text": "崩山", "size": 20, "color": Color("#ffd866")})
+		u_hit_count[e.uid] = n
+		if u_hit_count.size() > 300:
+			u_hit_count.clear()
+	if st("u_blade_3") > 0.0 and not e.is_prop and not u_burns.has(e.uid) and rng.randf() < 0.15:     # 焚岳：点燃
+		u_burns[e.uid] = {"e": e, "n": 3, "t": 1.0, "dmg": amount * 0.4}
+		add_fx("text", e.pos + Vector2(0, -e.radius - 14), 0.8, {"text": "点燃", "size": 20, "color": Color("#ff7a30")})
+
+
+func _u_on_kill(e: Enemy) -> void:
+	if st("u_fist_4") > 0.0:
+		u_speed_t = 3.0                                                 # 追月步
+	if st("u_sword_4") > 0.0 and rng.randf() < 0.08:                    # 流萤
+		hp = minf(st("max_hp"), hp + st("max_hp") * 0.05 * heal_mult())
+		add_neili(12.0)
+		add_fx("text", player_pos + Vector2(0, -50), 0.9, {"text": "流萤", "size": 20, "color": Color("#9ad8ff")})
+	if st("u_blade_1") > 0.0 and e.bleed_stacks > 0 and u_depth < 3:      # 沉海：流血的敌人死后血浪爆开
+		u_depth += 1
+		area_hit_raw(e.pos, 110.0, _u_base() * 1.0, ["范围"], "u_blood", 120.0)
+		add_fx("ring", e.pos, 0.4, {"r0": 10.0, "r1": 110.0, "color": Color("#c01818", 0.9)})
+		u_depth -= 1
+	if st("u_spear_4") > 0.0:                                          # 追云：每 15 杀一圈枪气
+		u_kills += 1
+		if u_kills >= 15:
+			u_kills = 0
+			area_hit_raw(player_pos, 200.0, _u_base() * 1.5, ["范围"], "u_ring", 200.0)
+			add_fx("ring", player_pos, 0.5, {"r0": 20.0, "r1": 200.0, "color": Color("#dff0ff")})
+			add_fx("text", player_pos + Vector2(0, -70), 1.0, {"text": "追云", "size": 22, "color": Color("#dff0ff")})
+
+
+func _u_tick(dt: float) -> void:
+	u_speed_t = maxf(0.0, u_speed_t - dt)
+	u_crit_t = maxf(0.0, u_crit_t - dt)
+	u_guard_cd = maxf(0.0, u_guard_cd - dt)
+	u_guard_buff_t = maxf(0.0, u_guard_buff_t - dt)
+	u_dodge_t = maxf(0.0, u_dodge_t - dt)
+	if st("u_sword_3") > 0.0:                                          # 引雷：每 8 秒落雷
+		u_thunder_t -= dt
+		if u_thunder_t <= 0.0:
+			u_thunder_t = 8.0
+			var cands: Array = []
+			for e in _query(player_pos, 520.0):
+				if e.alive and not e.is_prop:
+					cands.append(e)
+			cands.shuffle()
+			for i in mini(3, cands.size()):
+				var te: Enemy = cands[i]
+				area_hit_raw(te.pos, 70.0, _u_base() * 2.5, ["远程", "范围"], "u_thunder", 80.0)
+				add_fx("ring", te.pos, 0.35, {"r0": 8.0, "r1": 70.0, "color": Color("#c8b0ff")})
+				add_fx("text", te.pos + Vector2(0, -te.radius - 16), 0.8, {"text": "雷", "size": 24, "color": Color("#e0d0ff")})
+	if st("u_spear_3") > 0.0:                                          # 镇岳：每 4 秒震退眩晕近身敌人
+		u_pulse_t -= dt
+		if u_pulse_t <= 0.0:
+			u_pulse_t = 4.0
+			var hit_any := false
+			for e in _query(player_pos, 130.0):
+				if e.alive and not e.is_prop:
+					e.knock += (e.pos - player_pos).normalized() * 260.0
+					stun_enemy(e, 0.6)
+					hit_any = true
+			if hit_any:
+				add_fx("ring", player_pos, 0.4, {"r0": 14.0, "r1": 130.0, "color": Color("#ffd866")})
+	if not u_burns.is_empty():                                         # 焚岳：持续灼烧
+		var done: Array = []
+		for uid in u_burns:
+			var b: Dictionary = u_burns[uid]
+			var be: Enemy = b["e"]
+			if be == null or not be.alive:
+				done.append(uid)
+				continue
+			b["t"] = float(b["t"]) - dt
+			if float(b["t"]) <= 0.0:
+				b["t"] = 1.0
+				b["n"] = int(b["n"]) - 1
+				hit_enemy(be, float(b["dmg"]) / maxf(0.1, dmg_mult()), ["范围"], Vector2.ZERO, "u_burn")
+				if int(b["n"]) <= 0:
+					done.append(uid)
+		for uid in done:
+			u_burns.erase(uid)
 
 
 func _timeout_text() -> String:

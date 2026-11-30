@@ -139,11 +139,16 @@ static func make(code: String, school_id: String = "fist", enh_level: int = 0, r
 	if lvl > 0:
 		for k in stats:
 			stats[k] = float(stats[k]) * level_mult(lvl)
-	return {
+	var out := {
 		"code": code, "slot": pc["slot"], "slot_name": sd["name"], "rarity": pc["rarity"], "rarity_name": rd["name"],
 		"icon": str(idef.get("icon", "")), "color": rd["color"], "name": str(idef["name"]) + (" +%d" % lvl if lvl > 0 else ""),
 		"stats": stats, "affixes": affixes, "enh": lvl, "reforge": reforge_ver,
 	}
+	var uid := str(idef.get("unique", ""))
+	if uid != "" and (Data.gear.get("uniques", {}) as Dictionary).has(uid):      # 传说武器的独门词条（固定，不随洗练变化）
+		var ud: Dictionary = Data.gear["uniques"][uid]
+		out["unique"] = {"id": uid, "name": str(ud["name"]), "text": str(ud["text"]), "lore": str(ud.get("lore", ""))}
+	return out
 
 
 ## 洗练词条所需银两（仅特别及以上有特殊词条的装备可洗练）
@@ -259,6 +264,8 @@ static func describe(item: Dictionary) -> String:
 		parts.append(stat_text(str(k), float(item["stats"][k])))
 	for a in item["affixes"]:
 		parts.append("★" + str(a["text"]))
+	if item.has("unique"):
+		parts.append("◆%s：%s" % [item["unique"]["name"], item["unique"]["text"]])
 	return "　".join(parts)
 
 
@@ -285,9 +292,12 @@ static func bonuses(items: Array) -> Dictionary:
 	var stats := {}
 	var skill_mods := {}
 	var xinfa := {}
+	var uniques := {}
 	for it in items:
 		if it.is_empty():
 			continue
+		if it.has("unique"):
+			uniques[str(it["unique"]["id"])] = true
 		for k in it["stats"]:
 			stats[k] = float(stats.get(k, 0.0)) + float(it["stats"][k])
 		for a in it["affixes"]:
@@ -297,7 +307,7 @@ static func bonuses(items: Array) -> Dictionary:
 				skill_mods[a["id"]] = m
 			else:
 				xinfa[a["id"]] = int(xinfa.get(a["id"], 0)) + int(a["v"])
-	return {"stats": stats, "skill_mods": skill_mods, "xinfa": xinfa}
+	return {"stats": stats, "skill_mods": skill_mods, "xinfa": xinfa, "uniques": uniques}
 
 
 # ---------------------------------------------------------------------
@@ -333,8 +343,10 @@ static func affix_relevance(a: Dictionary, school_id: String, starter: String) -
 	return 1.0 if sid == starter else 0.6
 
 
+const UNIQUE_POINTS := 9.0        # 传说武器的独门词条：按一条较强的词条估分
+
 static func stat_points(it: Dictionary) -> float:
-	var t := 0.0
+	var t := UNIQUE_POINTS if it.has("unique") else 0.0
 	for k in it["stats"]:
 		t += float(it["stats"][k]) * float(SCORE_W.get(k, 10.0))
 	return t

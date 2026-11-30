@@ -24,6 +24,9 @@ static func apply_to(world: GameWorld, alloc: Dictionary, talents: Dictionary, e
 	merge(stats, tsplit[0])
 	var gb := Gear.bonuses(equipped_items(equip, school_id))
 	merge(stats, gb["stats"])
+	for uid in gb.get("uniques", {}):
+		stats["u_" + str(uid)] = 1.0                            # 传说武器的独门词条：战斗里用 st("u_xxx") 判断
+	world.u_any = not (gb.get("uniques", {}) as Dictionary).is_empty()
 	merge(stats, Alchemy.perm_stats(Save.alchemy()))
 	world.meta_alloc = Meta.clean_alloc(alloc)
 	world.talent_stats = stats

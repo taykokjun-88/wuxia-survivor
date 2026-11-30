@@ -112,6 +112,8 @@ func _ready() -> void:
 		_bagua_test()
 	if only == "gearui":
 		_gear_ui_test()
+	if only == "legend":
+		_legendary_test()
 	if only == "edition":
 		_edition_test()
 	if only == "huashan":
@@ -514,9 +516,10 @@ func _blade_test() -> void:
 		min_hp = minf(min_hp, w5.hp)
 	_check(min_hp >= 1.0, "朱砂饮锋刀耗血不会自杀（最低气血 %.1f）" % min_hp)
 	_free_world(w5)
-	# 武器：按稀有度选名；传说只出斩蛟宝刀
+	# 武器：按稀有度选名；传说武器共 5 种（含斩蛟宝刀），每种都有独门词条
 	var legend := Gear.make("weapon.3.12345", "blade")
-	_check(str(legend["name"]) == "斩蛟宝刀", "刀客传说武器 = 斩蛟宝刀（%s）" % str(legend["name"]))
+	_check(["斩蛟宝刀", "裂风血饮刀", "焚岳赤焰刀", "碎星断流刀", "幽冥噬魂刀"].has(str(legend["name"])) and legend.has("unique"), "刀客传说武器在 5 种传说里（%s）" % str(legend["name"]))
+	_check(str(Gear.make("weapon.3.%d" % (5 * 7 + 0), "blade")["name"]) in ["斩蛟宝刀", "裂风血饮刀", "焚岳赤焰刀", "碎星断流刀", "幽冥噬魂刀"], "传说武器按种子取名")
 	var okn := true
 	for sd in 40:
 		var n0 := str(Gear.make("weapon.0.%d" % (1000 + sd), "blade")["name"])
@@ -4589,6 +4592,95 @@ func _gear_ui_test() -> void:
 	remove_child(h)
 	h.free()
 	Save.set_gear([], {})
+
+
+func _legendary_test() -> void:
+	print("\n=== 传说武器：每职业 ≥5 种、独门词条与图标各不相同 ===")
+	var seen_u := {}
+	var seen_icon := {}
+	for sc in ["fist", "sword", "blade", "spear"]:
+		var names := {}
+		for sd in 40:
+			var it := Gear.make("weapon.3.%d" % sd, sc)
+			names[str(it["name"])] = it
+		_check(names.size() >= 5, "%s 传说武器 %d 种（≥5）" % [sc, names.size()])
+		for nm in names:
+			var it2: Dictionary = names[nm]
+			_check(it2.has("unique"), "%s·%s 有独门词条" % [sc, nm])
+			if it2.has("unique"):
+				_check(not seen_u.has(str(it2["unique"]["id"])), "独门词条不重复：%s" % str(it2["unique"]["id"]))
+				seen_u[str(it2["unique"]["id"])] = true
+			_check(not seen_icon.has(str(it2["icon"])), "图标路径不重复：%s" % str(it2["icon"]))
+			seen_icon[str(it2["icon"])] = true
+		# 非传说武器没有独门词条
+		_check(not Gear.make("weapon.2.5", sc).has("unique"), "%s 稀有武器没有独门词条" % sc)
+	_check(seen_u.size() == 20, "共 20 个不同的独门词条（%d）" % seen_u.size())
+	# 战斗效果
+	var w := _new_world(61)
+	w.god = false
+	w.talent_stats = {}
+	w.u_any = true
+	var ids := ["fist_1", "fist_2", "fist_3", "fist_4", "fist_5", "sword_1", "sword_2", "sword_3", "sword_4", "sword_5", "blade_1", "blade_2", "blade_3", "blade_4", "blade_5", "spear_1", "spear_2", "spear_3", "spear_4", "spear_5"]
+	for id in ids:
+		w.talent_stats["u_" + id] = 1.0
+	w.recalc()
+	_check(w.st("u_sword_3") > 0.0, "u_ 属性进入战斗数值")
+	var e := w._spawn_enemy("bandit", w.player_pos + Vector2(60, 0))
+	e.max_hp = 1e7
+	e.hp = 1e7
+	# 倍率类
+	w.neili = w.st("max_neili")
+	e.slow_t = 2.0
+	e.is_elite = true
+	w.hp = w.st("max_hp")
+	var m_all: float = w._u_dmg_mult(e)
+	_check(m_all > 1.9, "归元/寒潭/斩将/龙胆等倍率叠加（×%.2f）" % m_all)
+	w.neili = 0.0
+	e.slow_t = 0.0
+	e.is_elite = false
+	_check(absf(w._u_dmg_mult(e) - 1.15) < 0.01, "条件不满足时只剩龙胆 ×1.15（%.2f）" % w._u_dmg_mult(e))
+	# 白虹：冲刺后必暴击并消耗
+	w.u_crit_t = 3.0
+	w.hit_enemy(e, 10.0, ["近战"], Vector2.ZERO, "chain_fist")
+	_check(w.u_crit_t == 0.0, "白虹：下一击暴击并消耗")
+	# 崩山：第 6 次命中眩晕
+	e.stun = 0.0
+	w.u_hit_count.clear()
+	for i in 6:
+		w._u_on_hit(e, 10.0, false)
+	_check(e.stun > 0.0, "崩山震脉：第 6 次命中眩晕")
+	# 追月步 / 追云
+	w.u_speed_t = 0.0
+	w.u_kills = 14
+	var e2 := w._spawn_enemy("bandit", w.player_pos + Vector2(40, 0))
+	w._u_on_kill(e2)
+	_check(w.u_speed_t > 0.0 and w.u_kills == 0, "追月步触发，追云满 15 杀后清零")
+	# 焚岳：点燃后持续掉血
+	w.u_burns.clear()
+	for i in 40:
+		w._u_on_hit(e, 100.0, false)
+	_check(w.u_burns.has(e.uid), "焚岳：多次命中后点燃")
+	var hp0 := e.hp
+	for i in 150:
+		w._u_tick(1.0 / 60.0)
+	_check(e.hp < hp0, "焚岳：持续灼烧掉血")
+	# 引雷 / 镇岳
+	w.u_thunder_t = 0.0
+	w.u_pulse_t = 0.0
+	w._u_tick(0.1)
+	_check(w.u_thunder_t > 7.0 and w.u_pulse_t > 3.0, "引雷 / 镇岳定时器重置")
+	# 受击类：镇军减伤、金钟护盾、无影
+	w.hp = w.st("max_hp")
+	w.shield = 0.0
+	w.invuln = 0.0
+	w.u_guard_cd = 0.0
+	var hp_before := w.hp
+	w._hurt(100.0)
+	_check(w.u_guard_cd > 9.0 and hp_before - w.hp < 90.0 * 0.95, "金钟自护：受击得到护盾（吸收一部分伤害）并进入冷却")
+	_check(w.u_dodge_t > 1.0, "无影：受击后闪避率提升")
+	w._on_block()
+	_check(w.u_guard_buff_t > 2.0, "守魂：格挡后伤害提升")
+	_free_world(w)
 
 
 func _edition_test() -> void:

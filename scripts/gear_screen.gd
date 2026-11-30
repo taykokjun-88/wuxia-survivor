@@ -22,6 +22,8 @@ static func item_icon(it: Dictionary, slot: String, school: String) -> Texture2D
 		var parts := icon_id.split("/")
 		if parts.size() == 2:
 			ic = Data.icon(parts[0], parts[1])
+	if ic == null and slot == "weapon" and school != "":
+		ic = Data.icon("%s_weapons" % school, "w10")          # 传说武器的专属图标还没出：先用该职业的传说级旧图标顶着
 	if ic == null and school != "":
 		ic = Data.icon("gear", "%s_%s" % [school, slot])
 	if ic == null:
@@ -624,6 +626,23 @@ static func detail(h: Object, code: String) -> void:
 				dcol = Color("#8dff9c") if dv > 0.0 else Color("#ff8f7e")
 		v.add_child(_row(h, str(info[0]), val_txt, Color("#f3ead2") if cur > 0.0 else Color("#6f685a"), dtxt, dcol))
 
+	# 独门词条（传说武器）
+	if it.has("unique"):
+		v.add_child(HSeparator.new())
+		var un: Label = h._label("◆ 独门 · %s" % str(it["unique"]["name"]), 16, Color("#ff9a4a"))
+		un.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		v.add_child(un)
+		var ut: Label = h._label(str(it["unique"]["text"]), 14, Color("#ffd8a8"))
+		ut.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		ut.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		ut.custom_minimum_size = Vector2(300, 0)
+		v.add_child(ut)
+		if str(it["unique"]["lore"]) != "":
+			var ul: Label = h._label("「%s」" % str(it["unique"]["lore"]), 12, Color("#9a8a6a"))
+			ul.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			ul.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			ul.custom_minimum_size = Vector2(300, 0)
+			v.add_child(ul)
 	# 特殊词条
 	if not (it["affixes"] as Array).is_empty():
 		v.add_child(HSeparator.new())

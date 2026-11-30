@@ -4196,7 +4196,44 @@
                 "damage_pct": 0.03,
                 "cd_reduce": 0.01
               },
-              "icon": "fist_weapons/w10"
+              "icon": "fist_weapons/w10",
+              "unique": "fist_2"
+            },
+            {
+              "name": "赤阳金刚套",
+              "base": {
+                "damage_pct": 0.035,
+                "crit_chance": 0.015
+              },
+              "icon": "fist_weapons/w11",
+              "unique": "fist_1"
+            },
+            {
+              "name": "裂地崩山手甲",
+              "base": {
+                "damage_pct": 0.035,
+                "armor_pierce": 0.02
+              },
+              "icon": "fist_weapons/w12",
+              "unique": "fist_3"
+            },
+            {
+              "name": "流云逐月指虎",
+              "base": {
+                "damage_pct": 0.03,
+                "speed_pct": 0.02
+              },
+              "icon": "fist_weapons/w13",
+              "unique": "fist_4"
+            },
+            {
+              "name": "无相金钟念珠",
+              "base": {
+                "damage_pct": 0.03,
+                "max_hp": 12
+              },
+              "icon": "fist_weapons/w14",
+              "unique": "fist_5"
             }
           ],
           "sword": [
@@ -4278,7 +4315,44 @@
                 "crit_chance": 0.01,
                 "crit_mult": 0.03
               },
-              "icon": "sword_weapons/w10"
+              "icon": "sword_weapons/w10",
+              "unique": "sword_3"
+            },
+            {
+              "name": "白虹贯日剑",
+              "base": {
+                "damage_pct": 0.035,
+                "crit_chance": 0.015
+              },
+              "icon": "sword_weapons/w11",
+              "unique": "sword_1"
+            },
+            {
+              "name": "寒潭映月剑",
+              "base": {
+                "damage_pct": 0.035,
+                "hit_slow": 0.04
+              },
+              "icon": "sword_weapons/w12",
+              "unique": "sword_2"
+            },
+            {
+              "name": "碧波流萤剑",
+              "base": {
+                "damage_pct": 0.03,
+                "neili_regen": 0.8
+              },
+              "icon": "sword_weapons/w13",
+              "unique": "sword_4"
+            },
+            {
+              "name": "藏锋无影剑",
+              "base": {
+                "damage_pct": 0.03,
+                "dodge_chance": 0.015
+              },
+              "icon": "sword_weapons/w14",
+              "unique": "sword_5"
             }
           ],
           "blade": [
@@ -4362,7 +4436,44 @@
                 "armor_pierce": 0.03,
                 "crit_chance": 0.01
               },
-              "icon": "blade_weapons/w10"
+              "icon": "blade_weapons/w10",
+              "unique": "blade_1"
+            },
+            {
+              "name": "裂风血饮刀",
+              "base": {
+                "damage_pct": 0.04,
+                "kill_hp": 1.0
+              },
+              "icon": "blade_weapons/w11",
+              "unique": "blade_2"
+            },
+            {
+              "name": "焚岳赤焰刀",
+              "base": {
+                "damage_pct": 0.04,
+                "crit_mult": 0.05
+              },
+              "icon": "blade_weapons/w12",
+              "unique": "blade_3"
+            },
+            {
+              "name": "碎星断流刀",
+              "base": {
+                "damage_pct": 0.04,
+                "armor_pierce": 0.03
+              },
+              "icon": "blade_weapons/w13",
+              "unique": "blade_4"
+            },
+            {
+              "name": "幽冥噬魂刀",
+              "base": {
+                "damage_pct": 0.035,
+                "soul_gain": 0.05
+              },
+              "icon": "blade_weapons/w14",
+              "unique": "blade_5"
             }
           ],
           "spear": [
@@ -4447,7 +4558,45 @@
                 "crit_chance": 0.02,
                 "block_chance": 0.03
               },
-              "icon": "spear_weapons/w10"
+              "icon": "spear_weapons/w10",
+              "unique": "spear_1"
+            },
+            {
+              "name": "赤缨守魂枪",
+              "base": {
+                "damage_pct": 0.035,
+                "block_chance": 0.015
+              },
+              "icon": "spear_weapons/w11",
+              "unique": "spear_2"
+            },
+            {
+              "name": "金阙镇岳棍",
+              "base": {
+                "damage_pct": 0.03,
+                "armor": 0.6
+              },
+              "icon": "spear_weapons/w12",
+              "unique": "spear_3"
+            },
+            {
+              "name": "青锋追云枪",
+              "base": {
+                "damage_pct": 0.035,
+                "cd_reduce": 0.01
+              },
+              "icon": "spear_weapons/w13",
+              "unique": "spear_4"
+            },
+            {
+              "name": "玄武镇军杖",
+              "base": {
+                "damage_pct": 0.03,
+                "max_hp": 10,
+                "armor": 0.4
+              },
+              "icon": "spear_weapons/w14",
+              "unique": "spear_5"
             }
           ]
         },
@@ -4469,7 +4618,11 @@
               8
             ],
             [
-              9
+              9,
+              10,
+              11,
+              12,
+              13
             ]
           ],
           "spear": [
@@ -4489,7 +4642,59 @@
               8
             ],
             [
-              9
+              9,
+              10,
+              11,
+              12,
+              13
+            ]
+          ],
+          "fist": [
+            [
+              0,
+              1,
+              2
+            ],
+            [
+              3,
+              4,
+              5
+            ],
+            [
+              6,
+              7,
+              8
+            ],
+            [
+              9,
+              10,
+              11,
+              12,
+              13
+            ]
+          ],
+          "sword": [
+            [
+              0,
+              1,
+              2
+            ],
+            [
+              3,
+              4,
+              5
+            ],
+            [
+              6,
+              7,
+              8
+            ],
+            [
+              9,
+              10,
+              11,
+              12,
+              13
             ]
           ]
         }
@@ -4503,63 +4708,72 @@
             "base": {
               "max_hp": 14,
               "armor": 0.5
-            }
+            },
+            "icon": "gear_items/coat_1"
           },
           {
             "name": "青云长衫",
             "base": {
               "max_hp": 12,
               "speed_pct": 0.01
-            }
+            },
+            "icon": "gear_items/coat_2"
           },
           {
             "name": "玄铁软甲",
             "base": {
               "max_hp": 10,
               "armor": 1.0
-            }
+            },
+            "icon": "gear_items/coat_3"
           },
           {
             "name": "流水道袍",
             "base": {
               "max_hp": 12,
               "neili_regen": 0.5
-            }
+            },
+            "icon": "gear_items/coat_4"
           },
           {
             "name": "金丝软甲",
             "base": {
               "max_hp": 12,
               "block_chance": 0.015
-            }
+            },
+            "icon": "gear_items/coat_5"
           },
           {
             "name": "白羽锦袍",
             "base": {
               "max_hp": 11,
               "dodge_chance": 0.015
-            }
+            },
+            "icon": "gear_items/coat_6"
           },
           {
             "name": "藤甲",
             "base": {
               "max_hp": 16,
               "armor": 0.3
-            }
+            },
+            "icon": "gear_items/coat_7"
           },
           {
             "name": "鱼鳞甲",
             "base": {
               "max_hp": 12,
               "armor": 0.7
-            }
+            },
+            "icon": "gear_items/coat_8"
           },
           {
             "name": "银丝蝉衣",
             "base": {
               "max_hp": 14,
               "thorns": 3
-            }
+            },
+            "icon": "gear_items/coat_9"
           },
           {
             "name": "荆棘刺甲",
@@ -4567,7 +4781,8 @@
               "max_hp": 10,
               "thorns": 5,
               "armor": 0.4
-            }
+            },
+            "icon": "gear_items/coat_10"
           }
         ]
       },
@@ -4580,21 +4795,24 @@
             "base": {
               "max_hp": 10,
               "neili_regen": 0.8
-            }
+            },
+            "icon": "gear_items/pants_1"
           },
           {
             "name": "踏风下裳",
             "base": {
               "speed_pct": 0.015,
               "max_hp": 8
-            }
+            },
+            "icon": "gear_items/pants_2"
           },
           {
             "name": "乌金护腿",
             "base": {
               "armor": 0.7,
               "max_hp": 6
-            }
+            },
+            "icon": "gear_items/pants_3"
           },
           {
             "name": "云纹战裙",
@@ -4602,48 +4820,55 @@
               "max_hp": 8,
               "neili_regen": 0.6,
               "luck": 0.01
-            }
+            },
+            "icon": "gear_items/pants_4"
           },
           {
             "name": "麻布短裤",
             "base": {
               "max_hp": 12,
               "hp_regen": 0.2
-            }
+            },
+            "icon": "gear_items/pants_5"
           },
           {
             "name": "虎纹裤",
             "base": {
               "max_hp": 8,
               "damage_pct": 0.01
-            }
+            },
+            "icon": "gear_items/pants_6"
           },
           {
             "name": "青竹护膝裤",
             "base": {
               "max_hp": 10,
               "block_chance": 0.01
-            }
+            },
+            "icon": "gear_items/pants_7"
           },
           {
             "name": "铁骨裤",
             "base": {
               "armor": 0.9
-            }
+            },
+            "icon": "gear_items/pants_8"
           },
           {
             "name": "流云袴",
             "base": {
               "speed_pct": 0.012,
               "dodge_chance": 0.01
-            }
+            },
+            "icon": "gear_items/pants_9"
           },
           {
             "name": "无影下裳",
             "base": {
               "dodge_chance": 0.02,
               "max_hp": 6
-            }
+            },
+            "icon": "gear_items/pants_10"
           }
         ]
       },
@@ -4656,67 +4881,77 @@
             "base": {
               "speed_pct": 0.02,
               "qg_cd_reduce": 0.03
-            }
+            },
+            "icon": "gear_items/boots_1"
           },
           {
             "name": "追风快靴",
             "base": {
               "speed_pct": 0.03
-            }
+            },
+            "icon": "gear_items/boots_2"
           },
           {
             "name": "踏雪云履",
             "base": {
               "qg_cd_reduce": 0.05,
               "speed_pct": 0.01
-            }
+            },
+            "icon": "gear_items/boots_3"
           },
           {
             "name": "行云战靴",
             "base": {
               "speed_pct": 0.02,
               "armor": 0.3
-            }
+            },
+            "icon": "gear_items/boots_4"
           },
           {
             "name": "布底快鞋",
             "base": {
               "speed_pct": 0.025,
               "cd_reduce": 0.005
-            }
+            },
+            "icon": "gear_items/boots_5"
           },
           {
             "name": "铁头靴",
             "base": {
               "armor": 0.6,
               "speed_pct": 0.01
-            }
+            },
+            "icon": "gear_items/boots_6"
           },
           {
             "name": "飞燕靴",
             "base": {
               "qg_cd_reduce": 0.06
-            }
+            },
+            "icon": "gear_items/boots_7"
           },
           {
             "name": "凌波靴",
             "base": {
               "dodge_chance": 0.015,
               "speed_pct": 0.015
-            }
+            },
+            "icon": "gear_items/boots_8"
           },
           {
             "name": "登云履",
             "base": {
               "speed_pct": 0.02,
               "neili_regen": 0.5
-            }
+            },
+            "icon": "gear_items/boots_9"
           },
           {
             "name": "疾风履",
             "base": {
               "speed_pct": 0.035
-            }
+            },
+            "icon": "gear_items/boots_10"
           }
         ]
       },
@@ -4729,70 +4964,80 @@
             "base": {
               "crit_chance": 0.02,
               "max_neili": 6
-            }
+            },
+            "icon": "gear_items/charm_1"
           },
           {
             "name": "养气香囊",
             "base": {
               "max_neili": 10,
               "neili_regen": 0.4
-            }
+            },
+            "icon": "gear_items/charm_2"
           },
           {
             "name": "龙骨扳指",
             "base": {
               "damage_pct": 0.02,
               "crit_mult": 0.04
-            }
+            },
+            "icon": "gear_items/charm_3"
           },
           {
             "name": "天机锦囊",
             "base": {
               "luck": 0.03,
               "exp_pct": 0.02
-            }
+            },
+            "icon": "gear_items/charm_4"
           },
           {
             "name": "青铜护符",
             "base": {
               "armor": 0.4,
               "max_hp": 8
-            }
+            },
+            "icon": "gear_items/charm_5"
           },
           {
             "name": "玉蝉",
             "base": {
               "pickup_heal": 0.2,
               "hp_regen": 0.15
-            }
+            },
+            "icon": "gear_items/charm_6"
           },
           {
             "name": "铜钱串",
             "base": {
               "exp_pct": 0.03,
               "luck": 0.015
-            }
+            },
+            "icon": "gear_items/charm_7"
           },
           {
             "name": "菩提子",
             "base": {
               "med_regen": 0.2,
               "max_neili": 6
-            }
+            },
+            "icon": "gear_items/charm_8"
           },
           {
             "name": "响尾铜铃",
             "base": {
               "cd_reduce": 0.012,
               "crit_chance": 0.01
-            }
+            },
+            "icon": "gear_items/charm_9"
           },
           {
             "name": "九转玉珏",
             "base": {
               "ying_dmg": 0.03,
               "max_neili": 5
-            }
+            },
+            "icon": "gear_items/charm_10"
           }
         ]
       }
@@ -4889,6 +5134,108 @@
         40
       ],
       "recommend_total": 20
+    },
+    "uniques": {
+      "fist_1": {
+        "name": "金刚震脉",
+        "text": "暴击时 20% 几率追加一道拳风，对目标周围造成 70% 伤害",
+        "lore": "赤阳宗镇派拳套，击中要害时劲力如烈日炸裂。"
+      },
+      "fist_2": {
+        "name": "归元不灭",
+        "text": "内力 ≥ 90% 时，造成的伤害 +20%",
+        "lore": "拳套上的漩涡纹随内力流转，气海盈满则拳意愈盛。"
+      },
+      "fist_3": {
+        "name": "崩山震脉",
+        "text": "每第 6 次命中同一敌人，使其眩晕 1 秒（对 Boss 效果大减）",
+        "lore": "此甲曾一拳裂开山壁，震得人筋脉俱麻。"
+      },
+      "fist_4": {
+        "name": "追月步",
+        "text": "击杀敌人后 3 秒内，移动速度 +30%",
+        "lore": "指虎轻如流云，杀敌之后身随月影而去。"
+      },
+      "fist_5": {
+        "name": "金钟自护",
+        "text": "受到伤害时，获得最大气血 15% 的护盾（冷却 10 秒）",
+        "lore": "念珠一颤，金钟罩体，外力难侵。"
+      },
+      "sword_1": {
+        "name": "白虹",
+        "text": "冲刺后 3 秒内，下一次攻击必定暴击",
+        "lore": "一剑出鞘，如白虹贯日，快得看不清来路。"
+      },
+      "sword_2": {
+        "name": "寒潭",
+        "text": "对被减速或定身的敌人，伤害 +30%",
+        "lore": "剑身寒气如潭水，被冻住的敌人再难躲开。"
+      },
+      "sword_3": {
+        "name": "引雷",
+        "text": "每 8 秒，对附近最多 3 个敌人降下落雷（约 2.5 倍基础伤害）",
+        "lore": "云开雷动，断云之剑可借天雷之势。"
+      },
+      "sword_4": {
+        "name": "流萤",
+        "text": "击杀敌人时 8% 几率回复 5% 气血和 12 点内力",
+        "lore": "剑光如流萤飞散，沾身的生机反哺剑主。"
+      },
+      "sword_5": {
+        "name": "无影",
+        "text": "受到伤害后 1.5 秒内，闪避率 +40%",
+        "lore": "藏锋于鞘，被逼出手时身形如无影。"
+      },
+      "blade_1": {
+        "name": "沉海",
+        "text": "击杀带流血的敌人时，血浪爆开，对周围造成伤害；对黑暗之主另有特效",
+        "lore": "传说曾斩蛟龙于东海，刀锋所过，血浪翻涌。"
+      },
+      "blade_2": {
+        "name": "饮血",
+        "text": "气血低于 50% 时，造成伤害的 5% 转为气血",
+        "lore": "刀越见血越凶，主人越危险，刀越贪。"
+      },
+      "blade_3": {
+        "name": "焚岳",
+        "text": "命中有 15% 几率点燃目标，3 秒内每秒受到约 40% 伤害",
+        "lore": "赤焰淬炼的刀身，劈出去的是一道火线。"
+      },
+      "blade_4": {
+        "name": "斩将",
+        "text": "对精英和 Boss 造成的伤害 +20%",
+        "lore": "专为斩将而铸，越是强敌刀势越重。"
+      },
+      "blade_5": {
+        "name": "噬魂",
+        "text": "刀魂满时，造成的伤害 +25%",
+        "lore": "刀中似有魂魄低语，刀魂越盛，杀意越深。"
+      },
+      "spear_1": {
+        "name": "龙胆",
+        "text": "气血 ≥ 80% 时，造成的伤害 +15%",
+        "lore": "银枪如龙，一身是胆，越是从容越是锋利。"
+      },
+      "spear_2": {
+        "name": "守魂",
+        "text": "格挡成功后 3 秒内，造成的伤害 +35%",
+        "lore": "守住的每一击，都化成反攻的力量。"
+      },
+      "spear_3": {
+        "name": "镇岳",
+        "text": "每 4 秒，震退并眩晕身边的敌人 0.6 秒",
+        "lore": "棍落如山，近身者无不被震开。"
+      },
+      "spear_4": {
+        "name": "追云",
+        "text": "每击杀 15 个敌人，释放一道环形枪气（约 1.5 倍基础伤害）",
+        "lore": "枪走如云，杀得越多，枪气越盛。"
+      },
+      "spear_5": {
+        "name": "镇军",
+        "text": "受到的伤害 -10%；气血低于 30% 时额外 -20%",
+        "lore": "镇守一军的杖，越到绝境越是稳如山岳。"
+      }
     }
   },
   "yinyang": {
