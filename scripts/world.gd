@@ -236,6 +236,8 @@ var ym_ally_plan: Array = []       # 4 名友军的出场排期（根据玩家�
 var ym_boss_vuln_bonus := 0.0      # 二阶段友军赋予大 Boss 的永久易伤加成
 var ym_array_pos := Vector2.ZERO   # 千机仙子「生门护阵」位置
 var ym_array_t := 0.0              # 千机仙子护阵剩余时间
+var ym_taunt_pos := Vector2.ZERO   # 坦克友军「铁马嘲讽」聚怪中心
+var ym_taunt_t := 0.0              # 嘲讽仇恨牵引剩余时间
 var burn_t := 0.0
 var break_count := 0              # 打破 Boss 罡气的次数（测试用）
 var shield := 0.0
@@ -474,6 +476,8 @@ func start_run(p_starter: String = "chain_fist", p_qinggong: String = "tashue", 
 	ym_boss_vuln_bonus = 0.0
 	ym_array_pos = Vector2.ZERO
 	ym_array_t = 0.0
+	ym_taunt_pos = Vector2.ZERO
+	ym_taunt_t = 0.0
 	dojo_mode = false
 	dojo_preset = "single"
 	dojo_hits.clear()
@@ -1914,6 +1918,11 @@ func _update_enemies(dt: float) -> void:
 			e.pos = _ring_pos()
 			continue
 		var dir := to / d if d > 0.001 else Vector2.ZERO
+		if ym_taunt_t > 0.0 and not e.is_final and e.pos.distance_to(ym_taunt_pos) <= 320.0:
+			var to_taunt := ym_taunt_pos - e.pos
+			var td := to_taunt.length()
+			if td > 18.0:
+				dir = to_taunt / td
 		var vel := Vector2.ZERO
 		var staggered := e.stagger_t > 0.0 and not e.is_boss
 		if e.stagger_t > 0.0:
@@ -5271,6 +5280,8 @@ func _tick_yanmen(dt: float) -> void:
 	if not ym_on or over:
 		return
 	_tick_yanmen_hazards(dt)
+	if ym_taunt_t > 0.0:
+		ym_taunt_t = maxf(0.0, ym_taunt_t - dt)
 	if ym_phase2:
 		ym_p2_t += dt
 		while ym_ally_idx < ym_ally_plan.size():
@@ -5468,6 +5479,7 @@ func _spawn_yanmen_ally(idx: int) -> void:
 	var quote := ""
 	var portrait := "res://assets/char_select/%s.png" % key
 	var debuff_txt := ""
+	var ally_skills: Array = []
 	var final_b: Enemy = null
 	for b in bosses:
 		if b.alive and b.is_final:
@@ -5477,44 +5489,64 @@ func _spawn_yanmen_ally(idx: int) -> void:
 		col = Color("#6ee8c0")
 		portrait = "res://assets/maps/taohua/portrait_th_boss.png"
 		cut_title = "千机奇阵 · 生门护主！"
-		cut_sub = "千机仙子驰援 · 霸王护甲 −30%"
+		cut_sub = "Lv.30 千机仙子驰援 · 霸王护甲 −30%"
 		quote = "以多欺少算什么英雄？少侠且专心迎敌，奇门大阵交给我！"
 		debuff_txt = "霸王破甲：护甲减伤 −30%！"
 		if final_b != null:
 			final_b.defense = maxf(0.0, final_b.defense - 0.30)
+		ally_skills = [
+			{"id": "array_zone", "name": "生门护阵", "cd": 8.5, "t": 0.6},
+			{"id": "array_heal", "name": "海棠回春", "cd": 11.0, "t": 3.5},
+			{"id": "array_needles", "name": "奇门飞针", "cd": 3.2, "t": 1.4},
+		]
 	elif role == "tank":
 		col = Color("#ffd866")
 		cut_title = "忠烈铁骑 · 破阵吸敌！" if key == "spear" else "金刚不动 · 镇守八方！"
-		cut_sub = "%s驰援 · 霸王攻击 −25%%" % nm
+		cut_sub = "Lv.30 %s驰援 · 霸王攻击 −25%%" % nm
 		quote = "北疆铁骑敢欺我中原豪杰？这些杂兵，统统冲我来！"
 		debuff_txt = "霸王威压被破：攻击力 −25%！"
 		if final_b != null:
 			final_b.damage *= 0.75
+		ally_skills = [
+			{"id": "tank_taunt", "name": "铁马嘲讽", "cd": 5.0, "t": 0.5},
+			{"id": "tank_sweep", "name": "回马扫军", "cd": 3.6, "t": 1.8},
+			{"id": "tank_shield", "name": "护主金钟", "cd": 10.0, "t": 4.0},
+		]
 	elif role == "support":
 		col = Color("#74d8ff")
 		cut_title = "混元震岳 · 稳守后阵！" if key == "fist" else "青霜剑阵 · 控场护援！"
-		cut_sub = "%s驰援 · 霸王移速 −25%%" % nm
+		cut_sub = "Lv.30 %s驰援 · 霸王移速 −25%%" % nm
 		quote = "少侠莫慌，我来替你震开杂兵、稳住气脉！"
 		debuff_txt = "霸王受制：移速 −25%！"
 		if final_b != null:
 			final_b.speed *= 0.75
+		ally_skills = [
+			{"id": "supp_knock", "name": "震岳退敌", "cd": 4.8, "t": 0.6},
+			{"id": "supp_restore", "name": "气海渡元", "cd": 9.0, "t": 3.0},
+			{"id": "supp_clear", "name": "清风扫杂", "cd": 2.8, "t": 1.5},
+		]
 	else:
 		col = Color("#ff5a36")
 		cut_title = "霸刀血月 · 斩尽群凶！" if key == "blade" else "孤锋疾影 · 斩首清场！"
-		cut_sub = "%s驰援 · 霸王永久易伤 +30%%" % nm
+		cut_sub = "Lv.30 %s驰援 · 霸王永久易伤 +30%%" % nm
 		quote = "哈哈哈！正愁没仗打，残血小贼全交给我来收割！"
 		debuff_txt = "霸王破绽洞开：永久易伤 +30%！"
 		ym_boss_vuln_bonus = 0.30
+		ally_skills = [
+			{"id": "exec_blink", "name": "瞬步斩首", "cd": 2.8, "t": 0.6},
+			{"id": "exec_cleave", "name": "血月清场", "cd": 6.5, "t": 2.5},
+		]
 
 	ym_allies.append({
 		"key": key,
 		"role": role,
+		"level": 30,
 		"name": nm,
 		"tag": tag,
 		"color": col,
 		"pos": pos,
 		"facing": 1.0,
-		"cd": 1.0,
+		"skills": ally_skills,
 		"anim_t": 0.0,
 	})
 	ult_cutin_triggered.emit(key, cut_title, cut_sub, col)
@@ -5525,24 +5557,23 @@ func _spawn_yanmen_ally(idx: int) -> void:
 
 
 func _tick_yanmen_allies(dt: float) -> void:
-	var dmg_base := maxf(45.0, st("max_hp") * 0.28)
+	# 友军统一按 30 级战力结算（基础 110 × (1 + 30 × 4%) ≈ 242，稳健清杂且不抢最终击杀）
+	var lv30_atk := 110.0 * (1.0 + 30.0 * 0.04)
 	for a in ym_allies:
 		var ad: Dictionary = a
 		ad["anim_t"] = float(ad["anim_t"]) + dt
-		ad["cd"] = float(ad["cd"]) - dt
 		var pos: Vector2 = ad["pos"]
 		var role := str(ad["role"])
 		var col: Color = ad["color"]
 		# 寻敌逻辑：优先找非大 Boss 的小怪或小 Boss，否则护在玩家身侧
 		var target: Enemy = null
-		var best_d := 520.0
+		var best_d := 540.0
 		for e in enemies:
 			if not e.alive or e.is_prop or e.is_final:
 				continue
 			var d := pos.distance_to(e.pos)
 			if role == "execute":
-				# 斩杀位优先找血量比例最低的小怪
-				var score := d * (0.4 + 0.6 * clampf(e.hp / maxf(1.0, e.max_hp), 0.0, 1.0))
+				var score := d * (0.35 + 0.65 * clampf(e.hp / maxf(1.0, e.max_hp), 0.0, 1.0))
 				if score < best_d:
 					best_d = score
 					target = e
@@ -5556,63 +5587,113 @@ func _tick_yanmen_allies(dt: float) -> void:
 			dest = player_pos + (pos - player_pos).normalized() * 130.0
 		var to_d := dest - pos
 		if to_d.length() > 36.0:
-			var spd := 215.0 if role == "execute" else 165.0
+			var spd := 220.0 if role == "execute" else 170.0
 			pos += to_d.normalized() * spd * dt
 			if absf(to_d.x) > 4.0:
 				ad["facing"] = 1.0 if to_d.x >= 0.0 else -1.0
 		ad["pos"] = pos
+		if role == "tank" and ym_taunt_t > 0.0:
+			ym_taunt_pos = pos
 
-		if float(ad["cd"]) <= 0.0:
-			if role == "array":
-				ad["cd"] = 8.0
-				ym_array_pos = player_pos
-				ym_array_t = 6.5
-				hp = minf(st("max_hp"), hp + st("max_hp") * 0.08 * heal_mult())
-				add_neili(25.0)
-				add_fx("ring", ym_array_pos, 0.65, {"r0": 20.0, "r1": 170.0, "color": col})
-				add_fx("text", pos + Vector2(0, -48), 1.2, {"text": "生门护阵！", "size": 19, "color": col})
-			elif role == "tank":
-				ad["cd"] = 4.2
-				add_fx("ring", pos, 0.55, {"r0": 18.0, "r1": 240.0, "color": col})
-				add_fx("text", pos + Vector2(0, -48), 1.1, {"text": "冲我来！", "size": 19, "color": col})
-				for e in _query(pos, 250.0):
-					if e.alive and not e.is_prop and not e.is_final:
-						var pull := (pos - e.pos).normalized() * 140.0
-						hit_enemy(e, dmg_base * 0.9, ["近战"], pull, "ally_tank")
-						slow_enemy(e, 0.55, 2.0)
-			elif role == "support":
-				ad["cd"] = 5.0
-				shield = minf(st("max_hp") * 0.6, shield + 38.0)
-				add_neili(16.0)
-				add_fx("ring", pos, 0.5, {"r0": 16.0, "r1": 190.0, "color": col})
-				add_fx("text", pos + Vector2(0, -48), 1.1, {"text": "震岳控场！", "size": 19, "color": col})
-				for e in _query(pos, 195.0):
-					if e.alive and not e.is_prop and not e.is_final:
-						e.stun = maxf(e.stun, 1.25)
-						hit_enemy(e, dmg_base * 0.85, ["控制"], (e.pos - pos).normalized() * 190.0, "ally_support")
-			elif role == "execute":
-				ad["cd"] = 2.6
-				if target != null and target.alive:
-					ad["pos"] = target.pos + Vector2(-24.0, 0.0)
-					pos = ad["pos"]
-					add_fx("ring", pos, 0.4, {"r0": 12.0, "r1": 125.0, "color": col})
-					for e in _query(pos, 125.0):
+		var sk_list: Array = ad.get("skills", [])
+		for sk_item in sk_list:
+			var sk: Dictionary = sk_item
+			sk["t"] = float(sk["t"]) - dt
+			if float(sk["t"]) > 0.0:
+				continue
+			sk["t"] = float(sk["cd"])
+			var sid := str(sk["id"])
+			var sname := str(sk["name"])
+			match sid:
+				"array_zone":
+					ym_array_pos = player_pos
+					ym_array_t = 6.5
+					add_fx("ring", ym_array_pos, 0.65, {"r0": 20.0, "r1": 170.0, "color": col})
+					add_fx("text", pos + Vector2(0, -52), 1.1, {"text": sname, "size": 18, "color": col})
+				"array_heal":
+					hp = minf(st("max_hp"), hp + st("max_hp") * 0.12 * heal_mult())
+					shield = minf(st("max_hp") * 0.65, shield + 45.0)
+					add_fx("ring", player_pos, 0.55, {"r0": 14.0, "r1": 120.0, "color": Color("#7ef4b0")})
+					add_fx("text", player_pos + Vector2(0, -68), 1.2, {"text": "海棠回春 +血+盾", "size": 18, "color": Color("#7ef4b0")})
+				"array_needles":
+					var hits := 0
+					for e in _query(pos, 320.0):
 						if e.alive and not e.is_prop and not e.is_final:
-							var exec_d := e.hp + 10.0 if (not e.is_boss and e.hp <= e.max_hp * 0.48) else dmg_base * 2.1
-							hit_enemy(e, exec_d, ["近战"], (e.pos - pos).normalized() * 130.0, "ally_exec")
-					add_fx("text", pos + Vector2(0, -48), 1.0, {"text": "斩！", "size": 21, "color": col})
+							hit_enemy(e, lv30_atk * 0.85, ["远程"], (e.pos - pos).normalized() * 80.0, "ally_array")
+							slow_enemy(e, 0.70, 1.8)
+							hits += 1
+							if hits >= 4:
+								break
+					if hits > 0:
+						add_fx("ring", pos, 0.35, {"r0": 12.0, "r1": 150.0, "color": col})
+				"tank_taunt":
+					ym_taunt_pos = pos
+					ym_taunt_t = 3.2
+					add_fx("ring", pos, 0.65, {"r0": 18.0, "r1": 280.0, "color": col})
+					add_fx("text", pos + Vector2(0, -52), 1.2, {"text": "%s！" % sname, "size": 19, "color": col})
+					for e in _query(pos, 280.0):
+						if e.alive and not e.is_prop and not e.is_final:
+							var pull := (pos - e.pos).normalized() * 170.0
+							hit_enemy(e, lv30_atk * 0.65, ["近战"], pull, "ally_tank")
+							slow_enemy(e, 0.60, 2.2)
+				"tank_sweep":
+					add_fx("ring", pos, 0.45, {"r0": 16.0, "r1": 175.0, "color": col})
+					for e in _query(pos, 175.0):
+						if e.alive and not e.is_prop and not e.is_final:
+							hit_enemy(e, lv30_atk * 1.15, ["近战", "范围"], (e.pos - pos).normalized() * 160.0, "ally_tank")
+				"tank_shield":
+					shield = minf(st("max_hp") * 0.70, shield + 60.0)
+					add_fx("ring", player_pos, 0.5, {"r0": 14.0, "r1": 110.0, "color": Color("#ffe066")})
+					add_fx("text", player_pos + Vector2(0, -68), 1.1, {"text": "护主金钟 +60盾", "size": 18, "color": Color("#ffe066")})
+				"supp_knock":
+					add_fx("ring", pos, 0.55, {"r0": 16.0, "r1": 210.0, "color": col})
+					add_fx("text", pos + Vector2(0, -52), 1.1, {"text": "%s！" % sname, "size": 19, "color": col})
+					for e in _query(pos, 210.0):
+						if e.alive and not e.is_prop and not e.is_final:
+							e.stun = maxf(e.stun, 1.4)
+							hit_enemy(e, lv30_atk * 0.95, ["控制", "范围"], (e.pos - pos).normalized() * 260.0, "ally_support")
+				"supp_restore":
+					add_neili(30.0)
+					shield = minf(st("max_hp") * 0.65, shield + 45.0)
+					hp = minf(st("max_hp"), hp + st("max_hp") * 0.06 * heal_mult())
+					add_fx("ring", player_pos, 0.5, {"r0": 14.0, "r1": 115.0, "color": col})
+					add_fx("text", player_pos + Vector2(0, -68), 1.1, {"text": "气海渡元 +内+盾", "size": 18, "color": col})
+				"supp_clear":
+					add_fx("ring", pos, 0.4, {"r0": 14.0, "r1": 165.0, "color": col})
+					for e in _query(pos, 165.0):
+						if e.alive and not e.is_prop and not e.is_final:
+							hit_enemy(e, lv30_atk * 1.05, ["范围"], (e.pos - pos).normalized() * 140.0, "ally_support")
+				"exec_blink":
+					if target != null and target.alive:
+						ad["pos"] = target.pos + Vector2(-24.0, 0.0)
+						pos = ad["pos"]
+						add_fx("ring", pos, 0.4, {"r0": 12.0, "r1": 130.0, "color": col})
+						for e in _query(pos, 130.0):
+							if e.alive and not e.is_prop and not e.is_final:
+								var exec_d := e.hp + 10.0 if (not e.is_boss and e.hp <= e.max_hp * 0.50) else lv30_atk * 1.85
+								hit_enemy(e, exec_d, ["近战"], (e.pos - pos).normalized() * 130.0, "ally_exec")
+						add_fx("text", pos + Vector2(0, -52), 1.0, {"text": "%s！" % sname, "size": 19, "color": col})
+				"exec_cleave":
+					add_fx("ring", pos, 0.55, {"r0": 18.0, "r1": 220.0, "color": Color("#ff3b28")})
+					add_fx("text", pos + Vector2(0, -52), 1.1, {"text": "%s！" % sname, "size": 19, "color": col})
+					for e in _query(pos, 220.0):
+						if e.alive and not e.is_prop and not e.is_final:
+							hit_enemy(e, lv30_atk * 1.55, ["近战", "范围"], (e.pos - pos).normalized() * 150.0, "ally_exec")
 
 
 func _draw_yanmen() -> void:
 	if not ym_on:
 		return
 	var tfont: Font = ThemeDB.fallback_font
-	# 1. 千机仙子生门护阵
+	# 1. 千机仙子生门护阵 & 坦克友军嘲讽聚怪环
 	if ym_array_t > 0.0:
 		var pulse := 0.5 + 0.5 * sin(time * 5.0)
 		draw_circle(ym_array_pos, 170.0, Color(0.32, 0.92, 0.72, 0.11 + 0.05 * pulse))
 		draw_arc(ym_array_pos, 170.0, 0.0, TAU, 44, Color(0.42, 0.96, 0.78, 0.82), 3.0)
 		draw_arc(ym_array_pos, 118.0, time * 1.4, time * 1.4 + TAU * 0.75, 28, Color(0.75, 1.0, 0.88, 0.55), 2.0)
+	if ym_taunt_t > 0.0:
+		var tp := 0.5 + 0.5 * sin(time * 8.0)
+		draw_arc(ym_taunt_pos, 260.0 - 20.0 * tp, 0.0, TAU, 40, Color(1.0, 0.84, 0.32, 0.55), 2.4)
 
 	# 2. 战场袭击预警与落地表现（箭雨 / 落石 / 滚木）
 	for h in ym_hazards:
@@ -5661,7 +5742,7 @@ func _draw_yanmen() -> void:
 				draw_line(cur - lp, cur + lp, Color(0.45, 0.24, 0.12, 0.96), 24.0)
 				draw_line(cur - lp, cur + lp, Color(1.0, 0.48, 0.16, 0.75), 10.0)
 
-	# 3. 活跃友军单位（千机仙子 + 三派群侠）
+	# 3. 活跃友军单位（Lv.30 千机仙子 + 三派群侠）
 	for a in ym_allies:
 		var ad: Dictionary = a
 		var pos: Vector2 = ad["pos"]
@@ -5685,8 +5766,9 @@ func _draw_yanmen() -> void:
 			draw_arc(pos + Vector2(0.0, -34.0), 22.0, 0.0, TAU, 24, col, 2.8)
 			var ch := str(ad["name"]).substr(0, 1)
 			draw_string(tfont, pos + Vector2(-18.0, -25.0), ch, HORIZONTAL_ALIGNMENT_CENTER, 36.0, 22, col)
-		var lbl := "%s · %s" % [str(ad["name"]), str(ad["tag"])]
-		draw_string_outline(tfont, pos + Vector2(-85.0, -68.0), lbl, HORIZONTAL_ALIGNMENT_CENTER, 170.0, 13, 3, Color(0.04, 0.03, 0.02, 0.95))
-		draw_string(tfont, pos + Vector2(-85.0, -68.0), lbl, HORIZONTAL_ALIGNMENT_CENTER, 170.0, 13, col)
+		var lbl := "Lv.%d %s · %s" % [int(ad.get("level", 30)), str(ad["name"]), str(ad["tag"])]
+		draw_string_outline(tfont, pos + Vector2(-100.0, -68.0), lbl, HORIZONTAL_ALIGNMENT_CENTER, 200.0, 13, 3, Color(0.04, 0.03, 0.02, 0.95))
+		draw_string(tfont, pos + Vector2(-100.0, -68.0), lbl, HORIZONTAL_ALIGNMENT_CENTER, 200.0, 13, col)
 		Depth.flat(self)
+
 
