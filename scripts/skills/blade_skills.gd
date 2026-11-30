@@ -112,7 +112,7 @@ class WuHu extends Base:
 		cone(w.player_pos, a, arc * 0.5, reach, dmg, p("knock"), 1 + int(w.st("t_sliegu")))
 		if empowered:
 			w.spawn_proj(self, a, {"speed": 480.0, "radius": 24.0, "life": 0.5, "pierce": 3, "knock": 80.0, "damage": p("damage") * 0.6, "bleed": 1.0})
-		w.shake = maxf(w.shake, 3.0)
+		w.add_shake(3.0)
 		return true
 
 
@@ -307,7 +307,7 @@ class XuanXu extends Base:
 		var n := 5 if (empowered or int(w.st("t_kaishan")) > 0) else int(p("count"))
 		for i in n:
 			w.spawn_proj(self, a + (float(i) - (n - 1) * 0.5) * 0.3, {"stun": p("stun")})
-		w.shake = maxf(w.shake, 4.0)
+		w.add_shake(4.0)
 		pay_hp()
 		return true
 
@@ -361,7 +361,7 @@ class TuLong extends Base:
 				w.slow_enemy(e, maxf(0.2, float(def.get("slow", 0.7)) - 0.15 * float(lyl)), float(def.get("slow_t", 2.5)) + 0.5 * float(lyl))
 		if int(w.st("t_jiaolong")) > 0 and not free_cast and not emp:        # 蛟龙出海：1 秒后再涌一浪（50%）
 			w.add_zone({"kind": "impact", "skill": self, "pos": w.player_pos, "r": r, "delay": 1.0, "dmg": p("damage") * mult * 0.5, "stun": 0.0, "crack": false, "elv": 0})
-		w.shake = maxf(w.shake, 6.0)
+		w.add_shake(6.0)
 
 	func fire() -> bool:
 		if not w.any_enemy_within(w.player_pos, p("radius") * rmul() * 0.9):

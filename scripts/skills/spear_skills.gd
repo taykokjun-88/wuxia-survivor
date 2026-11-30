@@ -78,7 +78,7 @@ class Base extends SkillBase:
 		if not vfx_at("fx_youlong_dash", start + dir * dist * 0.5, dist * 1.35, dir.angle(), 0.45):
 			ray_fx(start, start + dir * dist, 46.0, Color("#ffd878"))
 		w.add_fx("text", w.player_pos + Vector2(0, -50), 0.9, {"text": "游龙突！", "size": 28, "color": Color("#ffd878")})
-		w.shake = maxf(w.shake, 5.0)
+		w.add_shake(5.0)
 		return true
 
 	## 棍势满：下一击（棍或枪）变「横扫千军」——半径 ×2、伤害 ×2.5、必暴击、强击退，之后 0.5 秒格挡几率 +50%
@@ -105,7 +105,7 @@ class Base extends SkillBase:
 		if not vfx_at("fx_staff_wide", w.player_pos, r * 2.2, 0.0, 0.5):
 			w.add_fx("ring", w.player_pos, 0.45, {"r0": 20.0, "r1": r, "color": Color("#ffd878")})
 		w.add_fx("text", w.player_pos + Vector2(0, -50), 0.9, {"text": "横扫千军！", "size": 28, "color": Color("#ffd878")})
-		w.shake = maxf(w.shake, 8.0)
+		w.add_shake(8.0)
 		return true
 
 	## 扇形结算（棍）：每个敌人单独命中，可附带定身 / 破绽
@@ -203,7 +203,7 @@ class Baima extends Base:
 		w.area_hit(self, end_pos, boom_r, boom_dmg, 190.0)
 		w.add_fx("ring", end_pos, 0.36, {"r0": 12.0, "r1": boom_r, "color": Color("#eaf4ff")})
 		w.add_fx("splat", end_pos, 0.28, {"r": boom_r * 0.55, "color": Color("#cfe6ff")})
-		w.shake = maxf(w.shake, 4.5)
+		w.add_shake(4.5)
 		return true
 
 
@@ -275,7 +275,7 @@ class WuMing extends Base:
 			w.add_fx("text", w.player_pos + Vector2(0, -80), 0.9, {"text": "无名·冷却重置", "size": 22, "color": Color("#ffd878")})
 		if casts % 10 == 0:
 			w.add_fx("text", w.player_pos + Vector2(0, -60), 1.2, {"text": "无名枪法 %d 级" % lvl(), "size": 26, "color": Color("#ffd878")})
-		w.shake = maxf(w.shake, 4.0)
+		w.add_shake(4.0)
 		return true
 
 
@@ -299,7 +299,7 @@ class Shaolin extends Base:
 		var dmg := p("damage") * (1.0 + ((ev(0.5, 0.7, 0.9) if enhanced() else 0.6) if third else 0.0))
 		w.fx_slash(w.player_pos, a, reach, minf(arc, 3.4), third, fxid("slash"))
 		fan_hit(w.player_pos, a, arc * 0.5, reach, dmg, p("knock") * (1.5 if third else 1.0), 0.0, 0.0, false)
-		w.shake = maxf(w.shake, 3.0 if not third else 5.0)
+		w.add_shake(3.0 if not third else 5.0)
 		return true
 
 
@@ -341,7 +341,7 @@ class PanLong extends Base:
 		w.area_hit_raw(w.player_pos, r, p("damage") * 1.5 * mult, tags(), id, 320.0, 0.0, false, true)
 		w.add_fx("ring", w.player_pos, 0.5, {"r0": 20.0, "r1": r, "color": Color("#ffd878")})
 		w.add_fx("text", w.player_pos + Vector2(0, -60), 1.0, {"text": "龙腾九天！", "size": 28, "color": Color("#ffd878")})
-		w.shake = maxf(w.shake, 8.0)
+		w.add_shake(8.0)
 
 
 ## 翠竹巧拨棒：中距离前方扇形扫击绊腿，扇形内敌人被绊倒（定身）并露出破绽
@@ -453,5 +453,5 @@ class Xiangmo extends Base:
 				hit_n += 1
 		if int(w.st("t_jingangz")) > 0:                         # 金刚震地·极：每命中一个敌人，下次冷却 −0.3 秒（最多 2 秒）
 			_cdr = minf(2.0, 0.3 * float(hit_n))
-		w.shake = maxf(w.shake, 9.0)
+		w.add_shake(9.0)
 		return true

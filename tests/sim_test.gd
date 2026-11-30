@@ -69,6 +69,7 @@ func _ready() -> void:
 		_wuming_test()
 		_bagua_test()
 		_reset_state_test()
+		_shake_test()
 		_map_spawn_test()
 		await _touch_test()
 		await _town_test()
@@ -132,6 +133,8 @@ func _ready() -> void:
 		await _touch_test()
 	if only == "spawn":
 		_map_spawn_test()
+	if only == "shake":
+		_shake_test()
 	print("\nRESULT: %s" % ("FAIL (%d)" % failures if failures > 0 else "OK"))
 	get_tree().quit(1 if failures > 0 else 0)
 
@@ -5997,6 +6000,73 @@ func _single_chain_test() -> void:
 	remove_child(gt)
 	gt.free()
 	print("  %d 条链都能单点点满  OK" % cnt)
+
+
+## 震屏节流：普通招式连发不能让屏幕一直抖，单发照样震，大事件不受限制
+func _shake_test() -> void:
+	print("\n=== 震屏节流 ===")
+	var w := _new_world(27, "chain_fist")
+	_shake_impact(w)
+	_check(w.shake == 5.0, "单发范围招式仍然震屏（实际 %.2f）" % w.shake)
+	# 3 秒内每 0.1 秒落一次范围伤害（每帧顺序与 step() 一致：先衰减，再触发）
+	w.start_run("chain_fist", "tashue")
+	var shaking := 0
+	var starts := 0
+	for i in 180:
+		w.tick_shake(DT)
+		var before := w.shake
+		if i % 6 == 0:
+			_shake_impact(w)
+		if w.shake > before:
+			starts += 1
+		if w.shake > 0.0:
+			shaking += 1
+	var ratio := float(shaking) / 180.0
+	_check(ratio <= 0.4, "范围招式连发：震动时间占比 ≤ 40%%（实际 %.0f%%）" % (ratio * 100.0))
+	_check(starts >= 4, "范围招式连发：冷却过后还会再震（3 秒内 %d 次）" % starts)
+	# 强弱混着连发 10 秒（招式 + 挨打 + 场地机关）
+	w.start_run("chain_fist", "tashue")
+	var mix: Array[float] = [3.0, 5.0, 6.5, 8.0, 5.0, 9.0, 10.0, 4.0]
+	shaking = 0
+	for i in 600:
+		w.tick_shake(DT)
+		if i % 6 == 0:
+			w.add_shake(mix[int(i / 6.0) % mix.size()])
+		if w.shake > 0.0:
+			shaking += 1
+	ratio = float(shaking) / 600.0
+	_check(ratio <= 0.45, "各种普通震屏混着连发：震动时间占比 ≤ 45%%（实际 %.0f%%）" % (ratio * 100.0))
+	# 冷却中：同样强或略强的不再震，明显更强的（挨打盖过轻招式）能插进来
+	w.start_run("chain_fist", "tashue")
+	_check(w.add_shake(5.0) and not w.add_shake(5.0), "冷却中同强度的震屏被忽略")
+	_check(w.add_shake(8.0) and w.shake == 8.0, "冷却中明显更强的震屏能插进来")
+	_check(not w.add_shake(10.0), "冷却中只强一点的震屏被忽略")
+	w.start_run("chain_fist", "tashue")
+	_check(w.add_shake(3.0), "重开一局后震屏冷却清零")
+	# 大事件不受冷却限制
+	var f := w.burst_power()
+	w._burst()
+	_check(is_equal_approx(w.shake, 6.0 + 8.0 * f), "真气爆发照常震屏（实际 %.2f）" % w.shake)
+	w.start_run("chain_fist", "tashue")
+	w.add_shake(5.0)
+	var be: Enemy = w._spawn_enemy("bandit", Vector2(80.0, 0.0))
+	be.is_boss = true
+	be.max_hp = 1.0e8
+	be.hp = be.max_hp
+	be.shield = 1.0
+	be.guard = 0.0
+	w.hit_enemy(be, 1000.0, [], Vector2.ZERO, "ult")
+	_check(be.shield == 0.0 and w.shake == 7.0, "破盾照常震屏（实际 %.2f）" % w.shake)
+	be.is_final = true
+	w._kill(be)
+	_check(w.shake == 14.0, "击破守关首领照常震屏（实际 %.2f）" % w.shake)
+	_free_world(w)
+	print("  单发照震 / 连发节流 / 插队 / 大事件不受限  OK")
+
+
+func _shake_impact(w: GameWorld) -> void:
+	w.add_zone({"kind": "impact", "skill": w.skills["chain_fist"], "pos": w.player_pos, "r": 80.0, "delay": 0.0, "dmg": 1.0, "stun": 0.0, "crack": false, "elv": 0})
+	w._update_zones(DT)
 
 
 ## 跨局状态重置：复用同一 GameWorld 连续开局时，八卦阵与新天赋树状态不能串局

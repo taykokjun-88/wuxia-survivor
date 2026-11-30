@@ -107,7 +107,7 @@ class ZhongJian extends SkillBase:
 		var zl := int(w.st("t_zhendi"))                                # 震地余波：落地后追加冲击波
 		if zl > 0:
 			w.area_hit(self, w.player_pos + Vector2.from_angle(a) * reach * 0.6, 120.0, p("damage") * (0.1 + 0.2 * float(zl)), 200.0)
-		w.shake = maxf(w.shake, 4.0)
+		w.add_shake(4.0)
 		if enhanced():
 			var sr := ev(110.0, 140.0, 170.0)
 			w.area_hit(self, w.player_pos + Vector2.from_angle(a) * reach * 0.6, sr, p("damage") * ev(0.6, 0.8, 1.0), 260.0, 0.8)
@@ -591,7 +591,7 @@ class Dugu extends SkillBase:
 			txt = "九变归一·九连击！！！"
 			size = 58
 			col = Color("#ff2d55")
-			w.shake = maxf(w.shake, 8.5)
+			w.add_shake(8.5)
 			w.trigger_hitstop(0.030)
 			w.add_fx("ring", w.player_pos, 0.55, {"r0": 14.0, "r1": R * 1.75, "color": Color("#ff2d55")})
 			w.add_fx("ring", w.player_pos, 0.45, {"r0": 8.0, "r1": R * 1.30, "color": Color("#ffe066")})
@@ -602,7 +602,7 @@ class Dugu extends SkillBase:
 			txt = "%s·四连击！" % shi_label
 			size = 44
 			col = sc.lerp(Color("#ff8c42"), 0.35)
-			w.shake = maxf(w.shake, 3.8)
+			w.add_shake(3.8)
 			w.add_fx("ring", w.player_pos, 0.48, {"r0": 12.0, "r1": R * 1.45, "color": col})
 			for k in 4:
 				var an := w.facing.angle() + TAU * float(k) / 4.0 + 0.35

@@ -300,7 +300,7 @@ class EightWaste extends SkillBase:
 			var at := w.player_pos + w.facing * 60.0
 			w.area_hit(self, at, 150.0, _conv_dmg * 0.5, 300.0)
 			w.add_fx("ring", at, 0.45, {"r0": 20.0, "r1": 150.0, "color": GameWorld.GOLD, "vfx": fxid("muzzle"), "size": 320.0})
-			w.shake = maxf(w.shake, 5.0)
+			w.add_shake(5.0)
 			_conv_total = 0
 			_conv_gone = 0
 			_conv_dmg = 0.0

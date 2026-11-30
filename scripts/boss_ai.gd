@@ -229,7 +229,7 @@ static func _cast(w: GameWorld, e: Enemy, dt: float, dir: Vector2) -> Vector2:
 					_hurt(w, e, float(d["dmg"]))
 					if d.has("slow"):
 						w.player_slow_t = float(d["slow"])
-				w.shake = maxf(w.shake, 5.0)
+				w.add_shake(5.0)
 				Sfx.play("boss_cleave")
 		"stomp", "shock", "bell_shock", "buddha_light":
 			if e.cast_stage == 0:
@@ -239,7 +239,7 @@ static func _cast(w: GameWorld, e: Enemy, dt: float, dir: Vector2) -> Vector2:
 				if _in_circle(w, e.pos, r):
 					_hurt(w, e, float(d["dmg"]))
 					_knock(w, e.pos, float(d["knock"]))
-				w.shake = maxf(w.shake, 8.0)
+				w.add_shake(8.0)
 				Sfx.play("boss_cleave")
 		"claw_proj":
 			if e.cast_stage == 0:
@@ -290,13 +290,13 @@ static func _cast(w: GameWorld, e: Enemy, dt: float, dir: Vector2) -> Vector2:
 				if dd <= rr and dd >= rr - band:
 					_hurt(w, e, float(d["dmg"]))
 					_knock(w, e.cast_start, float(d["knock"]))
-				w.shake = maxf(w.shake, 4.0)
+				w.add_shake(4.0)
 				Sfx.play("boss_cleave")
 		"gate_shift":
 			if e.cast_stage == 0:
 				e.cast_stage = 1
 				w._bagua_shuffle()
-				w.shake = maxf(w.shake, 6.0)
+				w.add_shake(6.0)
 				Sfx.play("boss_cleave")
 		"leap":
 			var fly := float(d["fly"])
@@ -310,7 +310,7 @@ static func _cast(w: GameWorld, e: Enemy, dt: float, dir: Vector2) -> Vector2:
 				if _in_circle(w, e.pos, r2):
 					_hurt(w, e, float(d["dmg"]))
 					_knock(w, e.pos, float(d["knock"]))
-				w.shake = maxf(w.shake, 11.0)
+				w.add_shake(11.0)
 				Sfx.play("boss_cleave")
 		"whirl":
 			var i3 := int(u / float(d["gap"]))
@@ -347,7 +347,7 @@ static func _cast(w: GameWorld, e: Enemy, dt: float, dir: Vector2) -> Vector2:
 						hit = true
 				if hit:
 					_hurt(w, e, float(d["dmg"]))
-				w.shake = maxf(w.shake, 7.0)
+				w.add_shake(7.0)
 				Sfx.play("boss_cleave")
 		"frost_slash":
 			if e.cast_stage == 0:
@@ -370,7 +370,7 @@ static func _cast(w: GameWorld, e: Enemy, dt: float, dir: Vector2) -> Vector2:
 					w.add_hzone({"kind": "scar", "shape": "circle", "pos": sp, "r": sr, "life": 4.0, "dps": 0.0, "slow": 0.0, "vfx": "decal_scorch"})
 				if _in_circle(w, sp, sr):
 					_hurt(w, e, float(d["dmg"]))
-				w.shake = maxf(w.shake, 4.0)
+				w.add_shake(4.0)
 				Sfx.play("boss_cleave")
 		"summon":
 			if e.cast_stage == 0:
@@ -381,7 +381,7 @@ static func _cast(w: GameWorld, e: Enemy, dt: float, dir: Vector2) -> Vector2:
 					var s := w._spawn_enemy(str(d["type"]), e.pos + Vector2.from_angle(TAU * k3 / float(d["n"]) + 0.4) * 100.0)
 					s.speed *= 1.1
 				w.add_fx("text", e.pos + Vector2(0, -e.radius - 50), 1.4, {"text": "狂暴！", "size": 30, "color": Color("#ff3a2a")})
-				w.shake = maxf(w.shake, 6.0)
+				w.add_shake(6.0)
 		"tr_summon":
 			if e.cast_stage == 0:
 				e.cast_stage = 1
@@ -393,7 +393,7 @@ static func _cast(w: GameWorld, e: Enemy, dt: float, dir: Vector2) -> Vector2:
 					s.speed *= 1.1
 				w.add_fx("ring", e.pos, 0.5, {"r0": 24.0, "r1": 160.0, "color": Color("#ffd448", 0.9)})
 				w.add_fx("text", e.pos + Vector2(0, -e.radius - 50), 1.6, {"text": "金银铜合阵！", "size": 30, "color": Color("#ffd866")})
-				w.shake = maxf(w.shake, 7.0)
+				w.add_shake(7.0)
 		"reguard":
 			if e.cast_stage == 0:
 				e.cast_stage = 1
@@ -429,7 +429,7 @@ static func minion(w: GameWorld, e: Enemy, dt: float, dir: Vector2, d: float) ->
 				if _in_circle(w, e.pos, float(sd["r"])):
 					w._hurt(float(sd["dmg"]) * maxf(1.0, e.damage / 12.0) * e.atk_mul())
 					_knock(w, e.pos, float(sd["knock"]))
-				w.shake = maxf(w.shake, 3.0)
+				w.add_shake(3.0)
 			if u > 0.25:
 				_end(e, 2.0, 3.0)
 		elif e.cast_id == "arrow":

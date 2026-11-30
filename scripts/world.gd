@@ -325,7 +325,13 @@ var huima_t := 0.0             # 「回马连环」：游龙突后杨家枪法�
 var spear_since_shadow := 0
 var wm_boost := 0.0            # 「无名之名」：击杀后下一次无名枪法增伤
 var fenfeng_hits: Dictionary = {}   # 天赋「分锋合流」：敌人 uid → [同一次出手内的命中数, 时间]
-var shake := 0.0
+var shake := 0.0               # 当前震屏幅度（像素）。大事件直接写它；普通招式 / 挨打走 add_shake()
+var _shake_cd := 0.0           # 普通震屏的冷却剩余
+var _shake_last := 0.0         # 上一下普通震屏的强度
+const SHAKE_DECAY := 30.0      # 震屏幅度每秒衰减
+const SHAKE_CD_MIN := 0.5      # 普通震屏两次之间的最短间隔（秒）
+const SHAKE_DUTY := 0.35       # 普通震屏大约最多占这么多时间：越强震得越久，间隔跟着拉长
+const SHAKE_BREAK_IN := 1.5    # 冷却中，强度达到上一下这么多倍的震屏仍可插进来
 
 # ---- 世界状态 ----
 var time := 0.0
@@ -585,6 +591,8 @@ func start_run(p_starter: String = "chain_fist", p_qinggong: String = "tashue", 
 	prop_t = 3.0
 	_lite = false
 	shake = 0.0
+	_shake_cd = 0.0
+	_shake_last = 0.0
 	exp_now = 0
 	exp_next = _exp_for(1)
 	pending_levels = 0
@@ -1114,7 +1122,7 @@ func step(dt: float) -> void:
 		add_fx("text", player_pos + Vector2(0, -90), 2.0, {"text": _timeout_text(), "size": 34, "color": VERMILION})
 		player_died.emit()
 		return
-	shake = maxf(0.0, shake - 30.0 * dt)
+	tick_shake(dt)
 	_update_player(dt)
 	_tick_spear(dt)
 	_tick_bagua(dt)
@@ -1189,6 +1197,22 @@ func use_gourd() -> bool:
 	add_fx("text", player_pos + Vector2(0, -68), 1.25, {"text": "%s %s！" % [nm, detail], "size": 25, "color": col})
 	shake = maxf(shake, 3.5)
 	return true
+
+
+## 普通震屏（招式 / 挨打 / 场地机关）：所有来源共用一个冷却，连发时屏幕不会一直抖。返回这一下有没有震。
+## 大事件（真气爆发 / 剑破天下 / 破罡破盾 / 通关 / Boss 转阶段 / 剧情演出）不走这里，直接写 shake。
+func add_shake(strength: float) -> bool:
+	if _shake_cd > 0.001 and strength < _shake_last * SHAKE_BREAK_IN:
+		return false
+	shake = maxf(shake, strength)
+	_shake_last = strength
+	_shake_cd += maxf(SHAKE_CD_MIN, strength / SHAKE_DECAY / SHAKE_DUTY)      # 插队时把间隔累加上去，总的震动时间照样有上限
+	return true
+
+
+func tick_shake(dt: float) -> void:
+	shake = maxf(0.0, shake - SHAKE_DECAY * dt)
+	_shake_cd = maxf(0.0, _shake_cd - dt)
 
 
 func trigger_hitstop(dur: float) -> void:
@@ -2171,7 +2195,7 @@ func _hurt(amount: float, true_dmg: bool = false) -> void:
 	if school_id == "blade":                       # 刀客：挨打更凶，每损失 1% 气血涨刀魂（单次有上限）
 		add_soul(minf(Data.T("blade_soul_hp_cap"), Data.T("blade_soul_hp") * dmg / maxf(1.0, st("max_hp")) * 100.0))
 	hp -= dmg
-	shake = maxf(shake, 10.0 if true_dmg else 8.0)
+	add_shake(10.0 if true_dmg else 8.0)
 	Sfx.play("player_hurt")
 	add_fx("text", player_pos + Vector2(0, -24), 0.85 if true_dmg else 0.7, {
 		"text": ("真伤 -%d" % int(dmg)) if true_dmg else ("-%d" % int(dmg)),
@@ -2525,7 +2549,7 @@ func hit_enemy(e: Enemy, base: float, tags: Array, knock_vec: Vector2, sid: Stri
 			if effects.size() < MAX_EFFECTS:
 				add_fx("ring", e.pos, 0.35, {"r0": 12.0, "r1": 68.0, "color": Color("#ff4a3a", 0.85)})
 				add_fx("text", e.pos + Vector2(0, -e.radius - 18), 0.85, {"text": "血爆！", "size": 28, "color": Color("#ff6a4a")})
-			shake = maxf(shake, 6.5)
+			add_shake(6.5)
 			apply_bleed(e, 1, amount)
 		else:
 			apply_bleed(e, int(Data.T("blade_break_stacks")), amount)
@@ -2876,7 +2900,7 @@ func _update_zones(dt: float) -> void:
 					area_hit(s, zpos, zr, z["dmg"], 250.0, z["stun"])
 					var ifx: String = s.fxid("impact") if s.fxid("impact") != "" else "burst_quake"
 					add_fx("ring", zpos, 0.7 if ifx == "fx_blade_tulong" else 0.3, {"r0": 10.0, "r1": zr, "color": VERMILION, "vfx": ifx})
-					shake = maxf(shake, 5.0)
+					add_shake(5.0)
 					if z["crack"]:
 						var cl: int = z["elv"]
 						add_zone({"kind": "crack", "skill": s, "pos": zpos, "r": zr * (0.8 + 0.15 * (cl - 1)),
@@ -2989,7 +3013,7 @@ func _update_absorb(dt: float) -> void:
 			absorb_items.remove_at(i)
 			add_fx("text", player_pos + Vector2(0, -60), 1.6, {"text": "海纳百川！", "size": 30, "color": Color("#b98cff")})
 			add_fx("ring", player_pos, 0.6, {"r0": 20.0, "r1": 420.0, "color": Color("#b98cff")})
-			shake = maxf(shake, 5.0)
+			add_shake(5.0)
 			continue
 		i += 1
 
@@ -4413,7 +4437,7 @@ func _tick_true_blade(dt: float) -> void:
 		invuln = maxf(invuln, Data.T("true_blade_invuln"))
 		add_fx("text", player_pos + Vector2(0, -60), 1.6, {"text": "真·霸刀破岳！", "size": 34, "color": Color("#ff6030")})
 		add_fx("ring", player_pos, 0.8, {"r0": 10.0, "r1": 240.0, "color": Color("#ff6030")})
-		shake = maxf(shake, 9.0)
+		add_shake(9.0)
 		Sfx.play("burst_break")
 
 
@@ -4546,7 +4570,7 @@ func _cunjin(s: SkillBase, free: bool = false) -> void:
 	add_fx("ring", center, 0.3, {"r0": 6.0, "r1": r * 0.6, "color": GOLD})
 	if not free or cunjin_count % 4 == 0:             # 无敌期间连发，飘字不刷屏
 		add_fx("text", player_pos + Vector2(0, -52), 1.0, {"text": "寸劲震爆！", "size": 30, "color": Color("#5fe8d0")})
-	shake = maxf(shake, 8.0)
+	add_shake(8.0)
 	Sfx.play("fist_quake", 0.04, 0.0)
 	Sfx.play("armor_break", 0.04, -3.0)
 
@@ -4587,7 +4611,7 @@ func baodao_done() -> void:
 	var heal := (st("max_hp") - hp) * Data.T("blade_break_heal") * (2.0 if st("ji_blade") > 0.0 else 1.0)
 	hp = minf(st("max_hp"), hp + heal)
 	add_fx("text", player_pos + Vector2(0, -52), 1.0, {"text": "霸刀！" if rng.randf() < 0.5 else "破岳！", "size": 30, "color": Color("#ffb030")})
-	shake = maxf(shake, 7.0)
+	add_shake(7.0)
 	Sfx.play("burst_break")
 
 
@@ -4885,7 +4909,7 @@ func _break_prop(e: Enemy) -> void:
 			area_hit_raw(e.pos, R, Data.T("prop_fire_damage") * (1.0 + time / 240.0), [], "brazier", 220.0)
 			add_fx("ring", e.pos, 0.4, {"r0": 10.0, "r1": R, "color": Color("#ff8a30")})
 			add_fx("text", e.pos + Vector2(0, -e.radius - 8), 0.8, {"text": "火星四溅", "size": 18, "color": Color("#ffb070")})
-			shake = maxf(shake, 4.0)
+			add_shake(4.0)
 
 
 func _draw_prop(e: Enemy) -> void:
@@ -5107,7 +5131,7 @@ func _tick_tongren(dt: float) -> void:
 			add_fx("ring", pp, 0.35, {"r0": 14.0, "r1": pr, "color": Color("#ffd448", 0.95)})
 			if player_pos.distance_to(pp) <= pr + PLAYER_RADIUS * 0.6:
 				_hurt(22.0)
-			shake = maxf(shake, 4.5)
+			add_shake(4.5)
 		else:
 			keep_palms.append(pm)
 	tr_palms = keep_palms
@@ -5513,7 +5537,7 @@ func _tick_yanmen_hazards(dt: float) -> void:
 					var r: float = float(hd["r"])
 					Sfx.play("boss_slam" if kind == "boulder" else "arrow_shoot")
 					if kind == "boulder":
-						shake = maxf(shake, 10.0)
+						add_shake(10.0)
 						add_fx("ring", pos, 0.45, {"r0": 14.0, "r1": r, "color": Color("#ff6a38", 0.85)})
 					else:
 						add_fx("ring", pos, 0.4, {"r0": 20.0, "r1": r, "color": Color("#ff3a48", 0.8)})
