@@ -5226,7 +5226,7 @@
         },
         "hp_mult": {
           "mini": 5.0,
-          "final": 6.0
+          "final": 4.8
         },
         "min_win": 601
       },
@@ -5288,7 +5288,7 @@
         },
         "hp_mult": {
           "mini": 3.5,
-          "final": 2.4
+          "final": 2.8
         },
         "min_win": 781,
         "hp_scale_t": 111.43
@@ -5443,7 +5443,7 @@
         },
         "hp_mult": {
           "mini": 3.5,
-          "final": 2.4
+          "final": 2.7
         },
         "min_win": 841,
         "hp_scale_t": 105.0
@@ -5836,8 +5836,12 @@
       ],
       "yanmen_siege": {
         "first": 16.0,
-        "interval_min": 9.0,
-        "interval_max": 14.0
+        "interval_min": 10.0,
+        "interval_max": 15.0,
+        "duel_interval_min": 15.0,
+        "duel_interval_max": 20.0,
+        "p2_interval_min": 9.0,
+        "p2_interval_max": 13.0
       },
       "requires_clear": "tongren"
     },

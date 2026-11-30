@@ -226,6 +226,7 @@ var max_hit_dmg := 0.0             # 本局最高单次伤害
 var run_herbs: Dictionary = {}     # 本局自动采集的草药：{herb_id: count}
 var ym_cfg: Dictionary = {}        # 第 5 关雁门关战场机制配置
 var ym_on := false                 # 是否处于雁门关
+var ym_true_dmg_grace := 0.0       # 战场真实伤害连击保护：命中后 0.9 秒内不再吃战场真伤
 var ym_hazard_cd := 16.0           # 下一次战场袭击倒计时（箭雨/落石/滚木）
 var ym_hazards: Array = []         # 当前战场袭击队列（真实伤害，无视防御）
 var ym_phase2 := false             # 铁戟霸王是否已进入二阶段「全军合围」
@@ -469,6 +470,7 @@ func start_run(p_starter: String = "chain_fist", p_qinggong: String = "tashue", 
 	ym_hazard_cd = float(ym_cfg.get("first", 16.0))
 	ym_hazards.clear()
 	ym_phase2 = false
+	ym_true_dmg_grace = 0.0
 	ym_p2_t = 0.0
 	ym_ally_idx = 0
 	ym_allies.clear()
@@ -5307,17 +5309,22 @@ func _tick_yanmen(dt: float) -> void:
 
 func _tick_yanmen_hazards(dt: float) -> void:
 	ym_hazard_cd -= dt
+	ym_true_dmg_grace = maxf(0.0, ym_true_dmg_grace - dt)
 	if ym_hazard_cd <= 0.0:
-		var imin := float(ym_cfg.get("interval_min", 9.0))
-		var imax := float(ym_cfg.get("interval_max", 14.0))
+		var imin := float(ym_cfg.get("interval_min", 10.0))
+		var imax := float(ym_cfg.get("interval_max", 15.0))
+		var duel := boss_spawned and not ym_phase2            # 单挑阶段：袭击放缓、数量减半，舞台留给 1v1
 		if ym_phase2:
-			imin *= 0.8
-			imax *= 0.8
+			imin = float(ym_cfg.get("p2_interval_min", 9.0))
+			imax = float(ym_cfg.get("p2_interval_max", 13.0))
+		elif duel:
+			imin = float(ym_cfg.get("duel_interval_min", 15.0))
+			imax = float(ym_cfg.get("duel_interval_max", 20.0))
 		ym_hazard_cd = rng.randf_range(imin, imax)
 		var roll := rng.randi() % 3
 		if roll == 0:
 			# 箭雨：3 个错落红圈，无视防御真实伤害
-			for i in 3:
+			for i in (2 if duel else 3):
 				var off := Vector2.ZERO if i == 0 else Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(95.0, 210.0)
 				ym_hazards.append({
 					"kind": "arrow_rain",
@@ -5331,7 +5338,7 @@ func _tick_yanmen_hazards(dt: float) -> void:
 			add_fx("text", player_pos + Vector2(0, -108), 1.3, {"text": "⚠ 城头箭雨来袭！", "size": 22, "color": Color("#ff5a4a")})
 		elif roll == 1:
 			# 落石：2 块重石坠落，高额真实伤害 + 震屏
-			for i in 2:
+			for i in (1 if duel else 2):
 				var off2 := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(30.0, 165.0)
 				ym_hazards.append({
 					"kind": "boulder",
@@ -5380,12 +5387,13 @@ func _tick_yanmen_hazards(dt: float) -> void:
 						add_fx("ring", pos, 0.45, {"r0": 14.0, "r1": r, "color": Color("#ff6a38", 0.85)})
 					else:
 						add_fx("ring", pos, 0.4, {"r0": 20.0, "r1": r, "color": Color("#ff3a48", 0.8)})
-					if invuln <= 0.0 and player_pos.distance_to(pos) <= r + PLAYER_RADIUS * 0.7:
+					if invuln <= 0.0 and ym_true_dmg_grace <= 0.0 and player_pos.distance_to(pos) <= r + PLAYER_RADIUS * 0.7:
 						var pct := 0.22 if kind == "boulder" else 0.14
 						var floor_d := 42.0 if kind == "boulder" else 28.0
 						var td := maxf(floor_d, st("max_hp") * pct)
 						last_attacker_name = "关隘落石" if kind == "boulder" else "北疆箭雨"
 						_hurt(td, true)
+						ym_true_dmg_grace = 0.9
 				keep_h.append(hd)
 			else:
 				hd["fx_t"] = float(hd["fx_t"]) - dt
@@ -5399,11 +5407,12 @@ func _tick_yanmen_hazards(dt: float) -> void:
 					var sp: Vector2 = hd["start"]
 					var dr: Vector2 = hd["dir"]
 					var cur := sp + dr * (float(hd["len"]) * frac)
-					if invuln <= 0.0 and player_pos.distance_to(cur) <= float(hd["hw"]) + PLAYER_RADIUS:
+					if invuln <= 0.0 and ym_true_dmg_grace <= 0.0 and player_pos.distance_to(cur) <= float(hd["hw"]) + PLAYER_RADIUS:
 						hd["hit_done"] = true
 						last_attacker_name = "燃火滚木"
 						var td2 := maxf(35.0, st("max_hp") * 0.18)
 						_hurt(td2, true)
+						ym_true_dmg_grace = 0.9
 						player_pos += dr * 65.0
 				keep_h.append(hd)
 	ym_hazards = keep_h
