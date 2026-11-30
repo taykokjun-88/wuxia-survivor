@@ -75,13 +75,13 @@ func draw(ci: CanvasItem, id: String, t: float, feet: Vector2, flip: bool, tint:
 
 
 ## 指定帧绘制（攻击 / 蓄力 / 受击等一次性动作；怪物素材里以「<id>_attack」「<id>_windup」「<id>_hurt」命名）。fast = true 时不做变换
-func draw_frame(ci: CanvasItem, id: String, frame: int, feet: Vector2, flip: bool, tint: Color = Color.WHITE, rot: float = 0.0, squash: float = 1.0, fast: bool = false) -> void:
+func draw_frame(ci: CanvasItem, id: String, frame: int, feet: Vector2, flip: bool, tint: Color = Color.WHITE, rot: float = 0.0, squash: float = 1.0, fast: bool = false, zoom: float = 1.0) -> void:
 	var d: Dictionary = sprites[id]
 	var w: int = d["w"]
 	var h: int = d["h"]
 	var frames: int = d["frames"]
 	var f := clampi(frame, 0, frames - 1)
-	var sc: float = float(d.get("scale", 1.0))
+	var sc: float = float(d.get("scale", 1.0)) * zoom
 	var ft: float = float(d.get("foot", 0.0))
 	if fast:
 		var tex: Texture2D = d["tex"]
@@ -94,6 +94,14 @@ func draw_frame(ci: CanvasItem, id: String, frame: int, feet: Vector2, flip: boo
 	ci.draw_set_transform(feet, rot, Depth.scale_of(squash, flip, 1.0, feet.y))
 	ci.draw_texture_rect_region(d["tex"], Rect2(-w * sc * 0.5, -h * sc + ft * sc, w * sc, h * sc), Rect2(f * w, 0, w, h), tint)
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## 该素材按「标准角色高度」缩放需要的倍率（友军与玩家等大用）
+func zoom_for_height(id: String, target_h: float) -> float:
+	if not sprites.has(id):
+		return 1.0
+	var d: Dictionary = sprites[id]
+	return target_h / maxf(1.0, float(d["h"]) * float(d.get("scale", 1.0)))
 
 
 func frame_count(id: String) -> int:
