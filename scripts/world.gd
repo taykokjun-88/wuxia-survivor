@@ -5490,6 +5490,17 @@ func _trigger_yanmen_phase2(boss: Enemy) -> void:
 	]
 
 
+## 雁门友军用对应门派的玩家角色动画（与玩家同一套素材）；缺素材返回 null，回退徽章
+func _ally_sprites(school: String) -> SpriteAnim:
+	var dir := str(Data.schools.get(school, {}).get("sprite_dir", ""))
+	if dir == "":
+		return null
+	if not _sprite_cache.has(dir):
+		var sa := SpriteAnim.new()
+		_sprite_cache[dir] = sa if sa.load_dir(dir) else null
+	return _sprite_cache[dir]
+
+
 func _spawn_yanmen_ally(idx: int) -> void:
 	var plan: Dictionary = ym_ally_plan[idx]
 	var key := str(plan["key"])
@@ -5784,6 +5795,15 @@ func _draw_yanmen() -> void:
 			var fi := int(anim_t * 6.0) % 4
 			enemy_art.draw_frame(self, "th_boss", fi, pos, float(ad["facing"]) < 0.0, Color(1.0, 1.0, 1.0, 0.96))
 			drew_sprite = true
+		if not drew_sprite and key != "qianji":
+			var asa := _ally_sprites(key)
+			if asa != null:
+				var pv: Vector2 = ad.get("prev_pos", pos)
+				var moving := pos.distance_to(pv) > 0.4
+				ad["prev_pos"] = pos
+				Depth.shadow(self, pos + Vector2(0, 14), 30.0, 0.0)
+				var bob := absf(sin(anim_t * 9.0)) * 2.0 if moving else 0.0
+				drew_sprite = asa.draw(self, "walk" if moving else "idle", anim_t, pos + Vector2(0, 14.0 - bob), float(ad["facing"]) < 0.0, Color(1, 1, 1, 0.97), Data.T("player_zoom"))
 		if not drew_sprite:
 			# 友军英雄徽章绘制（简洁高辨识度，带门派光环）
 			draw_circle(pos + Vector2(0.0, -34.0), 22.0, Color(0.09, 0.08, 0.07, 0.94))
@@ -5791,8 +5811,9 @@ func _draw_yanmen() -> void:
 			var ch := str(ad["name"]).substr(0, 1)
 			draw_string(tfont, pos + Vector2(-18.0, -25.0), ch, HORIZONTAL_ALIGNMENT_CENTER, 36.0, 22, col)
 		var lbl := "Lv.%d %s · %s" % [int(ad.get("level", 30)), str(ad["name"]), str(ad["tag"])]
-		draw_string_outline(tfont, pos + Vector2(-100.0, -68.0), lbl, HORIZONTAL_ALIGNMENT_CENTER, 200.0, 13, 3, Color(0.04, 0.03, 0.02, 0.95))
-		draw_string(tfont, pos + Vector2(-100.0, -68.0), lbl, HORIZONTAL_ALIGNMENT_CENTER, 200.0, 13, col)
+		var ly := -88.0 if drew_sprite else -68.0
+		draw_string_outline(tfont, pos + Vector2(-100.0, ly), lbl, HORIZONTAL_ALIGNMENT_CENTER, 200.0, 13, 3, Color(0.04, 0.03, 0.02, 0.95))
+		draw_string(tfont, pos + Vector2(-100.0, ly), lbl, HORIZONTAL_ALIGNMENT_CENTER, 200.0, 13, col)
 		Depth.flat(self)
 
 
