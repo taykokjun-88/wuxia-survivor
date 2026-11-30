@@ -5972,7 +5972,8 @@ func _tick_yanmen_allies(dt: float) -> void:
 				"tank_taunt":
 					ym_taunt_pos = pos
 					ym_taunt_t = 3.2
-					add_fx("ring", pos, 0.65, {"r0": 18.0, "r1": 280.0, "color": col})
+					add_fx("ring", pos, 0.65, {"r0": 18.0, "r1": 280.0, "color": col, "vfx": "boss_shield"})                 # 铁马嘲讽：金色盾波向外扩散
+					add_fx("ring", pos, 0.9, {"r0": 18.0, "r1": 330.0, "color": Color("#ffd866", 0.9)})
 					add_fx("text", pos + Vector2(0, -52), 1.2, {"text": "%s！" % sname, "size": 19, "color": col})
 					for e in _query(pos, 280.0):
 						if e.alive and not e.is_prop and not e.is_final:
@@ -5980,16 +5981,17 @@ func _tick_yanmen_allies(dt: float) -> void:
 							hit_enemy(e, lv30_atk * 0.65, ["近战"], pull, "ally_tank")
 							slow_enemy(e, 0.60, 2.2)
 				"tank_sweep":
-					add_fx("ring", pos, 0.45, {"r0": 16.0, "r1": 175.0, "color": col})
+					add_fx("ring", pos, 0.45, {"r0": 16.0, "r1": 175.0, "color": col, "vfx": "fx_staff_sweep"})              # 回马扫军：棍扫一圈
 					for e in _query(pos, 175.0):
 						if e.alive and not e.is_prop and not e.is_final:
 							hit_enemy(e, lv30_atk * 1.15, ["近战", "范围"], (e.pos - pos).normalized() * 160.0, "ally_tank")
 				"tank_shield":
 					shield = minf(st("max_hp") * 0.70, shield + 60.0)
-					add_fx("ring", player_pos, 0.5, {"r0": 14.0, "r1": 110.0, "color": Color("#ffe066")})
+					add_fx("ring", player_pos, 0.5, {"r0": 14.0, "r1": 110.0, "color": Color("#ffe066"), "vfx": "boss_shield"})
 					add_fx("text", player_pos + Vector2(0, -68), 1.1, {"text": "护主金钟 +60盾", "size": 18, "color": Color("#ffe066")})
 				"supp_knock":
-					add_fx("ring", pos, 0.55, {"r0": 16.0, "r1": 210.0, "color": col})
+					add_fx("ring", pos, 0.55, {"r0": 16.0, "r1": 210.0, "color": col, "vfx": "burst_quake"})                # 震岳退敌：青蓝震地冲击
+					add_fx("ring", pos, 0.5, {"r0": 12.0, "r1": 210.0, "color": Color("#7fd8ff", 0.9)})
 					add_fx("text", pos + Vector2(0, -52), 1.1, {"text": "%s！" % sname, "size": 19, "color": col})
 					for e in _query(pos, 210.0):
 						if e.alive and not e.is_prop and not e.is_final:
@@ -6002,7 +6004,7 @@ func _tick_yanmen_allies(dt: float) -> void:
 					add_fx("ring", player_pos, 0.5, {"r0": 14.0, "r1": 115.0, "color": col})
 					add_fx("text", player_pos + Vector2(0, -68), 1.1, {"text": "气海渡元 +内+盾", "size": 18, "color": col})
 				"supp_clear":
-					add_fx("ring", pos, 0.4, {"r0": 14.0, "r1": 165.0, "color": col})
+					add_fx("ring", pos, 0.4, {"r0": 14.0, "r1": 165.0, "color": col, "vfx": "burst_wind"})                  # 清风扫杂：一圈清风
 					for e in _query(pos, 165.0):
 						if e.alive and not e.is_prop and not e.is_final:
 							hit_enemy(e, lv30_atk * 1.05, ["范围"], (e.pos - pos).normalized() * 140.0, "ally_support")
@@ -6010,14 +6012,15 @@ func _tick_yanmen_allies(dt: float) -> void:
 					if target != null and target.alive:
 						ad["pos"] = target.pos + Vector2(-24.0, 0.0)
 						pos = ad["pos"]
-						add_fx("ring", pos, 0.4, {"r0": 12.0, "r1": 130.0, "color": col})
+						add_fx("ring", pos, 0.4, {"r0": 12.0, "r1": 130.0, "color": Color("#ff3b28"), "vfx": "flash_streak"})   # 瞬步斩首：红色闪击
 						for e in _query(pos, 130.0):
 							if e.alive and not e.is_prop and not e.is_final:
 								var exec_d := e.hp + 10.0 if (not e.is_boss and e.hp <= e.max_hp * 0.50) else lv30_atk * 1.85
 								hit_enemy(e, exec_d, ["近战"], (e.pos - pos).normalized() * 130.0, "ally_exec")
 						add_fx("text", pos + Vector2(0, -52), 1.0, {"text": "%s！" % sname, "size": 19, "color": col})
 				"exec_cleave":
-					add_fx("ring", pos, 0.55, {"r0": 18.0, "r1": 220.0, "color": Color("#ff3b28")})
+					add_fx("ring", pos, 0.55, {"r0": 18.0, "r1": 220.0, "color": Color("#ff3b28"), "vfx": "fx_blade_xuedao"})   # 血月清场：猩红月牙斩
+					add_fx("ring", pos, 0.6, {"r0": 18.0, "r1": 220.0, "color": Color("#ff3b28", 0.8)})
 					add_fx("text", pos + Vector2(0, -52), 1.1, {"text": "%s！" % sname, "size": 19, "color": col})
 					for e in _query(pos, 220.0):
 						if e.alive and not e.is_prop and not e.is_final:
@@ -6078,6 +6081,19 @@ func _draw_yanmen() -> void:
 				draw_colored_polygon(quad, Color(1.0, 0.32, 0.18, 0.14 + 0.16 * prog))
 				draw_line(sp - perp, ep - perp, Color(1.0, 0.4, 0.22, 0.88), 2.4)
 				draw_line(sp + perp, ep + perp, Color(1.0, 0.4, 0.22, 0.88), 2.4)
+				# 滚落方向箭头：沿滚木前进方向不断流动的红色 V 形，一眼看出该往哪侧横移
+				var pn := perp.normalized()
+				var gap := 84.0
+				var n_ar := int(ln / gap)
+				for ai in n_ar:
+					var along := fmod(float(ai) * gap + t * 220.0, ln)
+					var fade := sin(PI * along / ln)
+					var cp := sp + dr * along
+					var tip := cp + dr * 16.0
+					var aw := hw * 0.55
+					var acol := Color(1.0, 0.82, 0.55, 0.35 + 0.55 * fade)
+					draw_line(tip, cp - dr * 8.0 + pn * aw, acol, 4.0)
+					draw_line(tip, cp - dr * 8.0 - pn * aw, acol, 4.0)
 			else:
 				var frac := clampf((t - warn) / maxf(0.05, float(hd["roll_dur"])), 0.0, 1.0)
 				var cur := sp + dr * (ln * frac)
