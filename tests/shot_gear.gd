@@ -14,7 +14,7 @@ func _ready() -> void:
 	main._enter_town()
 	main.hud.hide_chars()
 	main.hud.hide_create()
-	Save.set_gear(["weapon.3.4242", "coat.3.77", "charm.2.9", "boots.1.5", "pants.0.12", "weapon.2.31", "coat.0.5", "weapon.9.88", "pants.3.14", "boots.2.60", "charm.0.2", "coat.1.8"], {"weapon": "weapon.3.4242", "coat": "coat.3.77", "charm": "charm.2.9"})
+	Save.set_gear(["weapon.3.1", "coat.3.77", "charm.2.9", "boots.1.5", "pants.0.12", "weapon.3.2", "coat.0.5", "weapon.3.3", "pants.3.14", "boots.2.60", "charm.0.2", "coat.1.8", "weapon.2.31", "weapon.1.7", "coat.2.40", "pants.2.4", "charm.3.11", "boots.3.9"], {"weapon": "weapon.3.2", "coat": "coat.3.77", "charm": "charm.2.9"})
 	main._open_gear()
 	await get_tree().create_timer(1.0).timeout
 	await RenderingServer.frame_post_draw
