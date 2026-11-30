@@ -2,7 +2,7 @@ class_name Guide
 extends RefCounted
 ## 茶馆老包的图鉴：玩法 / 列传 / 招式 / 心法 / 轻功。内容与图文均由数据表自动生成，数值改了图鉴自动跟着变。
 
-const CATEGORIES := [["play", "玩法"], ["story", "列传"], ["skill", "招式"], ["xinfa", "心法"], ["qg", "轻功"]]
+const CATEGORIES := [["play", "玩法"], ["story", "列传"], ["stage", "关卡"], ["skill", "招式"], ["xinfa", "心法"], ["qg", "轻功"]]
 
 
 static func _fmt_page(text: String) -> String:
@@ -109,16 +109,30 @@ static func _play_visuals(title: String) -> Dictionary:
 				],
 			}
 		"关卡与推荐":
+			var st_gal: Array = []
+			var stage_ids := ["black_wind", "guangming", "taohua", "tongren", "yanmen"]
+			var stage_subs := {
+				"black_wind": ["黑风寨 ★", "黑风铁锅王 · 10分", "res://assets/maps/black_wind/portrait_boss.png"],
+				"guangming": ["赤焰巅 ★★★", "赤焰剑尊 · 13分", "res://assets/maps/guangming/portrait_s2_boss.png"],
+				"taohua": ["海棠屿 ★★★★", "千机仙子 · 14分", "res://assets/maps/taohua/portrait_th_boss.png"],
+				"tongren": ["少林古刹 ★★★★★", "戒怒魔僧 · 15分", "res://assets/maps/tongren/portrait_tr_boss.png"],
+				"yanmen": ["雁门关 ★★★★★", "铁戟霸王 · 群侠合围", "res://assets/maps/yanmen/portrait_ym_boss.png"],
+			}
+			for i in stage_ids.size():
+				var sid: String = stage_ids[i]
+				var info: Array = stage_subs[sid]
+				var cleared := Save.is_cleared(sid)
+				st_gal.append({
+					"path": str(info[2]) if cleared else "res://assets/town/npc/sage.png",
+					"label": str(info[0]) if cleared else ("第 %d 关 · ？？？" % (i + 1)),
+					"sub": str(info[1]) if cleared else "通关后解锁档案",
+					"size": 76,
+					"jump_cat": "stage", "jump_idx": i,
+				})
 			return {
 				"icon_path": "res://assets/town/npc/clerk.png",
-				"subtitle": "五大江湖险地与守关大 Boss",
-				"gallery": [
-					{"path": "res://assets/maps/black_wind/portrait_boss.png", "label": "黑风寨 ★", "sub": "黑风铁锅王 · 10分", "size": 76},
-					{"path": "res://assets/maps/guangming/portrait_s2_boss.png", "label": "赤焰巅 ★★★", "sub": "赤焰剑尊 · 13分", "size": 76},
-					{"path": "res://assets/maps/taohua/portrait_th_boss.png", "label": "海棠屿 ★★★★", "sub": "千机仙子 · 14分", "size": 76},
-					{"path": "res://assets/maps/tongren/portrait_tr_boss.png", "label": "少林古刹 ★★★★★", "sub": "戒怒魔僧 · 15分", "size": 76},
-					{"path": "res://assets/maps/yanmen/portrait_ym_boss.png", "label": "雁门关 ★★★★★", "sub": "铁戟霸王 · 群侠合围", "size": 76},
-				],
+				"subtitle": "五大江湖险地（通关后可在「关卡」页查阅详尽攻略）",
+				"gallery": st_gal,
 			}
 		"局外成长":
 			return {
@@ -212,6 +226,8 @@ static func entries(cat: String) -> Array:
 				})
 		"story":
 			return Story.bio_entries(Save.school(), Save.is_cleared("black_wind"), Save.is_cleared("guangming"), Save.is_cleared("taohua"), Save.is_cleared("tongren"))
+		"stage":
+			return _stage_entries()
 		"skill":
 			var xf_ids := Data.xinfa.keys()
 			for id in Data.skills:
@@ -406,3 +422,124 @@ static func stat_name(k: String) -> String:
 		"kill_neili": "击杀回内力", "hit_slow": "命中减速", "thorns": "反震", "cd_reduce": "冷却缩减", "hp_regen": "气血回复", "pickup_heal": "拾取回血",
 		"shield_max": "护盾上限", "shield_regen": "护盾回复", "crit_chance": "暴击率", "crit_mult": "暴击伤害", "exp_pct": "经验获取", "pickup_range": "拾取范围"}
 	return str(names.get(k, k))
+
+
+## 关卡百科档案：唯有通关该关卡后才显示特性、敌人招式与攻略，否则一律显示「？？？」
+static func _stage_entries() -> Array:
+	var out: Array = []
+	var order := ["black_wind", "guangming", "taohua", "tongren", "yanmen"]
+	for i in order.size():
+		var map_id: String = order[i]
+		if not Data.maps.has(map_id):
+			continue
+		var m: Dictionary = Data.maps[map_id]
+		if not bool(m.get("enabled", false)):
+			continue
+		var cleared := Save.is_cleared(map_id)
+		if not cleared:
+			out.append({
+				"title": "第 %d 关 · ？？？" % (i + 1),
+				"subtitle": "尚未通关 · 击败守关首领后解锁",
+				"text": "【未解档案 · ？？？】\n\n茶馆老包合上折扇，摇了摇头：\n「这处险地凶险异常，老夫手头的密卷尚缺关键一页。待少侠亲身闯过此关、破敌凯旋，其中的关卡特性、敌人招式与破阵攻略自会一一显现。」\n\n· 关卡特性：？？？\n· 小怪与首领招式：？？？\n· 破关攻略：？？？",
+				"icon_kind": "", "icon_id": "",
+				"icon_path": "res://assets/town/npc/sage.png",
+				"gallery": [],
+			})
+			continue
+		var tl: Dictionary = m.get("timeline", {})
+		var fin: Dictionary = tl.get("final", {})
+		var fin_id := str(fin.get("id", "boss"))
+		var fin_name := str(Data.enemies.get(fin_id, {}).get("name", "守关首领"))
+		var fin_portrait := "res://assets/maps/%s/portrait_%s.png" % [map_id, fin_id]
+		var stars := "★".repeat(maxi(1, int(m.get("stars", 1))))
+		var gal: Array = []
+		var bpath := str(m.get("banner", ""))
+		if bpath != "" and ResourceLoader.exists(bpath):
+			gal.append({"path": bpath, "label": str(m.get("name", map_id)), "sub": "已通关", "size": 96})
+		for mn in tl.get("minis", []):
+			var mid := str((mn as Dictionary).get("id", ""))
+			var mp := "res://assets/maps/%s/portrait_%s.png" % [map_id, mid]
+			if ResourceLoader.exists(mp):
+				var mt := int(float((mn as Dictionary).get("t", 0.0)))
+				gal.append({"path": mp, "label": str(Data.enemies.get(mid, {}).get("name", mid)), "sub": "%d:%02d 小 Boss" % [mt / 60, mt % 60], "size": 68})
+		if ResourceLoader.exists(fin_portrait):
+			var ft := int(float(fin.get("t", 0.0)))
+			gal.append({"path": fin_portrait, "label": fin_name, "sub": "%d:%02d 大 Boss" % [ft / 60, ft % 60], "size": 76})
+		out.append({
+			"title": str(m.get("name", map_id)),
+			"subtitle": "%s · %s · 守关首领：%s" % [stars, str(m.get("suggest", "")), fin_name],
+			"text": _stage_dossier(map_id, m),
+			"icon_kind": "", "icon_id": "",
+			"icon_path": fin_portrait if ResourceLoader.exists(fin_portrait) else "res://assets/town/npc/clerk.png",
+			"gallery": gal,
+		})
+	return out
+
+
+static func _boss_skill_names(enemy_id: String) -> String:
+	var ed: Dictionary = Data.enemies.get(enemy_id, {})
+	if ed.is_empty():
+		return "无"
+	var seen: Dictionary = {}
+	var names: Array[String] = []
+	for arr_k in ["skills", "skills2"]:
+		for sid in ed.get(arr_k, []):
+			var s := str(sid)
+			if not seen.has(s):
+				seen[s] = true
+				names.append(str(Data.boss_skills.get(s, {}).get("name", s)))
+	var p2: Dictionary = ed.get("phase2", {})
+	for sid in p2.get("add", []):
+		var s := str(sid)
+		if not seen.has(s):
+			seen[s] = true
+			names.append(str(Data.boss_skills.get(s, {}).get("name", s)) + "（二阶段）")
+	return "、".join(names) if not names.is_empty() else "近身重击"
+
+
+static func _stage_dossier(map_id: String, m: Dictionary) -> String:
+	var lines: Array[String] = []
+	var traits := ""
+	var tips := ""
+	match map_id:
+		"black_wind":
+			traits = "· 山寨夜战地形开阔，中后期刷出远程弓手（红线预警）与直线冲锋蛮兵。\n· 10:00 黑风铁锅王现身并清退杂兵，限时 2 分 30 秒决战。"
+			tips = "· 前 3 分钟优先凑齐 1 门同修心法并稳住「盈」境，3:00 击败首位小 Boss 即可解锁专属强化。\n· 铁锅王挥锅前有明显红圈 / 红线预警，留好轻功冲刺躲开即可，盈境催动可快速击破其护体罡气。"
+		"guangming":
+			traits = "· 五派联军依时间轮番压阵，敌人密度与血量成长显著高于黑风寨，精英怪带金圈压迫。\n· 13:00 守关大 Boss 赤焰剑尊现身，二阶段附带护盾与高额十字剑气。"
+			tips = "· 推荐先在铁匠铺强化武器并备好续命回春丹；利用「控制 + 范围」招式清剿五派合围潮。\n· 赤焰剑尊二阶段开盾时切忌贪刀，看清十字剑气与毒雾冰封预警后绕背输出。"
+		"taohua":
+			traits = "· 全程运转「海棠八卦阵」：八门随时间轮转，分别提供增伤、回气、减伤或施加易伤、迟缓等凶险阵效。\n· 可主动踏入生门 / 休门借势，或按阵眼提示破阵获得高额增益；14:00 千机仙子亲临。"
+			tips = "· 随时留意脚下八卦方位，切勿久留死门 / 惊门；成功破阵可叠加护体与暴击增益。\n· 千机仙子擅长闪现与大范围阵法连击，保留真气爆发或无敌帧应对其全屏奇门连招。"
+		"tongren":
+			traits = "· 少林古刹「十八金银铜阵」三阶递进：铜阵古钟需驻留震碎破甲、银阵双链贴身爆裂、金阵佛掌从天压迫。\n· 15:00 戒怒魔僧现身，二阶段召唤金银铜三尊合阵护体。"
+			tips = "· 古钟亮起时优先站圈破钟，可大幅削减敌方护甲并叠破阵层数；银链出现时迅速拉开距离避免拉断爆伤。\n· 戒怒魔僧二阶段防御极高，务必用盈境催动打破罡气后再倾泻奥义大招。"
+		"yanmen":
+			traits = "· 北疆风雪战场不定期触发【城头箭雨】【关隘落石】【燃火滚木】三种袭击——全部造成无视防御、护甲与减伤的「真实伤害」！\n· 8:00 铁戟霸王现身开启 2 分钟单挑；单挑打空其血条后霸王狂怒号令全军合围（杂兵恢复刷新且两名小 Boss 重返战场）。\n· 二阶段期间，Lv.30 千机仙子与其余三派群侠将逐一驰援并赋予霸王永久破甲、降攻、减速与易伤！"
+			tips = "· 任何高防御流派都无法硬扛箭雨 / 落石 / 滚木的真实伤害，看到红圈 / 红带预警必须立刻走位或轻功冲刺躲开。\n· 8:00 单挑阶段全力抢输出争取 2 分钟内压入二阶段；进入二阶段后先靠千机仙子护阵与坦克友军嘲讽稳住阵脚，待四名友军齐聚削弱霸王后再集火斩杀！"
+	lines.append("【关卡特性】\n" + traits)
+	var tl: Dictionary = m.get("timeline", {})
+	var boss_lines: Array[String] = []
+	for mn in tl.get("minis", []):
+		var md: Dictionary = mn
+		var mid := str(md.get("id", ""))
+		var mt := int(float(md.get("t", 0.0)))
+		var mnm := str(Data.enemies.get(mid, {}).get("name", mid))
+		boss_lines.append("· %d:%02d 小 Boss「%s」：%s" % [mt / 60, mt % 60, mnm, _boss_skill_names(mid)])
+	var fin: Dictionary = tl.get("final", {})
+	var fid := str(fin.get("id", "boss"))
+	var ft := int(float(fin.get("t", 0.0)))
+	var fnm := str(Data.enemies.get(fid, {}).get("name", fid))
+	boss_lines.append("· %d:%02d 守关大 Boss「%s」：%s" % [ft / 60, ft % 60, fnm, _boss_skill_names(fid)])
+	lines.append("\n【首领与敌人招式】\n" + "\n".join(boss_lines))
+	var mob_lines: Array[String] = []
+	for mo in m.get("monsters", []):
+		var mod: Dictionary = mo
+		var mtag := str(mod.get("tag", ""))
+		if not mtag.contains("Boss") and not mtag.contains("首领"):
+			mob_lines.append("· %s（%s）" % [str(mod.get("name", "")), mtag])
+	if not mob_lines.is_empty():
+		lines.append("\n【本关杂兵】\n" + "\n".join(mob_lines))
+	lines.append("\n【破关攻略】\n" + tips)
+	return "\n".join(lines)
+
