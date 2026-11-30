@@ -2205,7 +2205,7 @@ func _build_talents() -> void:
 	talents_info_points.add_theme_constant_override("outline_size", 3)
 	talents_info_points.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	top.add_child(talents_info_points)
-	var grid := Talents.has_tree(Save.school())        # 有按流派的 RO 式新树（武者）就用新树
+	var grid := Talents.has_tree(Save.school())        # 有按流派的 三系连线新树（武者）就用新树
 	var tree: TalentTree = TalentGrid.new() if grid else TalentTree.new()
 	var tsize: Vector2 = TalentGrid.grid_size() if grid else TalentTree.tree_size()
 	tree.work = talents_work
@@ -4579,7 +4579,7 @@ func _plate(r: Rect2) -> void:
 	canvas.draw_rect(r, Color("#3a2f1a", 0.55), false, 2.0)
 
 
-## RO 式冷却转圈：深色阴影从 12 点钟方向开始，顺时针一点点转开；剩余秒数写在中间
+## 扇形冷却转圈：深色阴影从 12 点钟方向开始，顺时针一点点转开；剩余秒数写在中间
 func _draw_cd_sweep(r: Rect2, frac: float, secs: float) -> void:
 	if frac <= 0.0:
 		return

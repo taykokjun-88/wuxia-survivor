@@ -343,7 +343,7 @@ test('天赋：节点表与 game_data.json 一致；校验规则', (e) => {
   assert.strictEqual(e.call({ action: 'login', nick: '天赋君', pin: '4815' }).talents.rou_regen, 2, '随登录返回');
   assert.ok(saveSt(e, e.call({ action: 'login', nick: '天赋君', pin: '4815' }), { school: 'fist' }).ok);
   assert.strictEqual(e.call({ action: 'login', nick: '天赋君', pin: '4815' }).talents.ling_step, 2, '只带 school 不抹掉天赋');
-  // ---- 武者新树（RO 式）：前置 / 层门槛 / 终极 / 巅峰 / 每组各自的预算
+  // ---- 武者新树（三系连线式）：前置 / 层门槛 / 终极 / 巅峰 / 每组各自的预算
   const T = e.ctx.TALENTS, c = (t, l) => e.ctx.cleanTalents(t, l == null ? 50 : l);
   const fistIds = Object.keys(T).filter((id) => T[id][3] === 'fist' && T[id][0] !== 'ji');
   for (const b of ['gang', 'rou', 'ling']) assert.strictEqual(fistIds.filter((id) => T[id][0] === b).reduce((a, id) => a + T[id][2], 0), 50, b + ' 系共 50 点');

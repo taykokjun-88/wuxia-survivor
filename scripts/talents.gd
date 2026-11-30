@@ -2,7 +2,7 @@ class_name Talents
 extends RefCounted
 ## 天赋树。两种：
 ##   旧树（刚 / 柔 / 灵 三系 × 7 层 × 每层 2 穴，剑 / 刀 / 杨家将暂时仍用，组名 legacy）；
-##   新树（data/talent_trees.json，按流派，RO 式：每系 50 点、4 列、前置连线 + 层门槛；目前只有武者 fist）。
+##   新树（data/talent_trees.json，按流派，三系连线式：每系 50 点、4 列、前置连线 + 层门槛；目前只有武者 fist）。
 ## 每个「组」（legacy / fist / …）各有一份预算：总点数 = 局外等级 × 每级点数（2）；点满 99 点后出现第 100 点「极意」。
 ## 存档里是一份 id → 点数 的大字典（各组的 id 互不重复），校验按组分别进行。后端 Code.gs 有同一份（节点表由 tools/sync_talents.py 生成）。
 
