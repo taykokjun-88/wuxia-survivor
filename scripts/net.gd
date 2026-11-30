@@ -249,7 +249,7 @@ func select_char(id: String) -> Dictionary:
 
 ## 创建角色（名字 2~12 字；流派必须已开放）；成功后新角色就是当前角色
 func create_char(p_name: String, p_school: String) -> Dictionary:
-	var res := await call_api("createChar", {"name": p_name, "school": p_school, "device": device()})
+	var res := await call_api("createChar", {"name": p_name, "school": p_school, "device": device(), "dlc": Entitlements.owned()})
 	if bool(res.get("ok", false)):
 		_apply_char(res)
 		chars = _chars_of(res)
@@ -284,6 +284,7 @@ func submit_run(summary: Dictionary, for_char: String = "") -> Dictionary:
 		body["char"] = for_char
 	body["build"] = JSON.stringify(summary.get("build", []))
 	body["device"] = device()
+	body["dlc"] = Entitlements.owned()
 	var res := await call_api("submit", body)
 	if bool(res.get("ok", false)) and not other:
 		bests = res.get("bests", bests)
@@ -306,6 +307,8 @@ func board(kind: String, group_only: bool = false, map_id: String = "") -> Dicti
 		body["map"] = map_id
 	if group_only and invite != "":
 		body["group"] = invite
+	if not Entitlements.has("dlc1"):
+		body["edition"] = "base"          # 没买 DLC：看正式版榜（不含 DLC 职业）
 	return await call_api("board", body)
 
 

@@ -12,7 +12,7 @@
  * 部署步骤见 backend/README.md。
  */
 
-var CODE_REV = 'v0.9-fix-2';   // 部署后访问 <网址>?action=ping 能看到这个值，用来确认部署的是最新代码
+var CODE_REV = 'v0.9-fix-3';   // 部署后访问 <网址>?action=ping 能看到这个值，用来确认部署的是最新代码
 var VERSION = 1;
 
 var SHEETS = {
@@ -309,6 +309,7 @@ function createChar(req) {
   var name = String(req.name || '').trim(), school = String(req.school || '');
   if (!CFG.NICK_RE.test(name)) return fail('bad_name', '角色名要 2–12 个字：中文、字母、数字、下划线');
   if (SCHOOLS.indexOf(school) < 0) return fail('bad_school', '这个流派还没有开放');
+  if (!dlcOk(school, req)) return fail('need_dlc', '这个职业需要购买对应的 DLC');
   var list = ensureChars(a.found);
   if (list.length >= CFG.MAX_CHARS) return fail('chars_full', '最多只能有 ' + CFG.MAX_CHARS + ' 个角色，请先删除一个');
   for (var i = 0; i < list.length; i++) if (String(list[i].row[P.cname]).toLowerCase() === name.toLowerCase()) return fail('name_taken', '你已经有一个叫这个名字的角色了');
@@ -466,6 +467,19 @@ function logout(req) {
 }
 
 // BEGIN GENERATED (tools/sync_talents.py)
+// 版本 / DLC：剑客属于 DLC 1。ENFORCE_DLC 上架后改 true；没验证 Steam 授权前只能信客户端的 dlc 声明（防君子不防小人）
+var SCHOOL_DLC = { sword: 'dlc1' };
+var KNOWN_DLC = ['dlc1', 'dlc2'];
+var ENFORCE_DLC = false;
+function claimedDlc(req) {
+  var a = Array.isArray(req.dlc) ? req.dlc : [];
+  return a.filter(function (x) { return KNOWN_DLC.indexOf(String(x)) >= 0; }).map(String);
+}
+function dlcOk(school, req) {
+  if (!ENFORCE_DLC) return true;
+  var need = SCHOOL_DLC[String(school)];
+  return !need || claimedDlc(req).indexOf(need) >= 0;
+}
 var SCHOOLS = ["fist", "sword", "blade", "spear"];
 var TALENT_GATE = 3;
 var TALENT_PER_LEVEL = 2;
@@ -682,6 +696,7 @@ function submitScore(req) {
   var v = validateRun(req);
   if (v.ok === false) { writeLog('warn', req.nick, '拒绝成绩', 'submit', JSON.stringify(req).slice(0, 300), str(req.device, 120)); return v; }
   var run = v.run, f = a.found, row = f.row;
+  if (!dlcOk(String(row[P.school] || ''), req)) return fail('need_dlc', '这个职业需要购买对应的 DLC');
   // 幂等：同一局（客户端生成的 rid）只记一次。回应丢了、客户端补传时不会重复加修为 / 掉落 / 局数
   var rid = str(req.rid, 40);
   if (rid) {
@@ -760,7 +775,7 @@ var BOARD = {
 
 var BOARD_FIELD = { score: 'score', speed: 'win', level: 'level' };
 
-function boardRows(kind, group, map) {
+function boardRows(kind, group, map, edition) {
   var spec = BOARD[kind];
   var cl = loadChars();
   var banned = {};
@@ -770,6 +785,7 @@ function boardRows(kind, group, map) {
   cl.rows.forEach(function (r) {
     if (banned[String(r[P.nick]).toLowerCase()]) return;
     if (want && String(r[P.invite]).toUpperCase() !== want) return;
+    if (edition === 'base' && SCHOOL_DLC[String(r[P.school] || '')]) return;      // 正式版榜：不含 DLC 职业
     var v = Number(r[spec.col]) || 0;
     if (map) {     // 地图榜：取该角色在这张地图上的最佳；没有记录 = 没打过
       var mbs = readState(r).mapBests;
@@ -812,7 +828,7 @@ function board(req) {
   var group = String(req.group || '');
   var map = String(req.map || '');
   if (map && !MAPS[map]) return fail('bad_map', '未知的地图');
-  var list = boardRows(kind, group, map);
+  var list = boardRows(kind, group, map, String(req.edition || ''));
   var me = null;
   var want = String(req.nick || '').toLowerCase();
   var rows = list.slice(0, CFG.BOARD_SIZE).map(function (e, i) { e.rank = i + 1; return e; });

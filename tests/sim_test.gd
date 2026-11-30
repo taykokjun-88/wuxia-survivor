@@ -110,6 +110,8 @@ func _ready() -> void:
 		_wuming_test()
 	if only == "bagua":
 		_bagua_test()
+	if only == "edition":
+		_edition_test()
 	if only == "huashan":
 		_huashan_test()
 	if only == "yanmen":
@@ -4537,6 +4539,41 @@ func _yanmen_reinf_test() -> void:
 	fin.alive = false
 	_check(int(w.run_summary()["bosses"]) <= 4, "击杀统计不超过后端上限 4（实际 %d）" % int(w.run_summary()["bosses"]))
 	_free_world(w)
+
+
+func _edition_test() -> void:
+	print("\n=== 版本 / DLC 持有开关 ===")
+	var old_ed := Entitlements.edition_override
+	var old_owned := Entitlements.test_owned.duplicate()
+	var old_ent: Variant = Save.data.get("entitlements", [])
+	Entitlements.edition_override = "dev"
+	_check(Entitlements.school_owned("sword") and Entitlements.ult_enabled(), "dev 版：全部内容可用")
+	Entitlements.edition_override = "release"
+	Entitlements.test_owned = []
+	Save.data["entitlements"] = []
+	_check(not Entitlements.school_owned("sword") and Entitlements.school_owned("fist") and Entitlements.school_owned("blade") and Entitlements.school_owned("spear"), "正式版：没买 DLC 1 时剑客不可用，其余三职业可用")
+	_check(not Entitlements.ult_enabled(), "正式版：没有奥义，保留真气爆发")
+	Save.create_character("fist")
+	var wf := GameWorld.new()
+	wf.rng_seed = 51
+	add_child(wf)
+	wf.start_run("chain_fist", "tashue", "black_wind")
+	Save.set_cleared({"black_wind": true})
+	_check(not wf.ult_unlocked(), "正式版：通关后也不会升级成奥义（真气爆发）")
+	_free_world(wf)
+	_check(Save.add_char("剑客甲", "sword") == "", "正式版：不能创建剑客角色")
+	Entitlements.test_owned = ["dlc1"]
+	_check(Entitlements.school_owned("sword") and Entitlements.ult_enabled(), "买了 DLC 1：剑客与奥义可用")
+	var wg := GameWorld.new()
+	wg.rng_seed = 52
+	add_child(wg)
+	wg.start_run("chain_fist", "tashue", "black_wind")
+	_check(wg.ult_unlocked(), "买了 DLC 1：通关后真气爆发升级为奥义")
+	_free_world(wg)
+	Save.set_cleared({})
+	Entitlements.edition_override = old_ed
+	Entitlements.test_owned = old_owned
+	Save.data["entitlements"] = old_ent
 
 
 func _huashan_test() -> void:

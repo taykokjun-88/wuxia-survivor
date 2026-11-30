@@ -215,6 +215,8 @@ static func entries(cat: String) -> Array:
 		"play":
 			for pg in Data.guide["pages"]:
 				var t := str(pg["title"])
+				if t.begins_with("剑侠") and not Entitlements.school_owned("sword"):
+					continue                       # 没买 DLC 1：「剑侠与无迹九变剑」说明页隐藏
 				var vis := _play_visuals(t)
 				out.append({
 					"title": t,

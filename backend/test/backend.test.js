@@ -139,6 +139,21 @@ test('令牌：resume / 过期 / logout', (e) => {
   assert.strictEqual(e.call({ action: 'resume', nick: '小红', token: l.token }).err, 'bad_token', '30 天后过期');
 });
 
+test('DLC：开启校验后，没有 DLC 1 声明不能创建剑客；正式版榜不含剑客', (e) => {
+  const me = reg(e, 'DLC君');
+  const mk = (school, dlc) => e.call({ action: 'createChar', nick: me.nick, token: me.token, name: '角色' + school + (dlc ? 'D' : 'N'), school, dlc });
+  assert.notStrictEqual(mk('sword').err, 'need_dlc', '默认不校验（ENFORCE_DLC = false）');
+  e.ctx.ENFORCE_DLC = true;
+  assert.strictEqual(mk('sword').err, 'need_dlc', '开启校验：没有声明不能建剑客');
+  assert.notStrictEqual(mk('fist').err, 'need_dlc', '拳师不需要 DLC');
+  assert.notStrictEqual(mk('sword', ['dlc1']).err, 'need_dlc', '声明了 dlc1 可以建剑客');
+  e.ctx.ENFORCE_DLC = false;
+  const all = e.call({ action: 'board', kind: 'score' });
+  assert.ok(all.ok, '榜单正常');
+  const base = e.call({ action: 'board', kind: 'score', edition: 'base' });
+  assert.ok(base.ok && base.rows.every(r => r.school !== 'sword'), '正式版榜不含 DLC 职业');
+});
+
 test('华山之巅：开局即 10 级，等级速度按地图加成放宽', (e) => {
   const me = reg(e, '登顶君');
   assert.strictEqual(submit(e, me, RUN({ map: 'taohua', seconds: 200, level: 50, kills: 0, bosses: 4 })).err, 'bad_run', '普通地图 200 秒 50 级仍然无效');

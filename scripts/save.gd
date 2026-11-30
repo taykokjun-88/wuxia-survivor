@@ -135,7 +135,7 @@ func chars() -> Array:
 
 ## 新建一个单机角色（最多 5 个），返回它的 id；失败返回 ""
 func add_char(p_name: String, p_school: String) -> String:
-	if (data["chars"] as Array).size() >= MAX_CHARS or not Data.schools.has(p_school):
+	if (data["chars"] as Array).size() >= MAX_CHARS or not Data.schools.has(p_school) or not Entitlements.school_owned(p_school):
 		return ""
 	var id := "c%d" % (Time.get_ticks_usec() % 100000000)
 	while _char_by_id(id) != null:

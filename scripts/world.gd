@@ -1415,6 +1415,8 @@ func _get_ult_vfx(key: String) -> Texture2D:
 
 ## 自悟奥义大招是否已解锁：九变觉醒（27层）或当前角色已通关任意关卡一次
 func ult_unlocked() -> bool:
+	if not Entitlements.ult_enabled():            # 正式版没有「奥义」：保留真气爆发（DLC 1 才升级成各职业奥义）
+		return false
 	return dugu_true() or not Save.cleared().is_empty()
 
 

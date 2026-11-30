@@ -530,6 +530,8 @@ func _build_create() -> void:
 	right.add_child(srow)
 	var group := ButtonGroup.new()
 	for id in Data.schools:
+		if not Entitlements.school_owned(str(id)):
+			continue                                   # 没买 DLC：创建角色里不出现该职业
 		var sd: Dictionary = Data.schools[id]
 		var enabled := bool(sd["enabled"])
 		var b := Button.new()
@@ -1321,7 +1323,11 @@ func select_sprite_of(school_id: String) -> Texture2D:
 	return _school_portrait(school_id)
 
 
-func show_chars(list: Array, selected_id: String = "", online: bool = false) -> void:
+func show_chars(list_all: Array, selected_id: String = "", online: bool = false) -> void:
+	var list: Array = []
+	for c in list_all:
+		if Entitlements.school_owned(str((c as Dictionary).get("school", ""))):      # 没买对应 DLC 的职业：角色隐藏（存档不删）
+			list.append(c)
 	chars_list = list
 	chars_sel = 0
 	for i in list.size():
