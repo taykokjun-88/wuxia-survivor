@@ -158,7 +158,8 @@ test('华山之巅：开局即 10 级，等级速度按地图加成放宽', (e) 
   const me = reg(e, '登顶君');
   assert.strictEqual(submit(e, me, RUN({ map: 'taohua', seconds: 200, level: 50, kills: 0, bosses: 4 })).err, 'bad_run', '普通地图 200 秒 50 级仍然无效');
   assert.notStrictEqual(submit(e, me, RUN({ map: 'huashan', seconds: 200, level: 50, kills: 0, bosses: 4 })).err, 'bad_run', '华山 200 秒 50 级有效');
-  assert.strictEqual(submit(e, me, RUN({ map: 'huashan', seconds: 100, level: 50, kills: 0, bosses: 4, won: true })).err, 'bad_run', '华山 100 秒通关早于下限 150 秒');
+  assert.strictEqual(submit(e, me, RUN({ map: 'huashan', seconds: 40, level: 50, kills: 0, bosses: 4, won: true })).err, 'bad_run', '华山 40 秒通关早于下限 45 秒（开场 8 秒 + 四次 8 秒间歇）');
+  assert.notStrictEqual(submit(e, me, RUN({ map: 'huashan', seconds: 100, level: 50, kills: 0, bosses: 4, won: true })).err, 'bad_run', '华山 100 秒正常通关有效');
 });
 
 test('成绩：校验规则', (e) => {
