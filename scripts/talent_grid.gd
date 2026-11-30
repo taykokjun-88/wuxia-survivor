@@ -23,21 +23,29 @@ var cur_bi := 0                  # 当前页：0 / 1 / 2 = 按 _order() 的第�
 var _states: Dictionary = {}     # 节点状态缓存：判断「能不能点」要把整套加点重新校验一遍，很贵，只在加点变化时重算（原来每帧每个节点都算，天赋页会卡、音乐也被拖得不流畅）
 var _dirty := true
 var _redraw_acc := 0.0
+var _ripple_id := ""             # 刚加点的节点：画一圈涟漪 + 火花
+var _ripple_t := 9.0
+var _page_tween: Tween
 var _gray: Dictionary = {}       # 图标 → 灰度小图（锁定的节点用灰色，只有可点 / 已点的才有颜色）
 
 
 func _ready() -> void:
 	super._ready()
 	custom_minimum_size = grid_size()
-	changed.connect(func() -> void: _dirty = true)
+	changed.connect(func() -> void:
+		_dirty = true
+		if hover_id != "" and _all.has(hover_id):
+			_ripple_id = hover_id
+			_ripple_t = 0.0)
 
 
 ## 动画只有可点节点的呼吸边框：每 0.1 秒重画一次就够，不必每帧
 func _process(dt: float) -> void:
 	if visible:
 		time_acc += dt
+		_ripple_t += dt
 		_redraw_acc += dt
-		if _redraw_acc >= 0.1:
+		if _redraw_acc >= 0.1 or _ripple_t < 0.7:
 			_redraw_acc = 0.0
 			queue_redraw()
 
@@ -253,9 +261,11 @@ func _draw() -> void:
 	for ci in ncol:
 		var cx := _card_x(cur_bi, ci)
 		var card := Rect2(Vector2(cx, _cards_top()), Vector2(cw, G_CARD_HEAD + G_ROW * 8.0 + 4.0))
-		draw_rect(card, Color(0.04, 0.04, 0.05, 0.80))
-		draw_rect(card, Color(col, 0.30), false, 1.5)
-		draw_rect(Rect2(card.position, Vector2(card.size.x, G_CARD_HEAD)), Color(col, 0.16))
+		draw_rect(Rect2(card.position + Vector2(3, 4), card.size), Color(0, 0, 0, 0.35))            # 投影
+		_grad_rect(card, Color(0.09, 0.085, 0.10, 0.86), Color(0.03, 0.03, 0.04, 0.88))
+		draw_rect(card, Color(col, 0.34), false, 1.5)
+		draw_line(card.position + Vector2(2, 1), card.position + Vector2(card.size.x - 2, 1), Color(1, 1, 1, 0.12), 1.0)   # 顶部高光线
+		_grad_rect(Rect2(card.position, Vector2(card.size.x, G_CARD_HEAD)), Color(col, 0.28), Color(col, 0.08))
 		var hx := cx + 8.0
 		if ci < cs.size() and str(cs[ci]) != "":
 			var stex: Texture2D = Data.icon("skills", str(cs[ci]))
@@ -318,6 +328,19 @@ func _gray_of(tex: Texture2D) -> Texture2D:
 	return gt
 
 
+## 竖向渐变矩形（上亮下暗），比纯色块有质感
+func _grad_rect(r: Rect2, top: Color, bottom: Color) -> void:
+	draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]),
+		PackedColorArray([top, top, bottom, bottom]))
+
+
+## 柔和的外发光：由外到内多层半透明描边
+func _glow_rect(r: Rect2, c: Color, layers: int, spread: float) -> void:
+	for k in layers:
+		var f := float(layers - k) / float(layers)
+		draw_rect(r.grow(spread * float(k + 1) / float(layers)), Color(c, c.a * f * 0.45), false, 2.0)
+
+
 func _draw_gnode(id: String, col: Color, font: Font, bold: Font) -> void:
 	var n: Dictionary = _all[id]
 	var chip := g_chip(n)
@@ -342,7 +365,13 @@ func _draw_gnode(id: String, col: Color, font: Font, bold: Font) -> void:
 			bg = Color(0.10, 0.09, 0.06, 0.95).lerp(gold, 0.22)
 	if id == hover_id:
 		bg = bg.lightened(0.12)
-	draw_rect(chip, bg)
+	draw_rect(Rect2(chip.position + Vector2(2, 3), chip.size), Color(0, 0, 0, 0.45))            # 投影
+	if st == "open":
+		_glow_rect(chip, Color(ring, 0.5 + 0.5 * pulse), 4, 7.0)                                # 可点：呼吸外发光
+	elif st == "maxed":
+		_glow_rect(chip, Color(gold, 0.9), 4, 8.0)
+	_grad_rect(chip, bg.lightened(0.07), bg.darkened(0.12))
+	draw_line(chip.position + Vector2(2, 1), chip.position + Vector2(chip.size.x - 2, 1), Color(1, 1, 1, 0.14 if not locked else 0.05), 1.0)
 	if peak or cap:                                   # 终极 / 巅峰：左侧金色竖条 + 加粗边
 		draw_rect(Rect2(chip.position, Vector2(5.0, chip.size.y)), Color(gold, 0.35 if locked else 0.95))
 	match st:
@@ -394,6 +423,14 @@ func _draw_gnode(id: String, col: Color, font: Font, bold: Font) -> void:
 	else:
 		draw_circle(Vector2(px0 + 7.0, py0), 5.0, Color(ring, 0.95) if rank > 0 else Color(0.2, 0.2, 0.22, 0.9))
 		draw_arc(Vector2(px0 + 7.0, py0), 5.0, 0.0, TAU, 14, Color(0, 0, 0, 0.7), 1.0)
+	if id == _ripple_id and _ripple_t < 0.65:                  # 刚加 / 减一点：涟漪 + 火花
+		var rt := _ripple_t / 0.65
+		var rc := chip.get_center()
+		draw_rect(chip.grow(4.0 + 22.0 * rt), Color(ring.lightened(0.4), 0.8 * (1.0 - rt)), false, 3.0)
+		for k in 6:
+			var ang := float(k) * TAU / 6.0 + 0.4
+			var dist := 10.0 + 46.0 * rt
+			draw_circle(rc + Vector2(cos(ang) * dist * 1.9, sin(ang) * dist * 0.7), 2.6 * (1.0 - rt), Color(gold, 0.95 * (1.0 - rt)))
 	if id == hover_id:
 		draw_rect(chip.grow(3.0), Color("#fff6dc", 0.95), false, 2.0)
 
@@ -409,6 +446,11 @@ func set_page(bi: int) -> void:
 	cur_bi = bi
 	hover_id = ""
 	hovered.emit("")
+	if _page_tween != null and _page_tween.is_valid():
+		_page_tween.kill()
+	self_modulate = Color(1, 1, 1, 0.25)                               # 翻页：整页淡入
+	_page_tween = create_tween()
+	_page_tween.tween_property(self, "self_modulate", Color(1, 1, 1, 1), 0.22)
 	queue_redraw()
 
 
