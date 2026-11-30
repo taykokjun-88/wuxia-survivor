@@ -25,7 +25,7 @@ static func is_desktop() -> bool:
 
 
 static func _ui_dict() -> Dictionary:
-	var ui: Variant = Save.data.get("ui", {})
+	var ui: Variant = Save.data.get("ui")          # 注意：不能用 get("ui", {})——存档里还没有 ui 时会拿到一个临时字典，改的设置全丢
 	if not ui is Dictionary:
 		ui = {}
 		Save.data["ui"] = ui
