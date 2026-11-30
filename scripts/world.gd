@@ -5801,7 +5801,7 @@ func _draw_yanmen() -> void:
 		var drew_sprite := false
 		if key == "qianji" and enemy_art != null and enemy_art.has("th_boss"):
 			var fi := int(anim_t * 6.0) % 4
-			enemy_art.draw_frame(self, "th_boss", fi, pos + Vector2(0, 14.0), float(ad["facing"]) < 0.0, Color(1.0, 1.0, 1.0, 0.96), 0.0, 1.0, false, enemy_art.zoom_for_height("th_boss", 56.0 * Data.T("player_zoom") * 1.2))
+			enemy_art.draw_frame(self, "th_boss", fi, pos + Vector2(0, 14.0), float(ad["facing"]) < 0.0, Color(1.0, 1.0, 1.0, 0.96), 0.0, 1.0, false, enemy_art.zoom_for_height("th_boss", 56.0 * Data.T("player_zoom") * 1.45))
 			drew_sprite = true
 		if not drew_sprite and key != "qianji":
 			var asa := _ally_sprites(key)
