@@ -526,8 +526,8 @@ func _blade_test() -> void:
 		if not ["百炼柳叶刀", "鬼头大环刀", "黑煞雁翎刀"].has(n0):
 			okn = false
 	_check(okn, "刀客普通武器只出前 3 把刀")
-	_check(Gear.items_for("weapon", "blade").size() == 10, "刀客武器清单 10 把")
-	_check(Gear.items_for("weapon", "sword").size() == 10 and str(Gear.make("weapon.3.12345", "sword")["name"]) != "", "剑侠武器不受影响")
+	_check(Gear.items_for("weapon", "blade").size() == 14, "刀客武器清单 14 把（含 5 把传说）")
+	_check(Gear.items_for("weapon", "sword").size() == 14 and str(Gear.make("weapon.3.12345", "sword")["name"]) != "", "剑侠武器不受影响")
 	# 斩蛟宝刀彩蛋：赤焰剑尊二阶段时触发 —— 无视 50% 防御、护盾双倍伤害、破盾后易伤
 	var w6 := _s2_world(67)
 	w6.tulong_equipped = true
@@ -668,8 +668,8 @@ func _sword_talent_test() -> void:
 	var seen_s := {}
 	var seen_f := {}
 	for i in 40:
-		seen_s[str(Gear.make("weapon.2.%d" % i, "sword")["name"])] = true
-		seen_f[str(Gear.make("weapon.2.%d" % i, "fist")["name"])] = true
+		seen_s[str(Gear.make("weapon.0.%d" % i, "sword")["name"])] = true       # 普通品只出每职业前 3 把常规武器
+		seen_f[str(Gear.make("weapon.0.%d" % i, "fist")["name"])] = true
 	var sword_names: Array = []
 	for idef in Gear.items_for("weapon", "sword"):
 		sword_names.append(str(idef["name"]))
@@ -3731,17 +3731,18 @@ func _build_test() -> void:
 		elif bc == 3:
 			b3 += 1
 	_check(nb > 340 and nb < 460 and b1 > 20 and b3 > 20, "大 Boss 1~3 件（200 次共 %d 件，1件 %d / 3件 %d）" % [nb, b1, b3])
-	# 装备清单：每个部位 10 件，武器按流派（拳套类 / 剑类）各 10 件
+	# 装备清单：每个部位 10 件；武器按流派各 14 件（10 件常规 + 4 件新传说，加上原 1 件共 5 种传说）
 	for slot in Gear.slot_ids():
 		for sch in ["fist", "sword"]:
 			var lst := Gear.items_for(str(slot), sch)
-			_check(lst.size() == 10, "%s（%s）应有 10 件，实际 %d" % [slot, sch, lst.size()])
+			var want_n := 14 if str(slot) == "weapon" else 10
+			_check(lst.size() == want_n, "%s（%s）应有 %d 件，实际 %d" % [slot, sch, want_n, lst.size()])
 			var seen := {}
 			for idef in lst:
 				seen[str(idef["name"])] = true
 				for k in idef["base"]:
 					_check(Data.player_base.has(k), "装备基础属性 %s 不存在（%s）" % [k, idef["name"]])
-			_check(seen.size() == 10, "%s（%s）10 件名字各不相同" % [slot, sch])
+			_check(seen.size() == want_n, "%s（%s）%d 件名字各不相同" % [slot, sch, want_n])
 	_check(str(Gear.make("weapon.1.3", "sword")["name"]) == str(Gear.items_for("weapon", "sword")[3]["name"]), "剑侠的武器取自剑类清单")
 	_check(str(Gear.make("weapon.1.3", "fist")["name"]) == str(Gear.items_for("weapon", "fist")[3]["name"]), "武者的武器取自拳套类清单")
 	_check(Gear.rarity_def(0)["name"] == "普通" and Gear.rarity_def(1)["name"] == "特别" and Gear.rarity_def(2)["name"] == "稀有" and Gear.rarity_def(3)["name"] == "传说", "四档稀有度名称")
