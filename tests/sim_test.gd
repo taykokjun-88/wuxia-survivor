@@ -112,6 +112,8 @@ func _ready() -> void:
 		_bagua_test()
 	if only == "yanmen":
 		_yanmen_reinf_test()
+		_yanmen_true_dmg_test()
+		_yanmen_guide_test()
 	if only == "touch":
 		await _touch_test()
 	if only == "spawn":
@@ -4532,6 +4534,46 @@ func _yanmen_reinf_test() -> void:
 	fin.alive = false
 	_check(int(w.run_summary()["bosses"]) <= 4, "击杀统计不超过后端上限 4（实际 %d）" % int(w.run_summary()["bosses"]))
 	_free_world(w)
+
+
+func _yanmen_true_dmg_test() -> void:
+	print("\n=== 雁门关·真实伤害无视护甲 ===")
+	var w := GameWorld.new()
+	w.rng_seed = 32
+	add_child(w)
+	w.start_run("chain_fist", "tashue", "yanmen")
+	w.god = false
+	w.hp = 1000.0
+	w.shield = 0.0
+	w.invuln = 0.0
+	w._hurt(40.0, true)
+	_check(absf(w.hp - 960.0) < 0.01, "真实伤害 40 点，不被护甲/减伤削减（剩 %.1f）" % w.hp)
+	_free_world(w)
+
+
+func _yanmen_guide_test() -> void:
+	print("\n=== 江湖百科·雁门防剧透 / 小镇主线 ===")
+	var old: Dictionary = Save.cleared().duplicate()
+	var c := old.duplicate()
+	c.erase("yanmen")
+	Save.set_cleared(c)
+	var ent: Array = Guide.entries("stage")
+	var hit := false
+	for e in ent:
+		if str(e["title"]).contains("？？？") and (e["gallery"] as Array).is_empty() and str(e["title"]).contains("5"):
+			hit = true
+	_check(hit or not bool(Data.maps["yanmen"].get("enabled", false)), "未通关时第 5 关显示 ？？？ 且无图库")
+	_check(str(Story.current_quest(true, true, true, true, true, true, false)["step"]) == "主线 · 七", "四关通关后指引去雁门关")
+	_check(str(Story.current_quest(true, true, true, true, true, true, true)["step"]) == "备战华山", "雁门通关后指引备战华山")
+	_check(not Story.town_milestone("ym_clear", "fist").is_empty(), "雁门通关里程碑有剧情")
+	c["yanmen"] = true
+	Save.set_cleared(c)
+	var found := false
+	for e in Guide.entries("stage"):
+		if str(e["title"]).contains("雁门"):
+			found = true
+	_check(found, "通关后第 5 关档案显示真名")
+	Save.set_cleared(old)
 
 
 func _bagua_test() -> void:
