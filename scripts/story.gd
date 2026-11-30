@@ -210,7 +210,7 @@ static func town_milestone(flag: String, school: String) -> Dictionary:
 			}
 		"gm_clear":
 			return {
-				"speaker": "茶馆老包", "title": "江湖百晓生", "tex": "res://assets/town/npc/sage.png",
+				"speaker": "茶馆老包", "title": "茶馆万事通", "tex": "res://assets/town/npc/sage.png",
 				"text": "好家伙！少侠在赤焰巅连挫赤焰三堂主、力压赤焰剑尊的事，茶馆里都传疯了！\n\n老包刚收到东海飞鸽传书——终年大雾的「海棠屿」近日雾散阵开，岛主千机仙子摆下八卦迷阵，专候能破阵的当世奇才。少侠可敢去东海走一遭？",
 				"opt": "东海八卦迷阵，正合我意！",
 			}
@@ -255,7 +255,7 @@ static func sword_dugu_step(step: int) -> Dictionary:
 		2:
 			return {
 				"speaker": "剑侠", "title": "竹林夜悟 · 二", "tex": tex,
-				"text": "山风骤起，九片竹叶飘落溪面，随急流盘旋却互不相撞。\n\n你下意识并指为剑，随手虚划——没有固定剑谱，也不拘起手架势，只顺着风势、水势与敌势瞬息生变：分锋、贯甲、掠空、折锋、滞步、震浪、落矢、化劲、总纲……\n\n胸中剑意轰然贯通！原来绝顶剑道并非死记千招，而是「无招胜有招，一念生九变」！",
+				"text": "山风骤起，九片竹叶飘落溪面，随急流盘旋却互不相撞。\n\n你下意识并指为剑，随手虚划——没有固定剑谱，也不拘起手架势，只顺着风势、水势与敌势瞬息生变：分锋、贯甲、掠空、折锋、滞步、震浪、落矢、化劲、总纲……\n\n胸中剑意轰然贯通！原来绝顶剑道并非死记千招，而是「剑无定式，一念生九变」！",
 				"opt": "拔剑试演九变剑意！", "action": "sword_dugu_3",
 			}
 		3:
@@ -281,7 +281,7 @@ static func sword_dugu_cutscene() -> Array:
 		{
 			"title": "竹林夜悟 · 二　九叶浮溪",
 			"image": "res://assets/cutscenes/sword_dugu_2",
-			"text": "山风骤起，九片竹叶飘落急流盘旋而不相撞。你并指为剑，随风势水势瞬息生变——\n分锋、贯甲、掠空、折锋、滞步、震浪、落矢、化劲、总纲……「无招胜有招，一念生九变！」",
+			"text": "山风骤起，九片竹叶飘落急流盘旋而不相撞。你并指为剑，随风势水势瞬息生变——\n分锋、贯甲、掠空、折锋、滞步、震浪、落矢、化劲、总纲……「剑无定式，一念生九变！」",
 			"duration": 7.5,
 			"scale0": 1.04, "scale1": 1.15,
 			"pan0": Vector2(16, -8), "pan1": Vector2(-16, 10),
@@ -455,8 +455,8 @@ static func bio_entries(school: String, cleared_bw: bool, cleared_gm: bool, clea
 			"【从戒怒魔僧禅房密匣搜出的北疆血书】\n\n「十八金银铜阵已成，中原群雄皆为囊中物。待腊月风雪封山，北疆狼骑即刻南下攻关——雁门关外，静候大功告成！」\n\n真相终于大白！黑风寨劫铁匠、赤焰巅乱五大派、少林古刹铸铜阵，全都是北疆铁骑南下前的层层布局。下一战，北疆雁门关，决战将至！",
 			"res://assets/maps/tongren/portrait_tr_boss.png", "暗线残卷 · 直指第 5 关雁门关"],
 		["密卷五 · 雁门残卷", cleared_ym,
-			"【雁门关城头拾得的断戟与战报】\n\n铁戟霸王狂怒合围之际，千机仙子率三派群侠星夜驰援，阵法与刀枪拳剑并举，终于守住雁门，北疆铁骑折戟而退。\n\n战报末页只有一行：「南疆事了，华山论剑在即。」",
-			"res://assets/maps/yanmen/portrait_ym_boss.png", "暗线残卷 · 雁门关 · 伏笔指向华山论剑"],
+			"【雁门关城头拾得的断戟与战报】\n\n铁戟霸王狂怒合围之际，千机仙子率三派群侠星夜驰援，阵法与刀枪拳剑并举，终于守住雁门，北疆铁骑折戟而退。\n\n战报末页只有一行：「南疆事了，华山论武在即。」",
+			"res://assets/maps/yanmen/portrait_ym_boss.png", "暗线残卷 · 雁门关 · 伏笔指向华山论武"],
 		["密卷六 · 华山邀请函", cleared_ym,
 			"【千机仙子亲笔邀请函】\n\n「华山论武，乃习武之人的朝圣之地。\n少侠一路破黑风、平赤焰、解海棠、破铜阵、守雁门，修为声望已足以立于华山之巅。\n谨以此函相邀，赴华山之约。——海棠屿千机」\n\n函末附有一行小字：「此去不论胜负，只论本心。」",
 			"res://assets/maps/taohua/portrait_th_boss.png", "暗线残卷 · 第 6 关 · 华山之巅"],
@@ -521,7 +521,7 @@ static func npc_has_alert(npc_id: String) -> bool:
 	return false
 
 
-## 12. Hades 式回村动态反应（根据上一局的胜负与击杀者生成鲜活台词）
+## 12. 战后回村动态反应（根据上一局的胜负与击杀者生成鲜活台词）
 static func post_run_reaction(school: String, lr: Dictionary) -> String:
 	if lr.is_empty():
 		return ""

@@ -362,7 +362,7 @@ class Dagou extends Base:
 		w.add_fx("slash", w.player_pos, 0.30, {"angle": a, "r": reach, "arc": arc, "heavy": true, "color": Color("#55e088")})
 		w.add_fx("slash", w.player_pos + dir * 22.0, 0.24, {"angle": a, "r": reach * 0.78, "arc": arc * 0.9, "heavy": false, "color": Color("#b8ffd0")})
 		fan_hit(w.player_pos, a, arc * 0.5, reach, p("damage"), p("knock"), st, 0.2, false)
-		if int(w.st("t_dagouzhen")) > 0:                       # 打狗阵：再补一道更远的翠竹扇浪
+		if int(w.st("t_dagouzhen")) > 0:                       # 翠竹锁阵：再补一道更远的翠竹扇浪
 			w.add_fx("slash", w.player_pos, 0.36, {"angle": a, "r": reach * 1.15, "arc": arc * 1.25, "heavy": true, "color": Color("#88f0b0")})
 			fan_hit(w.player_pos, a, arc * 0.625, reach * 1.15, p("damage") * 0.5, p("knock") * 0.6, st * 0.7, 0.2, false)
 		return true
@@ -397,7 +397,7 @@ class Fengmo extends Base:
 
 	func _spin_hit() -> void:
 		var r := p("radius")
-		if int(w.st("t_fengmo")) > 0:                        # 风魔·极：把近身敌人向中心吸拢
+		if int(w.st("t_fengmo")) > 0:                        # 狂澜·极：把近身敌人向中心吸拢
 			for e0 in w._query(w.player_pos, r * 1.3):
 				if e0.alive and not e0.is_boss and not e0.is_prop:
 					var to0 := w.player_pos - e0.pos

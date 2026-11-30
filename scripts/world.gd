@@ -71,7 +71,7 @@ var qiyu: Dictionary = {}          # 当前场上活跃的武林奇遇事件
 var timeout_fail := false
 var smith_rescue_triggered := false
 var _story_done: Dictionary = {}       # 本局已触发过的轻剧情台词（entry / low_hp / harmony）
-var last_attacker_name := ""           # 最近伤到主角的 Boss/敌人名（供回村 Hades 式反应）
+var last_attacker_name := ""           # 最近伤到主角的 Boss/敌人名（供回村动态反应）
 var sword_break_count := 0           # 统计：「剑破天下」触发次数（测试用）
 var dugu_combo_log: Array = []     # 统计：真·无迹九变剑的连击段数（测试用）
 var soul := 0.0                    # 刀魂（刀客，0~100）
@@ -371,7 +371,7 @@ var max_enemies := 800
 
 
 func _ready() -> void:
-	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR      # 高清（RO 式）素材缩小显示用线性过滤，避免锯齿
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR      # 高清像素素材缩小显示用线性过滤，避免锯齿
 	enemy_art = EnemyArt.new()
 	enemy_art.load_dir("res://assets/enemies")
 	vfx = Vfx.new()
@@ -1571,8 +1571,8 @@ func _burst() -> void:
 		for p in projs:
 			if p.hostile and p.pos.distance_to(player_pos) < radius * 1.3:
 				p.life = 0.0
-	elif awakened_ult and school_id == "sword":   # 常规剑侠自悟奥义：「青霜剑影 · 万剑归宗！」
-		ult_cutin_triggered.emit("sword", "青霜剑影 · 万剑归宗！", "十八飞剑齐发 · 剑心通明", Color("#6eeeff"))
+	elif awakened_ult and school_id == "sword":   # 常规剑侠自悟奥义：「青霜剑影 · 千锋齐啸！」
+		ult_cutin_triggered.emit("sword", "青霜剑影 · 千锋齐啸！", "十八飞剑齐发 · 剑心通明", Color("#6eeeff"))
 		add_fx("ult_vfx", player_pos, 0.85, {"key": "sword", "r0": 80.0, "r1": radius * 1.42, "spin": 1.1})
 		invuln = maxf(invuln, 1.2)
 		sword_ult_t = 4.0
@@ -4112,7 +4112,7 @@ func _draw_proj(p: Projectile) -> void:
 		if vfx.has(str(VfxLayer.HOSTILE_IDS.get(p.kind, ""))):
 			return      # 有特效素材：由 VfxLayer 绘制
 		match p.kind:
-			"claw":        # 白骨爪气：幽蓝三道爪痕
+			"claw":        # 阴风三爪：幽蓝三道爪痕
 				for k in 3:
 					var o := dir.orthogonal() * (float(k) - 1.0) * 5.0
 					draw_line(p.pos + o - dir * 22.0, p.pos + o + dir * 6.0, Color("#6ab8ff", 0.9), 3.0)
@@ -5114,7 +5114,7 @@ func _tick_tongren(dt: float) -> void:
 			if a.pos.distance_to(b.pos) <= max_cdist:
 				tr_chains.append({"a": a, "b": b, "cd": 0.3})
 
-	# 3. 三阶金阵：周期性地面「如来佛掌印」红圈预警轰击
+	# 3. 三阶金阵：周期性地面「金阵佛掌印」红圈预警轰击
 	if tr_phase >= 3:
 		tr_palm_t -= dt
 		if tr_palm_t <= 0.0:
@@ -5207,7 +5207,7 @@ func _draw_tongren() -> void:
 		if ea != null and eb != null and ea.alive and eb.alive:
 			draw_line(ea.pos, eb.pos, Color("#7ec8ff", 0.45), 9.0)
 			draw_line(ea.pos, eb.pos, Color("#eef8ff", 0.95), 2.5)
-	# 3. 金阵：地面如来佛掌印预警圈
+	# 3. 金阵：地面金阵佛掌印预警圈
 	for pm in tr_palms:
 		var pp: Vector2 = pm["pos"]
 		var pr: float = float(pm["r"])

@@ -146,7 +146,7 @@ class KuangFeng extends Base:
 		return true                                        # 刀卷残云（催动）：出刀范围 +40%（不再把敌人拉向自己）
 
 
-## 寒鸦落雪刀：弯月刀气，穿透多人；近处伤害更高并露出破绽。强化「八方藏刀式」：两侧分出次级刀气。
+## 寒鸦落雪刀：弯月刀气，穿透多人；近处伤害更高并露出破绽。强化「寒鸦分影斩」：两侧分出次级刀气。
 class HuJia extends Base:
 	func hit_mult(e: Enemy) -> float:
 		return (1.35 + 0.2 * w.st("t_luodan")) if e.pos.distance_to(w.player_pos) < 100.0 else 1.0       # 落单必杀
@@ -159,7 +159,7 @@ class HuJia extends Base:
 		var a := (t.pos - w.player_pos).angle()
 		var o := {"pierce": int(p("pierce")) + (3 if empowered else 0), "radius": p("radius") * (1.5 if empowered else 1.0), "vuln": 0.15}
 		var hp0 := w.spawn_proj(self, a, o)
-		if int(w.st("t_bafang")) > 0:                                        # 八方藏刀·极：刀气飞到尽头折返一次（60%）
+		if int(w.st("t_bafang")) > 0:                                        # 寒鸦回影·极：刀气飞到尽头折返一次（60%）
 			hp0.boomerang = true
 			hp0.ret_mult = 0.6
 		if enhanced():
@@ -170,7 +170,7 @@ class HuJia extends Base:
 		return true
 
 
-## 烈焰焚林刀：火焰刀浪 + 地面火海。强化「乾柴烈火」：被灼烧的敌人死亡时爆炸。
+## 烈焰焚林刀：烈焰刀浪 + 地面火海。强化「乾柴烈火」：被灼烧的敌人死亡时爆炸。
 class RanMu extends Base:
 	func fire() -> bool:
 		var reach := p("reach") * rmul()
@@ -312,7 +312,7 @@ class XuanXu extends Base:
 		return true
 
 
-## 双鲤戏浪刀：一长一短两柄飞刀回旋。长刀减速，短刀撕裂。强化「仁义无双」：被两刀都命中过的敌人必暴击并受更多伤害。
+## 双鲤戏浪刀：一长一短两柄飞刀回旋。长刀减速，短刀撕裂。强化「双鲤合击」：被两刀都命中过的敌人必暴击并受更多伤害。
 class YuanYang extends Base:
 	func hit_crit(e: Enemy) -> bool:
 		return (enhanced() or int(w.st("t_renyi")) > 0) and e.slow_t > 0.0 and e.bleed_stacks > 0
@@ -320,7 +320,7 @@ class YuanYang extends Base:
 	func hit_mult(e: Enemy) -> float:
 		if e.slow_t > 0.0 and e.bleed_stacks > 0:
 			var base := ev(1.2, 1.4, 1.6) if enhanced() else 1.0
-			return maxf(base, 1.25 if int(w.st("t_renyi")) > 0 else 1.0)           # 仁义无双·极：易伤 +25%
+			return maxf(base, 1.25 if int(w.st("t_renyi")) > 0 else 1.0)           # 双鲤合击·极：易伤 +25%
 		return 1.0
 
 	func fire() -> bool:
@@ -344,7 +344,7 @@ class YuanYang extends Base:
 		return true
 
 
-## 斩蛟沉海刀：巨刀虚影砸落，击碎护盾、全场减速。强化「号令天下」：真气爆发 / 霸刀破岳时自动免费再来一次。
+## 斩蛟沉海刀：巨刀虚影砸落，击碎护盾、全场减速。强化「沉海重临」：真气爆发 / 霸刀破岳时自动免费再来一次。
 class TuLong extends Base:
 	func shield_mult() -> float:
 		return 3.0
@@ -353,7 +353,7 @@ class TuLong extends Base:
 		var r := p("radius") * rmul()
 		var d := 0.45
 		w.add_zone({"kind": "impact", "skill": self, "pos": w.player_pos, "r": r, "delay": d, "dmg": p("damage") * mult, "stun": 0.0, "crack": false, "elv": 0})
-		if emp:                                             # 莫敢不从：刀龙环绕，再清一次场
+		if emp:                                             # 蛟影清涛：刀龙环绕，再清一次场
 			w.add_zone({"kind": "impact", "skill": self, "pos": w.player_pos, "r": r * 0.85, "delay": 1.1, "dmg": p("damage") * mult * 0.6, "stun": 0.0, "crack": false, "elv": 0})
 		var lyl := int(w.st("t_langyong"))                                   # 浪涌：减速更强更久
 		for e in w._query(w.player_pos, r):

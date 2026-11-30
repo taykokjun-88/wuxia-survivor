@@ -86,7 +86,7 @@ class QingSong extends SkillBase:
 		return true
 
 
-## 沉渊重剑：缓慢而沉重。强化「无锋大巧」：落地冲击波并击晕。
+## 沉渊重剑：缓慢而沉重。强化「沉渊震岳」：落地冲击波并击晕。
 class ZhongJian extends SkillBase:
 	var _n := 0
 
@@ -175,7 +175,7 @@ class WanJian extends SkillBase:
 			if enhanced():
 				o["split"] = 2
 			var pr := w.spawn_proj(self, base + (i - (n - 1) * 0.5) * 0.22, o)
-			if int(w.st("t_wanjian_gui")) > 0:                # 万剑归宗：飞到尽头折返，再射一次（50%）
+			if int(w.st("t_wanjian_gui")) > 0:                # 千锋回燕：飞到尽头折返，再射一次（50%）
 				pr.boomerang = true
 				pr.ret_mult = 0.5
 		return true
@@ -211,7 +211,7 @@ class YuNv extends SkillBase:
 		return true
 
 
-## 残影掠光剑：闪现到最近的敌人身边刺击，出手无敌。强化「欲练神功」：落地后再补一圈。
+## 残影掠光剑：闪现到最近的敌人身边刺击，出手无敌。强化「回光返刺」：落地后再补一圈。
 class PiXie extends SkillBase:
 	func fire() -> bool:
 		var rng_tp := float(def.get("range_tp", 340.0)) * (1.0 + float(mods["range"]))
@@ -238,12 +238,12 @@ class PiXie extends SkillBase:
 		if yl > 0:
 			w.ys_buff = 0.2 * float(yl)
 			w.ys_t = 2.0
-		if int(w.st("t_yulian")) > 0:                            # 欲练神功·极：残影 1 秒后再刺一次
+		if int(w.st("t_yulian")) > 0:                            # 残光留影·极：残影 1 秒后再刺一次
 			w.add_zone({"kind": "impact", "skill": self, "pos": w.player_pos, "r": p("reach") * 1.1, "delay": 1.0, "t": 0.0, "dmg": p("damage"), "stun": 0.0, "crack": false, "elv": 0})
 		return true
 
 
-## 蜿蜒曲锋剑：曲锋锥，命中叠毒。强化「蛇毒入髓」：中毒者死亡时毒雾爆开。
+## 蜿蜒曲锋剑：曲锋锥，命中叠毒。强化「曲锋毒爆」：中毒者死亡时毒雾爆开。
 class JinShe extends SkillBase:
 	func fire() -> bool:
 		var reach := p("speed") * p("life")
@@ -302,7 +302,7 @@ class Dugu extends SkillBase:
 	var sb_idx := 0
 	var sb_mult := 1.0
 	var sb_strikes := 0              # 统计：累计闪现次数（测试用）
-	var _fire_n := 0                 # 天赋「万剑朝宗」：出剑计数
+	var _fire_n := 0                 # 天赋「九锋环霄」：出剑计数
 	var sb_seen: Dictionary = {}
 	var _shi_applied: Dictionary = {}
 
@@ -437,7 +437,7 @@ class Dugu extends SkillBase:
 			for i in n:
 				var pr2 := w.spawn_proj(self, base + (i - (n - 1) * 0.5) * 0.16 + 0.05, o2)
 				pr2.far_gain = float(o2.get("far_gain", 0.0))
-		if int(w.st("t_wanjian_cap")) > 0 and _fire_n % 9 == 0:        # 万剑朝宗：每第 9 次出剑，向周围一圈射出 9 道剑气（50%）
+		if int(w.st("t_wanjian_cap")) > 0 and _fire_n % 9 == 0:        # 九锋环霄：每第 9 次出剑，向周围一圈射出 9 道剑气（50%）
 			var o3 := _opts(0.5)
 			for i in 9:
 				w.spawn_proj(self, TAU * float(i) / 9.0, o3)

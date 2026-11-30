@@ -5,7 +5,7 @@ extends Node
 ## 2. 内置冷却锁（防同屏百怪齐中炸音）、并发声道上限、音高随机抖动（±10%）与 20 路播放器复用池。
 
 const SAMPLE_RATE := 22050
-const POOL_SIZE := 8               # 参考 RO 局内清晰度：同时最多 8 路，避免百怪齐中叠成一团白噪音，同时大幅降低 Web Audio 开销
+const POOL_SIZE := 8               # 为了局内听得清：同时最多 8 路，避免百怪齐中叠成一团白噪音，同时大幅降低 Web Audio 开销
 
 var enabled := true
 var _players: Array[AudioStreamPlayer] = []
@@ -18,7 +18,7 @@ var _exp_streak := 0
 var _exp_last_ms := 0
 
 # id -> [cooldown_ms, max_voices, priority, base_vol_db, category]
-# 音量层次参考 RO（仙境传说）：
+# 音量层次参考经典 2D 动作 RPG：
 #   高频底噪（普通命中 / 拾取 / 小怪死）：-11 ~ -14 dB，轻巧点缀绝不吵耳
 #   招式挥砍 / 施法：-7 ~ -9 dB，全局出招节流防多招同帧齐吼
 #   清晰反馈（暴击 / 格挡 / 破防 / 轻功）：-3 ~ -5 dB，清脆透出
@@ -135,7 +135,7 @@ func _setup_bus() -> void:
 		AudioServer.set_bus_name(idx, "SFX")
 		AudioServer.set_bus_send(idx, "Master")
 		AudioServer.set_bus_volume_db(idx, -2.0)      # 给 BGM 留出空间，久听不累
-		var eq := AudioEffectEQ6.new()                # 柔化 3.2kHz / 10kHz 刺耳高频，贴近 RO 的圆润听感
+		var eq := AudioEffectEQ6.new()                # 柔化 3.2kHz / 10kHz 刺耳高频，让听感更圆润
 		eq.set_band_gain_db(4, -1.5)
 		eq.set_band_gain_db(5, -3.5)
 		AudioServer.add_bus_effect(idx, eq)

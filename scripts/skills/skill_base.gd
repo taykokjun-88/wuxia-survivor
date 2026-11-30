@@ -26,7 +26,7 @@ var empowered := false           # 本次出手是否催动（盈境 + 内力够
 var echo_t := -1.0
 var link_applied: Dictionary = {}   # 心法「同修」联动：已经加进 mods 的数值（重算时只补差值）
 var link_flags: Dictionary = {}     # 联动里的特殊效果：ying / neili_hit / vuln / bleed
-var free_cast := false           # 免费释放（号令天下）：不涨刀魂、不进冷却
+var free_cast := false           # 免费释放（沉海重临）：不涨刀魂、不进冷却
 
 
 func setup(world: GameWorld, skill_id: String, skill_def: Dictionary) -> void:
@@ -284,7 +284,7 @@ func shield_mult() -> float:
 	return 1.0
 
 
-## 真气爆发 / 霸刀破岳时调用（斩蛟沉海刀「号令天下」使用）
+## 真气爆发 / 霸刀破岳时调用（斩蛟沉海刀「沉海重临」使用）
 func on_burst() -> void:
 	pass
 

@@ -613,7 +613,7 @@ func mark_story_flag(flag: String) -> void:
 	_set_story_flag(flag, true)
 
 
-## 记录最近一局战况，供回村后 NPC 动态反应（Hades 式回村台词）
+## 记录最近一局战况，供回村后 NPC 动态反应（战后回村台词）
 func record_last_run(map_id: String, won: bool, killer: String, timeout: bool) -> void:
 	var st: Variant = data.get("story", {})
 	if not st is Dictionary:

@@ -18,7 +18,7 @@ static func create(skill_id: String) -> SkillBase:
 	return null
 
 
-## 撼岳惊涛掌：贯穿掌风。强化「龙战于野」：首次命中后分裂成两道小掌风。
+## 撼岳惊涛掌：贯穿掌风。强化「惊涛分浪」：首次命中后分裂成两道小掌风。
 class YuePalm extends SkillBase:
 	var _n := 0
 
@@ -192,7 +192,7 @@ class WhirlPalm extends SkillBase:
 		return true
 
 
-## 凝霜点指：定身。强化「一阳连环」：被点穴的敌人死亡时爆炸并定身周围敌人。
+## 凝霜点指：定身。强化「寒指连爆」：被点穴的敌人死亡时爆炸并定身周围敌人。
 class PointFinger extends SkillBase:
 	func fire() -> bool:
 		var reach := p("speed") * p("life")
@@ -249,7 +249,7 @@ class VajraFist extends SkillBase:
 		return true
 
 
-## 朔雪融阳掌：追踪掌印。强化「六阳回环」：掌印飞出后折返，可再次命中。
+## 朔雪融阳掌：追踪掌印。强化「融阳回环」：掌印飞出后折返，可再次命中。
 class CloudPalm extends SkillBase:
 	var _giant_t := 0.0
 
@@ -284,7 +284,7 @@ class CloudPalm extends SkillBase:
 		return true
 
 
-## 四野归元功：八方拳气（基础 8 个，催动 12 个）。强化「唯我独尊」：连发三轮，每轮偏转，形成旋转弹幕。
+## 四野归元功：八方拳气（基础 8 个，催动 12 个）。强化「八方旋元」：连发三轮，每轮偏转，形成旋转弹幕。
 class EightWaste extends SkillBase:
 	var bursts_left := 0
 	var burst_t := 0.0

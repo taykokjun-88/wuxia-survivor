@@ -437,7 +437,7 @@ func _blade_test() -> void:
 			row.append("%7.0f (%d)" % [dmg / 40.0, wk.kills])
 			_free_world(wk)
 		print("  %-8s %s" % [Data.skills[id]["name"], "  ".join(row)])
-	# 耗血刀法：朱砂饮锋刀 / 燃木 / 玄虚 / 屠龙共 4 个会耗血，耗的血也涨刀魂，且不会把自己耗死
+	# 耗血刀法：朱砂饮锋刀 / 烈焰 / 幽微 / 斩蛟共 4 个会耗血，耗的血也涨刀魂，且不会把自己耗死
 	var hp_skills := []
 	for id in Data.skills:
 		if str(Data.skills[id]["school"]) == "blade" and float(Data.skills[id].get("hp_cost", 0.0)) > 0.0:
@@ -483,9 +483,9 @@ func _blade_test() -> void:
 	wpay.soul = 0.0
 	wpay.skills["tulong_art"].free_cast = true
 	wpay.skills["tulong_art"].pay_hp()
-	_check(is_equal_approx(wpay.hp, wpay.st("max_hp")) and wpay.soul == 0.0, "免费释放（号令天下）不耗血")
+	_check(is_equal_approx(wpay.hp, wpay.st("max_hp")) and wpay.soul == 0.0, "免费释放（沉海重临）不耗血")
 	_free_world(wpay)
-	# 反两仪：抹弹幕、减伤反弹；斩蛟沉海刀：免费释放；朱砂饮锋刀：不会把自己耗死
+	# 错位双仪刀：抹弹幕、减伤反弹；斩蛟沉海刀：免费释放；朱砂饮锋刀：不会把自己耗死
 	var w3 := _blade_world(64)
 	w3.skills.clear()
 	w3.add_skill("fanliangyi")
@@ -502,9 +502,9 @@ func _blade_test() -> void:
 	w3.projs.append(shot)
 	for i in 30:
 		w3.step(DT)
-	_check(shot.life <= 0.0 or not w3.projs.has(shot), "反两仪抹去敌方弹幕")
+	_check(shot.life <= 0.0 or not w3.projs.has(shot), "错位双仪刀抹去敌方弹幕")
 	var reduced: float = fl.on_hurt(100.0)
-	_check(reduced < 100.0, "反两仪刀轮期间减伤（%.0f）" % reduced)
+	_check(reduced < 100.0, "错位双仪刀轮期间减伤（%.0f）" % reduced)
 	_free_world(w3)
 	var w4 := _blade_world(65)
 	w4.skills.clear()
@@ -514,7 +514,7 @@ func _blade_test() -> void:
 	var zc := w4.zones.size()
 	w4.neili = w4.st("max_neili")
 	w4._burst()
-	_check(w4.zones.size() > zc, "真气爆发触发斩蛟沉海刀「号令天下」")
+	_check(w4.zones.size() > zc, "真气爆发触发斩蛟沉海刀「沉海重临」")
 	_free_world(w4)
 	var w5 := _blade_world(66)
 	w5.skills.clear()
@@ -531,8 +531,8 @@ func _blade_test() -> void:
 	_free_world(w5)
 	# 武器：按稀有度选名；传说武器共 5 种（含斩蛟宝刀），每种都有独门词条
 	var legend := Gear.make("weapon.3.12345", "blade")
-	_check(["斩蛟宝刀", "裂风血饮刀", "焚岳赤焰刀", "碎星断流刀", "幽冥噬魂刀"].has(str(legend["name"])) and legend.has("unique"), "刀客传说武器在 5 种传说里（%s）" % str(legend["name"]))
-	_check(str(Gear.make("weapon.3.%d" % (5 * 7 + 0), "blade")["name"]) in ["斩蛟宝刀", "裂风血饮刀", "焚岳赤焰刀", "碎星断流刀", "幽冥噬魂刀"], "传说武器按种子取名")
+	_check(["斩蛟宝刀", "裂风噬血刀", "焚岳赤焰刀", "碎星断流刀", "幽冥噬魂刀"].has(str(legend["name"])) and legend.has("unique"), "刀客传说武器在 5 种传说里（%s）" % str(legend["name"]))
+	_check(str(Gear.make("weapon.3.%d" % (5 * 7 + 0), "blade")["name"]) in ["斩蛟宝刀", "裂风噬血刀", "焚岳赤焰刀", "碎星断流刀", "幽冥噬魂刀"], "传说武器按种子取名")
 	var okn := true
 	for sd in 40:
 		var n0 := str(Gear.make("weapon.0.%d" % (1000 + sd), "blade")["name"])
@@ -666,7 +666,7 @@ func _sword_talent_test() -> void:
 	_check(Talents.has_tree("sword") and Talents.has_tree("fist") and Talents.has_tree("blade") and Talents.has_tree("spear"), "四个职业都用新树")
 	var ts := Talents.stats_for({"sg_peak": 1, "sl_peak": 1, "sl_a_3": 2, "sg_a_1": 2}, "sword")
 	_check(absf(float(ts.get("ying_dmg", 0.0)) - 0.10) < 1e-6 and float(ts.get("burst_yang", 0.0)) == 1.0, "剑意凌霄：阳性内力 + 盈境伤害 +10%")
-	_check(absf(float(ts.get("skill:dugu:damage", 0.0)) - 0.12) < 1e-6 and absf(float(ts.get("skill:dugu:crit", 0.0)) - 0.06) < 1e-6 and absf(float(ts.get("skill:dugu:cooldown", 0.0)) - 0.08) < 1e-6 and absf(float(ts.get("crit_mult", 0.0)) - 0.06) < 1e-6, "剑魔：无迹九变剑 伤害 +12%、暴击率 +6%、冷却 −8%，暴击伤害 +6%")
+	_check(absf(float(ts.get("skill:dugu:damage", 0.0)) - 0.12) < 1e-6 and absf(float(ts.get("skill:dugu:crit", 0.0)) - 0.06) < 1e-6 and absf(float(ts.get("skill:dugu:cooldown", 0.0)) - 0.08) < 1e-6 and absf(float(ts.get("crit_mult", 0.0)) - 0.06) < 1e-6, "剑魄：无迹九变剑 伤害 +12%、暴击率 +6%、冷却 −8%，暴击伤害 +6%")
 	_check(absf(float(ts.get("skill:qingsong:damage", 0.0)) - 0.16) < 1e-6, "劲柏扎根 2 级：劲柏凌霜剑伤害 +16%")
 	var w := GameWorld.new()
 	w.rng_seed = 4
@@ -3524,7 +3524,7 @@ func _talent_skill_test() -> void:
 		w.skills.clear()
 		Build.apply_to(w, {}, {"fg_g_1": 3, "fl_a_1": ranks} if ranks > 0 else {}, {}, "fist")
 		w.add_skill("cloud_palm")
-		_check(int((w.skills["cloud_palm"] as SkillBase).p("count")) == 1 + ranks, "六阳初开 %d 级：初始 %d 个掌印" % [ranks, 1 + ranks])
+		_check(int((w.skills["cloud_palm"] as SkillBase).p("count")) == 1 + ranks, "朔雪初融 %d 级：初始 %d 个掌印" % [ranks, 1 + ranks])
 		_free_world(w)
 	# 升级「增加目标」同样加弹数；催动 +1
 	var wu := _new_world(103)
@@ -5179,7 +5179,7 @@ func _tongren_stage_test() -> void:
 	w.time = 605.0
 	w.tr_palm_t = 0.05
 	w.step(0.1)
-	_check(w.tr_phase == 3 and w.tr_palms.size() >= 1, "10 分钟演进为三阶·金阵并生成如来佛掌印预警")
+	_check(w.tr_phase == 3 and w.tr_palms.size() >= 1, "10 分钟演进为三阶·金阵并生成金阵佛掌印预警")
 	# 4. 全部 4 名 Boss 可正常生成且戒怒魔僧具备二阶段配置
 	for bid in ["tr_mini_1", "tr_mini_2", "tr_mini_3"]:
 		w._spawn_boss(bid, false)
@@ -5810,7 +5810,7 @@ func _sword_tree_test() -> void:
 	var hasz := false
 	for z in wp.zones:
 		hasz = hasz or str(z["kind"]) == "impact"
-	_check(hasz, "欲练神功·极：残影 1 秒后再刺")
+	_check(hasz, "残光留影·极：残影 1 秒后再刺")
 	_free_world(wp)
 	var wj := _sw_world({"sl_f_2": 2, "sl_f_3": 1}, "jinshe", 811)
 	var fj := _ft_foe(wj, Vector2(100, 0), 1.0e7)
@@ -5928,7 +5928,7 @@ func _blade_tree_test() -> void:
 	var boom := false
 	for pr in w8.projs:
 		boom = boom or (pr.boomerang and absf(pr.ret_mult - 0.6) < 1e-6)
-	_check(boom and absf((w8.skills["hujia_blade"] as SkillBase).hit_mult(_ft_foe(w8, Vector2(30, 0))) - 1.75) < 1e-6, "八方藏刀·极折返；落单必杀 2 级近处 ×1.75")
+	_check(boom and absf((w8.skills["hujia_blade"] as SkillBase).hit_mult(_ft_foe(w8, Vector2(30, 0))) - 1.75) < 1e-6, "寒鸦回影·极折返；落单必杀 2 级近处 ×1.75")
 	_free_world(w8)
 	var w9 := _bl_world({"bl_b_3": 2}, "ranmu_blade", 909)
 	var e9: Enemy = w9._spawn_enemy("bandit", w9.player_pos + Vector2(300, 0))
