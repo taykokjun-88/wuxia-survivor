@@ -34,7 +34,7 @@
 ```
 
 ### 3. 剑侠 · 无迹九变（专属）· 缩小状态栏 → `hud_compact_dugu.png`
-- **职业特色**：九变真传、玄黑鎏金、水墨九剑星轨、无招胜有招的宗师气韵
+- **职业特色**：九变真传、玄黑鎏金、水墨九剑星轨、剑无定式的宗师气韵
 - **Gemini Prompt**：
 ```text
 2D Chinese wuxia ARPG game UI HUD status frame, compact horizontal nameplate layout (aspect ratio ~2.3:1), isolated on pure solid white #FFFFFF background. Supreme Swordmaster "Nine Variations (九变)" legendary theme: obsidian ink-black center panel with faint calligraphic brush-stroke texture, intricate antique gold and crimson-gold constellation border shaped like nine minimalist floating sword-tips / star-orbit arcs, an empty circular ornate gold-and-ink emblem socket on the far left with subtle nine-petal halo, a sleek slender bottom groove for nine glowing star dots, clean uncluttered dark interior on the right for HP/MP bars. Museum-grade hand-painted Chinese ink-and-gold game UI asset, NO text, NO numbers, NO letters, NO health bars, NO icons inside.

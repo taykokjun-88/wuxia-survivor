@@ -22,7 +22,7 @@ Cinematic 16:9 widescreen 2D Chinese wuxia ink-wash painting anime CG illustrati
 ---
 
 ## 第 2 镜：九叶浮溪 → `sword_dugu_2.jpg`（或 `.png`）
-- **剧情对应**：山风骤起，九片竹叶飘落急流盘旋却互不相撞，剑侠并指虚划，胸中剑意贯通「无招胜有招，一念生九变」。
+- **剧情对应**：山风骤起，九片竹叶飘落急流盘旋却互不相撞，剑侠并指虚划，胸中剑意贯通「剑无定式，一念生九变」。
 - **镜头动态**：游戏内将做「微幅横移 + 放大特写」+ 溪面星光与落叶粒子。
 - **Gemini Prompt (`16:9`)**：
 ```text
