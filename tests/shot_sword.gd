@@ -79,6 +79,7 @@ func _ready() -> void:
 	await _frames(2)
 	_snap("s1_dugu_stage1")
 	w.shi = {"po_jian": 10, "po_dao": 10, "po_bian": 6, "zong": 4}
+	w.dugu_gate_passed = true
 	w.add_shi("zong", 7)
 	for i in 12:
 		w.step(DT)

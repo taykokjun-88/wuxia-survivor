@@ -53,6 +53,7 @@ func _ready() -> void:
 		_difficulty_reward_test()
 		_sword_test()
 		_dugu_test()
+		_dugu_gate_test()
 		_sword_art_test()
 		_sword_talent_test()
 		_blade_test()
@@ -631,6 +632,7 @@ func _sword_art_test() -> void:
 	_check(ResourceLoader.exists(str(Data.schools["sword"]["portrait"])), "剑侠立绘存在")
 	var w := _new_world(3, "dugu")
 	_check(w.sprite_anim != null and w.sprite_anim.anims.has("true_walk"), "无迹九变剑开局使用剑侠动画")
+	w.dugu_gate_passed = true
 	w.shi = {"zong": 36}
 	var st := w._player_anim_state()
 	_check(str(st[0]) == "true_idle", "真形态站立用 true_idle，实际 %s" % str(st[0]))
@@ -1253,9 +1255,11 @@ func _dugu_test() -> void:
 	w.shi = {"po_jian": 10, "po_dao": 10, "zong": 6}
 	_check(w.dugu_stage() == 2, "总层 26：仍是万法皆破")
 	w.shi["zong"] = 7
-	_check(w.dugu_stage() == 3 and w.dugu_true() and w.dash_sealed(), "总层 27 → 真·无迹九变剑，轻功封印")
+	w.dugu_gate_passed = true      # 破劫门槛另见 _dugu_gate_test
+	_check(w.dugu_stage() == 3 and w.dugu_true() and w.dash_sealed(), "总层 27 且已破劫 → 真·无迹九变剑，轻功封印")
 	# 升级一次 = 强化一次 = +1 层；品质只加威力，不加层数（不影响 9 / 18 / 27 门槛）
 	var wl := _new_world(70, "dugu")
+	wl.dugu_gate_passed = true
 	for lvl in 28:
 		wl.pending_levels = 1
 		var chs: Array = wl.roll_choices(3)
@@ -1283,14 +1287,14 @@ func _dugu_test() -> void:
 	wq.apply_choice(gold)
 	_check(wq.shi_total() == 7 and wq.shi_lv("po_dao") == 10 and (wq.skills["dugu"] as SwordSkills.Dugu).L("po_dao") == 10, "再来一次：加成累计 3.0，生效层数 10；无迹九变剑按生效层数结算")
 	_free_world(wq)
-	# 秘籍：只给紫 / 金品质加成，不加层数
+	# 秘籍：紫 / 金品质加成，并让所选的式 +1 层（shi_chest_gain）
 	w.shi = {"po_jian": 2}
 	var cc := w.roll_chest_choices()
 	_check(not cc.is_empty() and str(cc[0]["kind"]).begins_with("shi_") and int(cc[0]["tier"]) >= 2, "九变路线的秘籍：紫 / 金品质的式")
 	var tot0 := w.shi_total()
 	for c in cc:
 		if str(c["kind"]) == "shi_up":
-			_check(int(c["gain"]) == 0, "秘籍的升级卡不加层数")
+			_check(int(c["gain"]) == 1, "秘籍的升级卡 +1 层")
 	var up_card: Dictionary = {}
 	for c in cc:
 		if str(c["kind"]) == "shi_up":
@@ -1298,7 +1302,10 @@ func _dugu_test() -> void:
 	if not up_card.is_empty():
 		w.pending_chests = 1
 		w.apply_choice(up_card)
-		_check(w.pending_chests == 0 and w.shi_total() == tot0 and float(w.shi_bonus.get(str(up_card["id"]), 0.0)) >= 1.0, "秘籍选完：层数不变，这一式威力加成 ≥ +1")
+		_check(w.pending_chests == 0 and w.shi_total() == tot0 + 1 and float(w.shi_bonus.get(str(up_card["id"]), 0.0)) >= 1.0, "秘籍选完：层数 +1，这一式威力加成 ≥ +1")
+	w.shi = {"po_jian": 10, "po_dao": 10, "po_bian": 10, "zong": 10}
+	for c in w.roll_chest_choices():
+		_check(int(c["gain"]) == 0, "满 10 层的式：秘籍只给品质加成")
 	_free_world(w)
 
 	# ---- 叠加：穿透 + 弹射同时生效 ----
@@ -1379,6 +1386,7 @@ func _dugu_test() -> void:
 	# ---- 真·无迹九变剑：觉醒触发「剑破天下」九连闪现 → 之后近身范围群攻；真气爆发可再次触发 ----
 	var w4 := _new_world(10, "dugu")
 	w4.time = 120.0
+	w4.dugu_gate_passed = true
 	w4.shi = {"zong": 10, "po_jian": 10, "po_dao": 10, "po_bian": 6}      # 总层 36，已是真形态（直接赋值不触发觉醒）
 	_check(w4.dugu_true(), "真·无迹九变剑已觉醒")
 	var dsk: SkillBase = w4.skills["dugu"]
@@ -1456,6 +1464,7 @@ func _dugu_test() -> void:
 	for shi_set in [{"zong": 27, "po_arrow": 9}, {"zong": 27, "po_jian": 9}, {"zong": 27, "po_dao": 9}, {"zong": 27, "po_qiang": 9}]:
 		var wp := _new_world(14, "dugu")
 		wp.time = 120.0
+		wp.dugu_gate_passed = true
 		wp.shi = shi_set
 		wp.props_enabled = false
 		var tgt := wp._spawn_enemy("bandit", wp.player_pos + Vector2(100, 0))
@@ -1473,6 +1482,74 @@ func _dugu_test() -> void:
 	_check(float(dmgs[1]) > float(dmgs[0]) * 1.4, "分锋变：真形态每 3 层多一圈余波（伤害 %d → %d）" % [int(dmgs[0]), int(dmgs[1])])
 	_check(float(radii[2]) > float(radii[0]) + 40.0, "贯甲变：真形态斩击范围变大（%d → %d）" % [int(radii[0]), int(radii[2])])
 	_check(float(radii[3]) > float(radii[0]) * 1.2 and float(dmgs[3]) > float(dmgs[0]) * 1.1, "掠空变：真形态斩击范围和伤害提高")
+
+
+## T037：九变「剑心破劫」双门槛、真形态剑气斩不击退、攻速下限
+func _dugu_gate_test() -> void:
+	print("\n=== 无迹九变剑：剑心破劫 / 不击退 / 攻速下限 ===")
+	_check(int(Data.T("shi_chest_gain")) == 1 and is_equal_approx(Data.T("dugu_true_cd_min"), 0.45) and is_zero_approx(Data.T("dugu_true_knock")), "秘籍 +1 层 / 攻速下限 0.45 秒 / 剑气斩击退 0")
+	# 层数够了但没破劫：停在万法皆破
+	var w := _new_world(72, "dugu")
+	_check(is_equal_approx(w.dugu_gate_time(), 525.0), "黑风寨破劫兜底 = 末名小 Boss 8:00 + 45 秒（%.0f）" % w.dugu_gate_time())
+	w.shi = {"zong": 10, "po_jian": 10, "po_dao": 6}
+	w.add_shi("po_dao", 1)
+	_check(w.shi_total() == 27 and w.dugu_stage() == 2 and w.dugu_gate_pending() and w.sword_break_count == 0 and not w.dash_sealed(), "27 层未破劫：不觉醒，轻功可用")
+	w._spawn_boss("mini_boss_1", false)
+	w._kill(w.bosses.back())
+	_check(not w.dugu_true(), "斩第 1 名小 Boss 不破劫")
+	w._spawn_boss("mini_boss_3", false)
+	w._kill(w.bosses.back())
+	_check(w.dugu_true() and w.sword_break_count == 1 and w.dash_sealed(), "斩末名小 Boss 当场觉醒")
+	w.start_run("dugu", "tashue")
+	_check(not w.dugu_gate_passed, "新开一局：破劫状态清零")
+	_free_world(w)
+	# 兜底时间
+	var wt := _new_world(73, "dugu")
+	wt.shi = {"zong": 10, "po_jian": 10, "po_dao": 7}
+	wt.time = 524.0
+	wt.step(DT)
+	_check(not wt.dugu_true(), "兜底时间之前不破劫")
+	wt.time = 525.0
+	wt.step(DT)
+	_check(wt.dugu_true() and wt.sword_break_count == 1, "到兜底时间自动觉醒")
+	_free_world(wt)
+	# 先破劫、后凑满层数
+	var wl := _new_world(74, "dugu")
+	wl.shi = {"zong": 10, "po_jian": 10, "po_dao": 6}
+	wl.open_dugu_gate()
+	_check(not wl.dugu_true() and wl.sword_break_count == 0, "层数不够：破劫本身不觉醒")
+	wl.add_shi("po_dao", 1)
+	wl.open_dugu_gate()
+	_check(wl.dugu_true() and wl.sword_break_count == 1, "凑满 27 层照常觉醒，且只演出一次")
+	_free_world(wl)
+	# 豁免：练功房、没有小 Boss 的华山之巅
+	var wd := _new_world(75, "dugu")
+	wd.start_dojo("dugu", "tashue")
+	wd.shi = {"zong": 27}
+	_check(wd.dugu_true(), "练功房：不需要破劫")
+	wd.start_run("dugu", "tashue", "huashan")
+	wd.shi = {"zong": 27}
+	_check(wd.dugu_true(), "华山之巅（无小 Boss）：不需要破劫")
+	_free_world(wd)
+	# 真形态剑气斩（含分锋变余波、震浪变）不击退；冷却叠满也不低于下限
+	var wk := _new_world(77, "dugu")
+	wk.dugu_gate_passed = true
+	wk.props_enabled = false
+	wk.shi = {"zong": 10, "po_jian": 9, "po_zhang": 8}
+	var dk: SwordSkills.Dugu = wk.skills["dugu"]
+	var foe := wk._spawn_enemy("bandit", wk.player_pos + Vector2(90, 0))
+	foe.hp = 1e9
+	foe.max_hp = 1e9
+	wk._rebuild_grid()
+	dk.refresh()
+	dk._pulse("分锋变", 1.0)
+	_check(foe.hp < foe.max_hp and foe.knock.is_zero_approx(), "真形态剑气斩命中但不击退（击退 %s）" % str(foe.knock))
+	dk.mods["cooldown"] = 0.9
+	dk.cd = 0.0
+	dk.tick(DT)
+	_check(is_equal_approx(dk.cd, Data.T("dugu_true_cd_min")), "攻速下限：冷却叠满后出手间隔仍为 0.45 秒（%.3f）" % dk.cd)
+	_free_world(wk)
+	print("  剑心破劫 / 不击退 / 攻速下限  OK")
 
 
 func _check(cond: bool, msg: String) -> void:
@@ -1881,6 +1958,7 @@ func _plan6_test() -> void:
 	_check(is_equal_approx(wsg.soul, 15.0), "装备「刀魂增长 +50%」")
 	_free_world(wsg)
 	var wdc := _new_world(95, "dugu")
+	wdc.dugu_gate_passed = true
 	wdc.shi = {"zong": 27}
 	var dgc: SwordSkills.Dugu = wdc.skills["dugu"]
 	_check(wdc.dugu_true() and dgc.mods.has("cooldown"), "无迹九变剑真形态：冷却词条 / 天赋会生效")
@@ -2685,19 +2763,22 @@ func _town_test() -> void:
 
 func _difficulty_reward_test() -> void:
 	print("\n=== 难度奖励（局内经验 / 修为 / 装备）===")
-	# 局内经验：同样的经验珠，300% 难度多得 +150%（exp_in_run 0.75 × 2.0）
+	# 局内经验：怪物数量按倍率摊薄单颗经验珠；血量 / 速度拉高也不再给局内经验加成
 	var wa := _new_world(151)
 	var wb := _new_world(151)
-	wb.set_difficulty({"count": 3.0, "hp": 3.0, "speed": 3.0})
-	wa.exp_total = 0
-	wb.exp_total = 0
-	wa._gain_exp(100)
-	wb._gain_exp(100)
-	_check(absf(float(wb.exp_total) / float(wa.exp_total) - 2.5) < 0.05, "局内经验 ×2.5（%d vs %d）" % [wb.exp_total, wa.exp_total])
+	var wc := _new_world(151)
+	wb.set_difficulty({"count": 2.5})
+	wc.set_difficulty({"hp": 3.0, "speed": 3.0})
+	for wx: GameWorld in [wa, wb, wc]:
+		wx.exp_total = 0
+		wx._gain_exp(1000)
+	_check(absf(float(wb.exp_total) / float(wa.exp_total) - 0.4) < 0.01, "怪物数量 250%%：单颗经验珠摊薄到 40%%（%d vs %d）" % [wb.exp_total, wa.exp_total])
+	_check(wc.exp_total == wa.exp_total, "血量 / 速度拉高不加局内经验（%d vs %d）" % [wc.exp_total, wa.exp_total])
 	_free_world(wa)
 	_free_world(wb)
+	_free_world(wc)
 	# 修为：与后端同一公式
-	_check(Meta.run_exp(12000, false, false, 1.0) == 150 and Meta.run_exp(12000, false, false, 3.0) == 300, "修为 ×2（难度 3.0）")
+	_check(Meta.run_exp(12000, false, false, 1.0) == 150 and Meta.run_exp(12000, false, false, 3.0) == 330, "修为 ×2.2（难度 3.0）")
 	# 单机结算读成绩摘要里的难度
 	var old_path: String = Save.path
 	Save.path = "user://test_diff_save.json"
@@ -2707,7 +2788,7 @@ func _difficulty_reward_test() -> void:
 	var hard := base.duplicate()
 	hard["difficulty"] = {"count": 300, "hp": 300, "speed": 300}
 	var r2: Dictionary = Save.add_run_exp(hard)
-	_check(absi(int(r2["gained"]) - int(r1["gained"]) * 2) <= 1, "单机结算：难度 300%% 修为翻倍（四舍五入误差 ≤ 1）（%d → %d）" % [r1["gained"], r2["gained"]])
+	_check(absf(float(r2["gained"]) - float(r1["gained"]) * 2.2) <= 1.5, "单机结算：难度 300%% 修为 ×2.2（四舍五入误差内）（%d → %d）" % [r1["gained"], r2["gained"]])
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_diff_save.json"))
 	Save.path = old_path
 	Save.load_data()
@@ -2728,7 +2809,7 @@ func _difficulty_reward_test() -> void:
 	_check(absf(float(n_hi) - float(n_lo)) < float(n_lo) * 0.2, "掉落件数不随难度变化（%d → %d）" % [n_lo, n_hi])
 	_check(float(hi_hi) / float(n_hi) > float(hi_lo) / float(n_lo) + 0.12, "特别 / 稀有 / 传说占比更高（%.3f → %.3f）" % [float(hi_lo) / float(n_lo), float(hi_hi) / float(n_hi)])
 	_check(absf(Gear.rarity_weight(0, 3.0) - Gear.rarity_weight(0, 1.0)) < 1e-9 and Gear.rarity_weight(3, 3.0) > Gear.rarity_weight(3, 1.0) * 3.0, "普通权重不变，传说权重 ×4")
-	print("  局内经验 ×2.5 / 修为 ×2 / 稀有度权重  OK")
+	print("  局内经验按怪量摊薄 / 修为 ×2.2 / 稀有度权重  OK")
 
 
 func _difficulty_test() -> void:
@@ -5766,10 +5847,12 @@ func _sword_tree_test() -> void:
 	wd.add_shi("po_suo", 1)
 	_check(wd.shi.size() == 6, "可同时领悟 6 种变（%d）" % wd.shi.size())
 	wd.shi["zong"] = 33
-	_check(wd.dugu_true(), "总层数 33 觉醒")
+	wd.dugu_gate_passed = true
+	_check(wd.dugu_true(), "总层数 33（且已破劫）觉醒")
 	_free_world(wd)
 	var wz := _sw_world({"sl_a_5": 1, "sl_a_2": 0}, "dugu", 806)
 	wz.shi["zong"] = 27
+	wz.dugu_gate_passed = true
 	_check(wz.dugu_true() and wz.burst_left() == 1, "真·九变：觉醒后真气爆发改为冷却型")
 	wz.neili = wz.st("max_neili")
 	wz._burst()

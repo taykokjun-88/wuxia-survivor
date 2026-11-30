@@ -74,6 +74,7 @@ var _story_done: Dictionary = {}       # 本局已触发过的轻剧情台词（
 var last_attacker_name := ""           # 最近伤到主角的 Boss/敌人名（供回村动态反应）
 var sword_break_count := 0           # 统计：「剑破天下」触发次数（测试用）
 var dugu_combo_log: Array = []     # 统计：真·无迹九变剑的连击段数（测试用）
+var dugu_gate_passed := false      # 九变「剑心破劫」：已斩本关最后一名小 Boss 或过了兜底时间（本局只会从 false 变 true）
 var soul := 0.0                    # 刀魂（刀客，0~100）
 var soul_idle := 0.0
 # ---- 传说武器的独门词条（见 data gear.uniques；stats 里 u_<id> = 1 表示已装备）
@@ -671,6 +672,7 @@ func start_run(p_starter: String = "chain_fist", p_qinggong: String = "tashue", 
 	wm_boost = 0.0
 	fenfeng_hits.clear()
 	time = 0.0
+	dugu_gate_passed = false
 	kills = 0
 	exp_total = 0
 	_exp_frac = 0.0
@@ -1122,6 +1124,8 @@ func step(dt: float) -> void:
 		add_fx("text", player_pos + Vector2(0, -90), 2.0, {"text": _timeout_text(), "size": 34, "color": VERMILION})
 		player_died.emit()
 		return
+	if not dugu_gate_open() and time >= dugu_gate_time():     # 九变破劫兜底：没斩到末名小 Boss 也不会被永久锁住
+		open_dugu_gate()
 	tick_shake(dt)
 	_update_player(dt)
 	_tick_spear(dt)
@@ -2328,6 +2332,8 @@ func _kill(e: Enemy) -> void:
 	if e.is_boss and not e.is_final and not e.is_reinf:
 		chests.append(e.pos)
 		_drop_pill(e.pos + Vector2(-26, 10), "large")
+		if _is_last_mini(e.type_id):
+			open_dugu_gate()                  # 斩末名小 Boss：九变「剑心破劫」
 	if e.is_final:
 		boss_deadline = -1.0
 		over = true
@@ -3055,7 +3061,9 @@ func _update_gems(dt: float) -> void:
 
 func _gain_exp(v: int) -> void:
 	# 怪变少了，每只怪给的经验 +30%（enemy_exp_mult）；小数部分累积到下一次，不吃亏也不多给
-	_exp_frac += float(v) * (1.0 + st("exp_pct")) * (1.0 + (reward_comp - 1.0) * float(Data.difficulty["exp_in_run"])) * Data.T("enemy_exp_mult")
+	# 「怪物数量」拉高后按倍率摊薄单颗经验珠（count_exp_pow），局内升级节奏不随怪量变快；高难回报走修为 / 银两 / 掉宝
+	var count_norm := 1.0 / pow(float(difficulty["count"]), Data.T("count_exp_pow"))
+	_exp_frac += float(v) * (1.0 + st("exp_pct")) * (1.0 + (reward_comp - 1.0) * float(Data.difficulty["exp_in_run"])) * Data.T("enemy_exp_mult") * count_norm
 	var gain := int(_exp_frac)
 	_exp_frac -= float(gain)
 	exp_now += gain
@@ -3083,7 +3091,7 @@ func _update_chests() -> void:
 			var at := chests[i]
 			chests.remove_at(i)
 			Sfx.play("chest_open")
-			pending_chests += 1       # 每本秘籍都是三选一（无迹九变剑：换成「+3 层」的式）
+			pending_chests += 1       # 每本秘籍都是三选一（无迹九变剑：换成「式」卡，层数 +shi_chest_gain、紫 / 金品质）
 			continue
 		i += 1
 
@@ -4693,14 +4701,59 @@ func shi_kinds() -> int:
 	return int(Data.T("shi_kinds")) + (2 if st("t_wuxing") > 0.0 else 0)
 
 
-## 无迹九变剑形态：0 = 没走九变路线；1 = 起手（≥9 另有「破兵微步」）；2 = 万法皆破（总层 ≥ 18）；3 = 真·无迹九变剑（总层 ≥ 27）
+## 无迹九变剑形态：0 = 没走九变路线；1 = 起手（≥9 另有「破兵微步」）；2 = 万法皆破（总层 ≥ 18）；3 = 真·无迹九变剑（总层 ≥ 27 且已破劫）
 func dugu_stage() -> int:
 	if not skills.has("dugu"):
 		return 0
 	var t := shi_total()
-	if t >= shi_th(3):
+	if t >= shi_th(3) and dugu_gate_open():
 		return 3
 	return 2 if t >= shi_th(2) else 1
+
+
+## 九变「剑心破劫」是否已达成。练功房、没有小 Boss 的关卡（华山之巅）直接豁免
+func dugu_gate_open() -> bool:
+	return dugu_gate_passed or dojo_mode or (_timeline()["minis"] as Array).is_empty()
+
+
+## 破劫兜底时间：大 Boss 现身时间 × dugu_gate_ratio，且至少在末名小 Boss 现身 dugu_gate_delay 秒之后（只用于有小 Boss 的关卡）
+func dugu_gate_time() -> float:
+	var tl := _timeline()
+	var last_mini: Dictionary = (tl["minis"] as Array).back()
+	return maxf(float(tl["final"]["t"]) * Data.T("dugu_gate_ratio"), float(last_mini["t"]) + Data.T("dugu_gate_delay"))
+
+
+func _is_last_mini(id: String) -> bool:
+	var minis: Array = _timeline()["minis"]
+	return not minis.is_empty() and str((minis.back() as Dictionary)["id"]) == id
+
+
+## 破劫达成（斩末名小 Boss / 到兜底时间）：层数已经够了就当场觉醒
+func open_dugu_gate() -> void:
+	if dugu_gate_open():
+		return
+	dugu_gate_passed = true
+	if dugu_true():
+		_awaken_dugu()
+
+
+## 层数已够、还差破劫（HUD 提示用）
+func dugu_gate_pending() -> bool:
+	return skills.has("dugu") and shi_total() >= shi_th(3) and not dugu_gate_open()
+
+
+func _dugu_stage_fx(txt: String) -> void:
+	add_fx("text", player_pos + Vector2(0, -60), 2.4, {"text": txt, "size": 30, "color": VERMILION})
+	add_fx("ring", player_pos, 0.9, {"r0": 10.0, "r1": 260.0, "color": GOLD})
+	shake = maxf(shake, 8.0)
+
+
+## 觉醒真·无迹九变剑：「九变真传」演出 + 自动施展一次「剑破天下」
+func _awaken_dugu() -> void:
+	_dugu_stage_fx("九变真传")
+	Sfx.play("dugu_awaken")
+	play_anim("awaken", 0.6)
+	_trigger_sword_break(0.6, 1.0)
 
 
 ## 总层 ≥ 9：「破兵微步」
@@ -4766,6 +4819,7 @@ func add_shi(id: String, n: int) -> int:
 		return 0
 	var old_stage := dugu_stage()
 	var old_micro := dugu_micro()
+	var old_total := shi_total()
 	var old := int(shi.get(id, 0))
 	shi[id] = mini(cap, old + n)
 	if st("t_guiyi") > 0.0 and int(shi[id]) > old and skills.has("dugu"):    # 九变归一：领悟 / 提升后，下一次出剑增伤并重置冷却
@@ -4774,15 +4828,13 @@ func add_shi(id: String, n: int) -> int:
 	var stage := dugu_stage()
 	if dugu_micro() and not old_micro:
 		add_fx("text", player_pos + Vector2(0, -60), 1.8, {"text": "破兵微步", "size": 26, "color": Color("#bfe8ff")})
-	if stage > old_stage and stage >= 2:
-		var txt := "万法皆破" if stage == 2 else "九变真传"
-		add_fx("text", player_pos + Vector2(0, -60), 2.4, {"text": txt, "size": 30, "color": VERMILION})
-		add_fx("ring", player_pos, 0.9, {"r0": 10.0, "r1": 260.0, "color": GOLD})
-		shake = maxf(shake, 8.0)
+	if stage > old_stage:
 		if stage == 3:
-			Sfx.play("dugu_awaken")
-			play_anim("awaken", 0.6)
-			_trigger_sword_break(0.6, 1.0)
+			_awaken_dugu()
+		elif stage == 2:
+			_dugu_stage_fx("万法皆破")
+	if dugu_gate_pending() and old_total < shi_th(3):      # 层数先够了、还没破劫：告诉玩家差什么
+		add_fx("text", player_pos + Vector2(0, -96), 2.4, {"text": "%d 层圆满 · 斩末将破境" % shi_th(3), "size": 24, "color": GOLD})
 	return int(shi[id]) - old
 
 
@@ -4808,7 +4860,7 @@ func shi_cards(n: int, gain: int, src: String) -> Array:
 		var col := str(Data.tiers[tier]["color"])
 		if lv > 0:
 			if lv < cap or chest:
-				var g := 0 if chest else gain
+				var g := gain if lv < cap else 0          # 满层的式从秘籍里只拿品质加成
 				pool.append({"kind": "shi_up", "id": id, "gain": g, "tier": tier, "bonus": bonus, "tag": qn, "color": col, "src": src,
 					"title": ("%s Lv%d→%d" % [d["name"], lv, mini(cap, lv + g)]) if g > 0 else ("%s 品质加成" % d["name"]),
 					"desc": _shi_card_text(d, g, bonus)})

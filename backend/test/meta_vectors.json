@@ -149,14 +149,14 @@
    "won": false,
    "first": false,
    "comp": 2.0,
-   "exp": 225
+   "exp": 240
   },
   {
    "score": 20400,
    "won": true,
    "first": true,
    "comp": 3.0,
-   "exp": 790
+   "exp": 869
   },
   {
    "score": 100,

@@ -378,7 +378,7 @@ class Dugu extends SkillBase:
 			cd -= dt
 			if cd <= 0.0:
 				if _begin_true():
-					cd = Data.T("dugu_true_cd") * w.cd_mult() * maxf(0.35, 1.0 - float(mods["cooldown"]))
+					cd = maxf(Data.T("dugu_true_cd_min"), Data.T("dugu_true_cd") * w.cd_mult() * maxf(0.35, 1.0 - float(mods["cooldown"])))    # 攻速下限：冷却叠再多也不低于 dugu_true_cd_min
 					cd_total = cd
 				else:
 					cd = 0.1
@@ -521,8 +521,8 @@ class Dugu extends SkillBase:
 		w.add_fx("text", first.pos + Vector2(0, -first.radius - 34), 0.9, {"text": label, "size": 26, "color": GameWorld.VERMILION})
 		_chain_effects(first, dmg, vuln)
 
-	## 折锋变（剑势转向画面里另一名敌人）和震浪变（落点爆开），闪现与范围斩共用
-	func _chain_effects(first: Enemy, dmg: float, vuln: float) -> void:
+	## 折锋变（剑势转向画面里另一名敌人）和震浪变（落点爆开），闪现与范围斩共用；splash_knock：震浪的击退力
+	func _chain_effects(first: Enemy, dmg: float, vuln: float, splash_knock: float = 80.0) -> void:
 		if L("po_bian") > 0:
 			var seen := {first.uid: true}
 			var src := first.pos
@@ -537,7 +537,7 @@ class Dugu extends SkillBase:
 				src = nb.pos
 		if L("po_zhang") > 0:
 			var sr := 50.0 + 4.0 * L("po_zhang")
-			w.area_hit_raw(first.pos, sr, dmg * (0.35 + 0.03 * L("po_zhang")), tags(), id, 80.0, 0.0, false, true)
+			w.area_hit_raw(first.pos, sr, dmg * (0.35 + 0.03 * L("po_zhang")), tags(), id, splash_knock, 0.0, false, true)
 
 	## 平时的真·无迹九变剑：近身范围群攻（一圈剑气斩）。必破绽、必暴击；攻速快、有几率 2 / 4 / 9 连击
 	func _begin_true() -> bool:
@@ -696,13 +696,14 @@ class Dugu extends SkillBase:
 		_cut_in(w.player_pos, R * 1.25 + Data.T("dugu_cut_lv") * L("po_arrow"))
 		var vcol := _shi_vfx(label, R)
 		w.fx_slash(w.player_pos, w.facing.angle(), R * 0.8, TAU * 0.9, true)
+		var knock := Data.T("dugu_true_knock")      # 平时的剑气斩不击退（0）：怪能贴身，余波和震浪同样
 		var first: Enemy = null
 		for e in w._query(w.player_pos, R + 30.0):
 			if not e.alive or e.pos.distance_to(w.player_pos) >= R + e.radius:
 				continue
 			w.apply_vuln(e, vuln, false)
 			var to := e.pos - w.player_pos
-			w.hit_enemy(e, dmg, tags(), (to.normalized() if to.length() > 0.01 else Vector2.RIGHT) * 260.0, id, true)
+			w.hit_enemy(e, dmg, tags(), (to.normalized() if to.length() > 0.01 else Vector2.RIGHT) * knock, id, true)
 			if L("po_suo") > 0 and w.rng.randf() < (0.08 + 0.02 * L("po_suo")) * vuln_scale():
 				w.stun_enemy(e, 0.8)
 			if first == null or to.length() < (first.pos - w.player_pos).length():
@@ -710,8 +711,8 @@ class Dugu extends SkillBase:
 		# 分锋变：每 3 层多一圈余波（更大一圈，35% 伤害）
 		for i in mini(3, L("po_jian") / 3):
 			var Ri := R * (1.0 + 0.16 * (i + 1))
-			w.area_hit_raw(w.player_pos, Ri, dmg * 0.35, tags(), id, 160.0, 0.0, false, true)
+			w.area_hit_raw(w.player_pos, Ri, dmg * 0.35, tags(), id, knock, 0.0, false, true)
 			w.add_fx("ring", w.player_pos, 0.35 + 0.05 * i, {"r0": R * 0.6, "r1": Ri, "color": vcol})
 		if first != null:
 			w.add_fx("text", first.pos + Vector2(0, -first.radius - 34), 0.9, {"text": label, "size": 26, "color": vcol})
-			_chain_effects(first, dmg, vuln)
+			_chain_effects(first, dmg, vuln, knock)

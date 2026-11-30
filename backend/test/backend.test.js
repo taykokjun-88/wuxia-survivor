@@ -524,8 +524,8 @@ test('难度奖励：修为倍率 / 装备数量与稀有度随综合难度提�
   const me = reg(e, '难度君');
   const hard = { count: 300, hp: 300, speed: 300 };
   const a = submit(e, me, Object.assign(RUN({ level: 12, kills: 800, seconds: 300 }), {}));                    // 2000 分 → 25
-  const b = submit(e, me, Object.assign(RUN({ level: 12, kills: 800, seconds: 300 }), { difficulty: hard }));   // ×2 → 50
-  assert.strictEqual(a.gained, 38); assert.strictEqual(b.gained, 75); assert.strictEqual(b.comp, 3);
+  const b = submit(e, me, Object.assign(RUN({ level: 12, kills: 800, seconds: 300 }), { difficulty: hard }));   // ×2.2 → 55
+  assert.strictEqual(a.gained, 38); assert.strictEqual(b.gained, 83); assert.strictEqual(b.comp, 3);
   const bad = submit(e, me, Object.assign(RUN({ level: 12, kills: 800, seconds: 300 }), { difficulty: { count: 999, hp: 'x', speed: 155 } }));
   assert.strictEqual(bad.gained, 38, '非法的难度当 100%'); assert.strictEqual(bad.comp, 1);
   // 装备：统计 500 次通关的高稀有度占比（难度只提高稀有度，不改变件数）
