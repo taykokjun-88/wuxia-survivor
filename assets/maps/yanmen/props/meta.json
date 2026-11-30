@@ -1,0 +1,18 @@
+{
+  "beacon": {
+    "foot": 0.88,
+    "block_r": 34
+  },
+  "chevaux": {
+    "foot": 0.85,
+    "block_r": 36
+  },
+  "banner": {
+    "foot": 0.92,
+    "block_r": 18
+  },
+  "wall": {
+    "foot": 0.86,
+    "block_r": 42
+  }
+}

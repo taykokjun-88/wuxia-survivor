@@ -74,6 +74,12 @@ static func map_entry_line(school: String, map_id: String) -> String:
 				"blade": return "什么金银铜人，正好拿来试我刀锋！"
 				"spear": return "玄铁重甲竟藏于少林古刹？今日定要查个水落石出！"
 			return "佛门清净地竟成杀阵，让我双拳震碎这玄铁妖风！"
+		"yanmen":
+			match school:
+				"sword": return "风雪满雁门，箭雨滚木齐下……今日便以青锋守此雄关！"
+				"blade": return "北疆玄铁霸主？正愁没够硬的骨头磨刀！"
+				"spear": return "雁门关……先祖浴血之地！今日杨家枪重临北疆！"
+			return "烽烟起，寒风紧，护我中原山河，寸步不退！"
 	return ""
 
 
@@ -104,6 +110,10 @@ static func mini_boss_banter(school: String, boss_id: String) -> String:
 			return "银链锁魂，看你躲不躲得开！"
 		"tr_mini_3":
 			return "金刚护体，凡夫俗子安敢放肆！"
+		"ym_mini_1":
+			return "北疆铁浮屠在此，谁敢越雷池一步！"
+		"ym_mini_2":
+			return "区区中原武夫，也想破我黑狼军阵？"
 	return ""
 
 
@@ -137,6 +147,12 @@ static func final_boss_exchange(school: String, map_id: String, dugu_awakened: b
 				"blade": return ["狂徒！连我十八金银铜人都挡不住你的杀气？", "玄铁重甲又如何，一刀斩碎便是！"]
 				"spear": return ["边关杨家余孽，竟一路追查玄铁账册到了少林？！", "勾结北疆图谋不轨，今日拿你问罪！"]
 			return ["区区血肉双拳，也想撼动我玄铁金刚阵？", "邪不压正，今天就破了你这魔佛大阵！"]
+		"yanmen":
+			match school:
+				"sword": return ["孤身白衣也敢闯我北疆大营？本王给你两分钟单挑的机会！", "两分钟？足够斩断你这杆玄铁火戟！"]
+				"blade": return ["好狂的刀客！今日便让你见识北疆玄铁霸主的厉害！", "废话少说，接我霸刀破岳！"]
+				"spear": return ["杨家枪？！正好，当年没斩尽的账，今日在雁门关一并算清！", "先祖忠魂在此，今日定取你首级！"]
+			return ["赤手空拳也敢挑衅本王？且看你撑不撑得过三合！", "为守家国，双拳亦能碎山河！"]
 	return []
 
 
@@ -151,6 +167,8 @@ static func phase2_line(school: String, map_id: String) -> String:
 			return "有点意思……八门齐转，真阵方始！"
 		"tongren":
 			return "执迷不悟！金银铜三尊归位，魔佛降世！"
+		"yanmen":
+			return "全军听令！一拥而上，踏平雁门关！"
 	return ""
 
 

@@ -36,7 +36,7 @@ func _load_tex(key: String) -> Texture2D:
 	var candidates := [
 		"res://assets/ui/ult_cutin/ult_cutin_%s.jpg" % key,
 		"res://assets/ui/ult_cutin/ult_cutin_%s.png" % key,
-		"res://assets/char_select/%s.png" % ("sword" if key == "dugu" else key),
+		"res://assets/maps/taohua/portrait_th_boss.png" if key == "qianji" else ("res://assets/char_select/%s.png" % ("sword" if key == "dugu" else key)),
 	]
 	for p in candidates:
 		if ResourceLoader.exists(p):

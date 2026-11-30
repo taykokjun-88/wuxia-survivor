@@ -224,6 +224,18 @@ var max_kill_streak := 0           # 本局最高连斩数
 var kill_streak_tier := 0          # 连斩档位：0 / 1(30) / 2(80) / 3(150) / 4(300)
 var max_hit_dmg := 0.0             # 本局最高单次伤害
 var run_herbs: Dictionary = {}     # 本局自动采集的草药：{herb_id: count}
+var ym_cfg: Dictionary = {}        # 第 5 关雁门关战场机制配置
+var ym_on := false                 # 是否处于雁门关
+var ym_hazard_cd := 16.0           # 下一次战场袭击倒计时（箭雨/落石/滚木）
+var ym_hazards: Array = []         # 当前战场袭击队列（真实伤害，无视防御）
+var ym_phase2 := false             # 铁戟霸王是否已进入二阶段「全军合围」
+var ym_p2_t := 0.0                 # 二阶段已持续时间
+var ym_ally_idx := 0               # 已登场的友军数量（0..4）
+var ym_allies: Array = []          # 活跃的友军单位数组
+var ym_ally_plan: Array = []       # 4 名友军的出场排期（根据玩家门派动态补齐其余 3 职业 + 千机仙子）
+var ym_boss_vuln_bonus := 0.0      # 二阶段友军赋予大 Boss 的永久易伤加成
+var ym_array_pos := Vector2.ZERO   # 千机仙子「生门护阵」位置
+var ym_array_t := 0.0              # 千机仙子护阵剩余时间
 var burn_t := 0.0
 var break_count := 0              # 打破 Boss 罡气的次数（测试用）
 var shield := 0.0
@@ -450,6 +462,18 @@ func start_run(p_starter: String = "chain_fist", p_qinggong: String = "tashue", 
 	tr_palm_t = float(tr_cfg.get("palm_cd", 6.5))
 	tr_palms.clear()
 	tr_chains.clear()
+	ym_cfg = Data.maps[map_id].get("yanmen_siege", {})
+	ym_on = not ym_cfg.is_empty()
+	ym_hazard_cd = float(ym_cfg.get("first", 16.0))
+	ym_hazards.clear()
+	ym_phase2 = false
+	ym_p2_t = 0.0
+	ym_ally_idx = 0
+	ym_allies.clear()
+	ym_ally_plan.clear()
+	ym_boss_vuln_bonus = 0.0
+	ym_array_pos = Vector2.ZERO
+	ym_array_t = 0.0
 	dojo_mode = false
 	dojo_preset = "single"
 	dojo_hits.clear()
@@ -1019,6 +1043,7 @@ func step(dt: float) -> void:
 	_tick_bagua(dt)
 	_tick_tongren(dt)
 	_tick_qiyu(dt)
+	_tick_yanmen(dt)
 	if dojo_mode:
 		_tick_dojo(dt)
 	_spawn(dt)
@@ -1494,7 +1519,7 @@ func _spawn(dt: float) -> void:
 	var prog := clampf(time / span, 0.0, 1.3)
 	var rate := (Data.T("spawn_base") + (Data.T("spawn_peak") - Data.T("spawn_base")) * pow(prog, Data.T("spawn_pow"))) * float(difficulty["count"])
 	if boss_spawned:
-		rate = 0.0                          # 大 Boss 现身后不再刷小怪（只有 Boss 自己召唤的）
+		rate = rate * 0.60 if ym_phase2 else 0.0   # 大 Boss 现身后不再刷小怪（雁门关二阶段全军合围除外）
 	elif _boss_alive():
 		rate *= 0.5
 	spawn_acc += rate * dt
@@ -1976,54 +2001,61 @@ func _boss_radial(e: Enemy, n: int) -> void:
 		projs.append(p)
 
 
-func _hurt(amount: float) -> void:
+func _hurt(amount: float, true_dmg: bool = false) -> void:
 	if god:
 		return
-	# 闪避（游蛇巧步）与免伤（铁布衫）
-	if st("dodge_chance") > 0.0 and neili >= float(qg.get("dodge_cost", 0.0)) and rng.randf() < st("dodge_chance"):
-		neili -= float(qg.get("dodge_cost", 0.0))
-		invuln = 0.3
-		add_fx("text", player_pos + Vector2(0, -24), 0.6, {"text": "闪", "size": 24, "color": JADE})
-		return
-	if rng.randf() < block_chance():
-		invuln = 0.3
-		if school_id != "spear":                      # 杨家将的格挡有自己的棍响（见 _on_block）
-			Sfx.play("block_shield")
-		add_fx("text", player_pos + Vector2(0, -24), 0.6, {"text": "挡", "size": 24, "color": JADE})
-		_on_block()
-		return
-	if school_id == "spear":
-		add_gs(5.0)                                                    # 被近身攻击命中也攒棍势
-	var dmg := amount * bagua_taken                             # 休门减伤 30%、破阵再减 15%
-	for s: SkillBase in skills.values():
-		dmg = s.on_hurt(dmg)
-	dmg = maxf(maxf(1.0, dmg * 0.25), dmg - st("armor"))
-	if tal_dr_t > 0.0:
-		dmg *= 1.0 - tal_dr_v
-	if gourd_guard_t > 0.0:                                   # 金钟护体饮：减伤 25%
-		dmg *= 0.75
-	if tb_t > 0.0 and st("t_bumie") > 0.0:                    # 不灭：真·霸刀期间受伤 −10%/级
-		dmg *= 1.0 - 0.1 * st("t_bumie")
-	if meditating():
-		dmg *= 1.0 - minf(0.6, Data.T("meditate_reduce") + st("med_reduce"))
+	var dmg := amount
+	if not true_dmg:
+		# 闪避（游蛇巧步）与免伤（铁布衫）
+		if st("dodge_chance") > 0.0 and neili >= float(qg.get("dodge_cost", 0.0)) and rng.randf() < st("dodge_chance"):
+			neili -= float(qg.get("dodge_cost", 0.0))
+			invuln = 0.3
+			add_fx("text", player_pos + Vector2(0, -24), 0.6, {"text": "闪", "size": 24, "color": JADE})
+			return
+		if rng.randf() < block_chance():
+			invuln = 0.3
+			if school_id != "spear":                      # 杨家将的格挡有自己的棍响（见 _on_block）
+				Sfx.play("block_shield")
+			add_fx("text", player_pos + Vector2(0, -24), 0.6, {"text": "挡", "size": 24, "color": JADE})
+			_on_block()
+			return
+		if school_id == "spear":
+			add_gs(5.0)                                                    # 被近身攻击命中也攒棍势
+		dmg = amount * bagua_taken                                         # 休门减伤 30%、破阵再减 15%
+		for s: SkillBase in skills.values():
+			dmg = s.on_hurt(dmg)
+		dmg = maxf(maxf(1.0, dmg * 0.25), dmg - st("armor"))
+		if tal_dr_t > 0.0:
+			dmg *= 1.0 - tal_dr_v
+		if gourd_guard_t > 0.0:                                   # 金钟护体饮：减伤 25%
+			dmg *= 0.75
+		if tb_t > 0.0 and st("t_bumie") > 0.0:                    # 不灭：真·霸刀期间受伤 −10%/级
+			dmg *= 1.0 - 0.1 * st("t_bumie")
+		if meditating():
+			dmg *= 1.0 - minf(0.6, Data.T("meditate_reduce") + st("med_reduce"))
 	since_hit = 0.0
-	invuln = 0.6
-	if st("thorns") > 0.0:
-		area_hit_raw(player_pos, 90.0, st("thorns"), [], "thorns", 150.0)
-	if shield > 0.0 and nature() == "yang" and st("burst_yang") > 0.0:    # 阳性内力：护盾在时反弹所受伤害的 30%
-		area_hit_raw(player_pos, 100.0, dmg * Data.T("yang_reflect"), [], "reflect", 180.0)
-	if shield > 0.0:
-		var absorbed := minf(shield, dmg)
-		shield -= absorbed
-		dmg -= absorbed
+	invuln = 0.5 if true_dmg else 0.6
+	if not true_dmg:
+		if st("thorns") > 0.0:
+			area_hit_raw(player_pos, 90.0, st("thorns"), [], "thorns", 150.0)
+		if shield > 0.0 and nature() == "yang" and st("burst_yang") > 0.0:    # 阳性内力：护盾在时反弹所受伤害的 30%
+			area_hit_raw(player_pos, 100.0, dmg * Data.T("yang_reflect"), [], "reflect", 180.0)
+		if shield > 0.0:
+			var absorbed := minf(shield, dmg)
+			shield -= absorbed
+			dmg -= absorbed
 	if dmg <= 0.0:
 		return
 	if school_id == "blade":                       # 刀客：挨打更凶，每损失 1% 气血涨刀魂（单次有上限）
 		add_soul(minf(Data.T("blade_soul_hp_cap"), Data.T("blade_soul_hp") * dmg / maxf(1.0, st("max_hp")) * 100.0))
 	hp -= dmg
-	shake = 8.0
+	shake = maxf(shake, 10.0 if true_dmg else 8.0)
 	Sfx.play("player_hurt")
-	add_fx("text", player_pos + Vector2(0, -24), 0.7, {"text": "-%d" % int(dmg), "size": 22, "color": VERMILION})
+	add_fx("text", player_pos + Vector2(0, -24), 0.85 if true_dmg else 0.7, {
+		"text": ("真伤 -%d" % int(dmg)) if true_dmg else ("-%d" % int(dmg)),
+		"size": 25 if true_dmg else 22,
+		"color": Color("#ff3848") if true_dmg else VERMILION,
+	})
 	if hp <= 0.0 and not over:
 		if float(pill_fx.get("revive_hp", 0.0)) > 0.0 and not pill_revive_used:
 			pill_revive_used = true
@@ -2069,6 +2101,9 @@ func damage_enemy(e: Enemy, amount: float, knock_vec: Vector2, crit: bool = fals
 
 
 func _kill(e: Enemy) -> void:
+	if e.is_final and map_id == "yanmen" and not ym_phase2:
+		_trigger_yanmen_phase2(e)
+		return
 	Sfx.play("enemy_death")
 	e.alive = false
 	if e.is_prop:
@@ -2230,6 +2265,8 @@ func hit_enemy(e: Enemy, base: float, tags: Array, knock_vec: Vector2, sid: Stri
 			m *= 1.0 + float(sk.link_flags["ying"])
 	if e.vuln_t > 0.0:
 		m *= 1.0 + e.vuln
+	if e.is_final and ym_boss_vuln_bonus > 0.0:
+		m *= 1.0 + ym_boss_vuln_bonus
 	if ys_buff > 0.0 and ys_t > 0.0 and sid != "pixie":               # 影随身动：闪现后的下一次攻击增伤
 		m *= 1.0 + ys_buff
 		ys_buff = 0.0
@@ -3578,6 +3615,7 @@ func _draw() -> void:
 	_draw_bagua()
 	_draw_tongren()
 	_draw_qiyu()
+	_draw_yanmen()
 	_draw_zones()
 	_draw_hzones()
 	for i in gem_pos.size():
@@ -5223,3 +5261,432 @@ func _draw_qiyu() -> void:
 	draw_string_outline(tfont, pos + Vector2(-100.0, 4.0), sub, HORIZONTAL_ALIGNMENT_CENTER, 200.0, 13, 3, Color(0.05, 0.03, 0.02, 0.9))
 	draw_string(tfont, pos + Vector2(-100.0, 4.0), sub, HORIZONTAL_ALIGNMENT_CENTER, 200.0, 13, Color("#fff2cc"))
 	Depth.flat(self)
+
+
+# =====================================================================
+# 第 5 关：北疆雁门关 · 战场袭击（真实伤害）+ 铁戟霸王二阶段全军合围 + 群侠驰援
+# =====================================================================
+
+func _tick_yanmen(dt: float) -> void:
+	if not ym_on or over:
+		return
+	_tick_yanmen_hazards(dt)
+	if ym_phase2:
+		ym_p2_t += dt
+		while ym_ally_idx < ym_ally_plan.size():
+			var plan: Dictionary = ym_ally_plan[ym_ally_idx]
+			if ym_p2_t >= float(plan["t"]):
+				_spawn_yanmen_ally(ym_ally_idx)
+				ym_ally_idx += 1
+			else:
+				break
+		_tick_yanmen_allies(dt)
+	if ym_array_t > 0.0:
+		ym_array_t = maxf(0.0, ym_array_t - dt)
+		# 千机仙子生门护阵：阵内回血回内，敌兵减速
+		if player_pos.distance_to(ym_array_pos) <= 170.0:
+			hp = minf(st("max_hp"), hp + st("max_hp") * 0.025 * dt * heal_mult())
+			add_neili(10.0 * dt)
+		for e in _query(ym_array_pos, 170.0):
+			if e.alive and not e.is_prop:
+				slow_enemy(e, 0.65, 0.35)
+
+
+func _tick_yanmen_hazards(dt: float) -> void:
+	ym_hazard_cd -= dt
+	if ym_hazard_cd <= 0.0:
+		var imin := float(ym_cfg.get("interval_min", 9.0))
+		var imax := float(ym_cfg.get("interval_max", 14.0))
+		if ym_phase2:
+			imin *= 0.8
+			imax *= 0.8
+		ym_hazard_cd = rng.randf_range(imin, imax)
+		var roll := rng.randi() % 3
+		if roll == 0:
+			# 箭雨：3 个错落红圈，无视防御真实伤害
+			for i in 3:
+				var off := Vector2.ZERO if i == 0 else Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(95.0, 210.0)
+				ym_hazards.append({
+					"kind": "arrow_rain",
+					"pos": player_pos + off,
+					"r": 105.0,
+					"warn": 1.45 + float(i) * 0.25,
+					"t": 0.0,
+					"fired": false,
+					"fx_t": 0.55,
+				})
+			add_fx("text", player_pos + Vector2(0, -108), 1.3, {"text": "⚠ 城头箭雨来袭！", "size": 22, "color": Color("#ff5a4a")})
+		elif roll == 1:
+			# 落石：2 块重石坠落，高额真实伤害 + 震屏
+			for i in 2:
+				var off2 := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(30.0, 165.0)
+				ym_hazards.append({
+					"kind": "boulder",
+					"pos": player_pos + off2,
+					"r": 90.0,
+					"warn": 1.55 + float(i) * 0.3,
+					"t": 0.0,
+					"fired": false,
+					"fx_t": 0.45,
+				})
+			add_fx("text", player_pos + Vector2(0, -108), 1.3, {"text": "⚠ 关隘落石坠下！", "size": 22, "color": Color("#ff7840")})
+		else:
+			# 滚木：预警红带，随后燃火滚木碾压而过（真实伤害 + 击退）
+			var ang := rng.randf() * TAU
+			var dir := Vector2.from_angle(ang)
+			var start_p := player_pos - dir * 320.0 + Vector2(-dir.y, dir.x) * rng.randf_range(-40.0, 40.0)
+			ym_hazards.append({
+				"kind": "rolling_log",
+				"start": start_p,
+				"dir": dir,
+				"len": 640.0,
+				"hw": 46.0,
+				"warn": 1.5,
+				"roll_dur": 1.1,
+				"t": 0.0,
+				"hit_done": false,
+			})
+			add_fx("text", player_pos + Vector2(0, -108), 1.3, {"text": "⚠ 燃火滚木滚下！", "size": 22, "color": Color("#ff9038")})
+
+	var keep_h: Array = []
+	for h in ym_hazards:
+		var hd: Dictionary = h
+		var kind := str(hd["kind"])
+		hd["t"] = float(hd["t"]) + dt
+		var t := float(hd["t"])
+		var warn := float(hd["warn"])
+		if kind == "arrow_rain" or kind == "boulder":
+			if not bool(hd["fired"]):
+				if t >= warn:
+					hd["fired"] = true
+					var pos: Vector2 = hd["pos"]
+					var r: float = float(hd["r"])
+					Sfx.play("boss_slam" if kind == "boulder" else "arrow_shoot")
+					if kind == "boulder":
+						shake = maxf(shake, 10.0)
+						add_fx("ring", pos, 0.45, {"r0": 14.0, "r1": r, "color": Color("#ff6a38", 0.85)})
+					else:
+						add_fx("ring", pos, 0.4, {"r0": 20.0, "r1": r, "color": Color("#ff3a48", 0.8)})
+					if invuln <= 0.0 and player_pos.distance_to(pos) <= r + PLAYER_RADIUS * 0.7:
+						var pct := 0.22 if kind == "boulder" else 0.14
+						var floor_d := 42.0 if kind == "boulder" else 28.0
+						var td := maxf(floor_d, st("max_hp") * pct)
+						last_attacker_name = "关隘落石" if kind == "boulder" else "北疆箭雨"
+						_hurt(td, true)
+				keep_h.append(hd)
+			else:
+				hd["fx_t"] = float(hd["fx_t"]) - dt
+				if float(hd["fx_t"]) > 0.0:
+					keep_h.append(hd)
+		elif kind == "rolling_log":
+			var roll_dur := float(hd["roll_dur"])
+			if t < warn + roll_dur:
+				if t >= warn and not bool(hd["hit_done"]):
+					var frac := clampf((t - warn) / maxf(0.05, roll_dur), 0.0, 1.0)
+					var sp: Vector2 = hd["start"]
+					var dr: Vector2 = hd["dir"]
+					var cur := sp + dr * (float(hd["len"]) * frac)
+					if invuln <= 0.0 and player_pos.distance_to(cur) <= float(hd["hw"]) + PLAYER_RADIUS:
+						hd["hit_done"] = true
+						last_attacker_name = "燃火滚木"
+						var td2 := maxf(35.0, st("max_hp") * 0.18)
+						_hurt(td2, true)
+						player_pos += dr * 65.0
+				keep_h.append(hd)
+	ym_hazards = keep_h
+
+
+func _trigger_yanmen_phase2(boss: Enemy) -> void:
+	ym_phase2 = true
+	ym_p2_t = 0.0
+	ym_ally_idx = 0
+	boss.alive = true
+	boss.max_hp *= 1.65
+	boss.hp = boss.max_hp
+	boss.guard_max = boss.max_hp * Data.T("boss_guard_pct")
+	boss.guard = boss.guard_max
+	boss.defense = 0.55
+	boss.speed *= 1.12
+	boss.damage *= 1.25
+	boss.phase = 2
+	for sk_id in ["yitian_cross", "buddha_light"]:
+		if not boss.skills.has(sk_id):
+			boss.skills.append(sk_id)
+	boss_deadline = time + 180.0
+	invuln = maxf(invuln, 1.8)
+	shake = 16.0
+	Sfx.play("boss_warn")
+	add_fx("ring", boss.pos, 0.9, {"r0": 24.0, "r1": 320.0, "color": Color("#ff3020", 0.95)})
+	add_fx("text", boss.pos + Vector2(0, -110), 2.8, {"text": "★ 铁戟霸王狂怒 · 全军合围！", "size": 32, "color": Color("#ff4430")})
+	banter_emitted.emit("铁戟霸王", "好小子！单打独斗竟能逼本王至此……全军听令，一拥而上，踏平雁门！", "res://assets/maps/yanmen/portrait_ym_boss.png", Color("#ff6850"))
+	# 重新召唤两名小 Boss 参战（血量折半，方便玩家与友军合击）
+	for mid in ["ym_mini_1", "ym_mini_2"]:
+		var mb := _spawn_enemy(mid, boss.pos + Vector2.from_angle(rng.randf() * TAU) * 260.0)
+		var mdef: Dictionary = Data.enemies[mid]
+		mb.is_boss = true
+		mb.is_final = false
+		mb.boss_name = str(mdef["name"])
+		var hpm: Dictionary = _timeline().get("hp_mult", {})
+		mb.max_hp = float(mdef["hp"]) * float(hpm.get("mini", 4.5)) * 0.55 * float(difficulty["hp"]) * Data.T("mini_hp_mult")
+		mb.hp = mb.max_hp
+		mb.speed = float(mdef["speed"]) * float(difficulty["speed"]) * Data.T("enemy_speed_mult")
+		mb.damage = float(mdef["damage"])
+		mb.boss_bolts = int(mdef["bolts"])
+		mb.skills = (mdef.get("skills", []) as Array).duplicate()
+		mb.skill_gap = 2.5
+		mb.guard_max = mb.max_hp * Data.T("boss_guard_pct")
+		mb.guard = mb.guard_max
+		bosses.append(mb)
+	# 动态安排 4 名驰援友军：千机仙子 + 其余 3 个非当前职业
+	var others: Array[String] = []
+	for sc in ["spear", "fist", "blade", "sword"]:
+		if sc != school_id:
+			others.append(sc)
+	var tank_sc := "spear" if others.has("spear") else others[0]
+	others.erase(tank_sc)
+	var exec_sc := "blade" if others.has("blade") else others[-1]
+	others.erase(exec_sc)
+	var supp_sc := others[0] if not others.is_empty() else "fist"
+	ym_ally_plan = [
+		{"t": 2.0, "key": "qianji", "role": "array", "name": "千机仙子", "tag": "辅助·阵法"},
+		{"t": 12.0, "key": tank_sc, "role": "tank", "name": str(Data.schools.get(tank_sc, {}).get("name", "枪客")), "tag": "坦克·吸怪"},
+		{"t": 22.0, "key": supp_sc, "role": "support", "name": str(Data.schools.get(supp_sc, {}).get("name", "武者")), "tag": "支援·控场"},
+		{"t": 32.0, "key": exec_sc, "role": "execute", "name": str(Data.schools.get(exec_sc, {}).get("name", "刀客")), "tag": "斩杀·清怪"},
+	]
+
+
+func _spawn_yanmen_ally(idx: int) -> void:
+	var plan: Dictionary = ym_ally_plan[idx]
+	var key := str(plan["key"])
+	var role := str(plan["role"])
+	var nm := str(plan["name"])
+	var tag := str(plan["tag"])
+	var pos := player_pos + Vector2.from_angle(float(idx) * PI * 0.5 + 0.4) * 145.0
+	var col := Color("#5fe8b8")
+	var cut_title := ""
+	var cut_sub := ""
+	var quote := ""
+	var portrait := "res://assets/char_select/%s.png" % key
+	var debuff_txt := ""
+	var final_b: Enemy = null
+	for b in bosses:
+		if b.alive and b.is_final:
+			final_b = b
+			break
+	if role == "array":
+		col = Color("#6ee8c0")
+		portrait = "res://assets/maps/taohua/portrait_th_boss.png"
+		cut_title = "千机奇阵 · 生门护主！"
+		cut_sub = "千机仙子驰援 · 霸王护甲 −30%"
+		quote = "以多欺少算什么英雄？少侠且专心迎敌，奇门大阵交给我！"
+		debuff_txt = "霸王破甲：护甲减伤 −30%！"
+		if final_b != null:
+			final_b.defense = maxf(0.0, final_b.defense - 0.30)
+	elif role == "tank":
+		col = Color("#ffd866")
+		cut_title = "忠烈铁骑 · 破阵吸敌！" if key == "spear" else "金刚不动 · 镇守八方！"
+		cut_sub = "%s驰援 · 霸王攻击 −25%%" % nm
+		quote = "北疆铁骑敢欺我中原豪杰？这些杂兵，统统冲我来！"
+		debuff_txt = "霸王威压被破：攻击力 −25%！"
+		if final_b != null:
+			final_b.damage *= 0.75
+	elif role == "support":
+		col = Color("#74d8ff")
+		cut_title = "混元震岳 · 稳守后阵！" if key == "fist" else "青霜剑阵 · 控场护援！"
+		cut_sub = "%s驰援 · 霸王移速 −25%%" % nm
+		quote = "少侠莫慌，我来替你震开杂兵、稳住气脉！"
+		debuff_txt = "霸王受制：移速 −25%！"
+		if final_b != null:
+			final_b.speed *= 0.75
+	else:
+		col = Color("#ff5a36")
+		cut_title = "霸刀血月 · 斩尽群凶！" if key == "blade" else "孤锋疾影 · 斩首清场！"
+		cut_sub = "%s驰援 · 霸王永久易伤 +30%%" % nm
+		quote = "哈哈哈！正愁没仗打，残血小贼全交给我来收割！"
+		debuff_txt = "霸王破绽洞开：永久易伤 +30%！"
+		ym_boss_vuln_bonus = 0.30
+
+	ym_allies.append({
+		"key": key,
+		"role": role,
+		"name": nm,
+		"tag": tag,
+		"color": col,
+		"pos": pos,
+		"facing": 1.0,
+		"cd": 1.0,
+		"anim_t": 0.0,
+	})
+	ult_cutin_triggered.emit(key, cut_title, cut_sub, col)
+	banter_emitted.emit(nm, quote, portrait, col)
+	add_fx("ring", pos, 0.75, {"r0": 16.0, "r1": 210.0, "color": col})
+	if final_b != null and debuff_txt != "":
+		add_fx("text", final_b.pos + Vector2(0, -86), 2.2, {"text": debuff_txt, "size": 24, "color": col})
+
+
+func _tick_yanmen_allies(dt: float) -> void:
+	var dmg_base := maxf(45.0, st("max_hp") * 0.28)
+	for a in ym_allies:
+		var ad: Dictionary = a
+		ad["anim_t"] = float(ad["anim_t"]) + dt
+		ad["cd"] = float(ad["cd"]) - dt
+		var pos: Vector2 = ad["pos"]
+		var role := str(ad["role"])
+		var col: Color = ad["color"]
+		# 寻敌逻辑：优先找非大 Boss 的小怪或小 Boss，否则护在玩家身侧
+		var target: Enemy = null
+		var best_d := 520.0
+		for e in enemies:
+			if not e.alive or e.is_prop or e.is_final:
+				continue
+			var d := pos.distance_to(e.pos)
+			if role == "execute":
+				# 斩杀位优先找血量比例最低的小怪
+				var score := d * (0.4 + 0.6 * clampf(e.hp / maxf(1.0, e.max_hp), 0.0, 1.0))
+				if score < best_d:
+					best_d = score
+					target = e
+			elif d < best_d:
+				best_d = d
+				target = e
+		var dest := player_pos + Vector2(-95.0 if role == "array" else 95.0, -40.0)
+		if target != null and role != "array":
+			dest = target.pos
+		elif pos.distance_to(player_pos) > 260.0:
+			dest = player_pos + (pos - player_pos).normalized() * 130.0
+		var to_d := dest - pos
+		if to_d.length() > 36.0:
+			var spd := 215.0 if role == "execute" else 165.0
+			pos += to_d.normalized() * spd * dt
+			if absf(to_d.x) > 4.0:
+				ad["facing"] = 1.0 if to_d.x >= 0.0 else -1.0
+		ad["pos"] = pos
+
+		if float(ad["cd"]) <= 0.0:
+			if role == "array":
+				ad["cd"] = 8.0
+				ym_array_pos = player_pos
+				ym_array_t = 6.5
+				hp = minf(st("max_hp"), hp + st("max_hp") * 0.08 * heal_mult())
+				add_neili(25.0)
+				add_fx("ring", ym_array_pos, 0.65, {"r0": 20.0, "r1": 170.0, "color": col})
+				add_fx("text", pos + Vector2(0, -48), 1.2, {"text": "生门护阵！", "size": 19, "color": col})
+			elif role == "tank":
+				ad["cd"] = 4.2
+				add_fx("ring", pos, 0.55, {"r0": 18.0, "r1": 240.0, "color": col})
+				add_fx("text", pos + Vector2(0, -48), 1.1, {"text": "冲我来！", "size": 19, "color": col})
+				for e in _query(pos, 250.0):
+					if e.alive and not e.is_prop and not e.is_final:
+						var pull := (pos - e.pos).normalized() * 140.0
+						hit_enemy(e, dmg_base * 0.9, ["近战"], pull, "ally_tank")
+						slow_enemy(e, 0.55, 2.0)
+			elif role == "support":
+				ad["cd"] = 5.0
+				shield = minf(st("max_hp") * 0.6, shield + 38.0)
+				add_neili(16.0)
+				add_fx("ring", pos, 0.5, {"r0": 16.0, "r1": 190.0, "color": col})
+				add_fx("text", pos + Vector2(0, -48), 1.1, {"text": "震岳控场！", "size": 19, "color": col})
+				for e in _query(pos, 195.0):
+					if e.alive and not e.is_prop and not e.is_final:
+						e.stun = maxf(e.stun, 1.25)
+						hit_enemy(e, dmg_base * 0.85, ["控制"], (e.pos - pos).normalized() * 190.0, "ally_support")
+			elif role == "execute":
+				ad["cd"] = 2.6
+				if target != null and target.alive:
+					ad["pos"] = target.pos + Vector2(-24.0, 0.0)
+					pos = ad["pos"]
+					add_fx("ring", pos, 0.4, {"r0": 12.0, "r1": 125.0, "color": col})
+					for e in _query(pos, 125.0):
+						if e.alive and not e.is_prop and not e.is_final:
+							var exec_d := e.hp + 10.0 if (not e.is_boss and e.hp <= e.max_hp * 0.48) else dmg_base * 2.1
+							hit_enemy(e, exec_d, ["近战"], (e.pos - pos).normalized() * 130.0, "ally_exec")
+					add_fx("text", pos + Vector2(0, -48), 1.0, {"text": "斩！", "size": 21, "color": col})
+
+
+func _draw_yanmen() -> void:
+	if not ym_on:
+		return
+	var tfont: Font = ThemeDB.fallback_font
+	# 1. 千机仙子生门护阵
+	if ym_array_t > 0.0:
+		var pulse := 0.5 + 0.5 * sin(time * 5.0)
+		draw_circle(ym_array_pos, 170.0, Color(0.32, 0.92, 0.72, 0.11 + 0.05 * pulse))
+		draw_arc(ym_array_pos, 170.0, 0.0, TAU, 44, Color(0.42, 0.96, 0.78, 0.82), 3.0)
+		draw_arc(ym_array_pos, 118.0, time * 1.4, time * 1.4 + TAU * 0.75, 28, Color(0.75, 1.0, 0.88, 0.55), 2.0)
+
+	# 2. 战场袭击预警与落地表现（箭雨 / 落石 / 滚木）
+	for h in ym_hazards:
+		var hd: Dictionary = h
+		var kind := str(hd["kind"])
+		var t := float(hd["t"])
+		var warn := float(hd["warn"])
+		var prog := clampf(t / maxf(0.05, warn), 0.0, 1.0)
+		if kind == "arrow_rain" or kind == "boulder":
+			var pos: Vector2 = hd["pos"]
+			var r: float = float(hd["r"])
+			if not bool(hd["fired"]):
+				var warn_col := Color(1.0, 0.24, 0.22, 0.14 + 0.18 * prog)
+				draw_circle(pos, r, warn_col)
+				draw_arc(pos, r, 0.0, TAU, 36, Color(1.0, 0.3, 0.24, 0.92), 2.8)
+				draw_circle(pos, r * prog, Color(1.0, 0.2, 0.18, 0.20))
+				if kind == "boulder":
+					# 高空坠石阴影
+					var h_off := (1.0 - prog) * 260.0
+					draw_circle(pos + Vector2(0.0, -h_off), 24.0 + 8.0 * prog, Color(0.24, 0.20, 0.18, 0.92))
+					draw_arc(pos + Vector2(0.0, -h_off), 24.0 + 8.0 * prog, 0.0, TAU, 18, Color(1.0, 0.45, 0.2, 0.8), 2.2)
+			else:
+				var fa := clampf(float(hd["fx_t"]) / 0.5, 0.0, 1.0)
+				if kind == "arrow_rain":
+					for k in 9:
+						var ap := pos + Vector2.from_angle(float(k) * 0.72 + 0.3) * (r * (0.2 + 0.65 * float((k * 3) % 5) / 4.0))
+						draw_line(ap + Vector2(12.0, -48.0), ap, Color(0.95, 0.90, 0.82, 0.85 * fa), 2.4)
+				else:
+					draw_circle(pos, 32.0, Color(0.28, 0.24, 0.20, 0.85 * fa))
+		elif kind == "rolling_log":
+			var sp: Vector2 = hd["start"]
+			var dr: Vector2 = hd["dir"]
+			var ln: float = float(hd["len"])
+			var hw: float = float(hd["hw"])
+			var perp := Vector2(-dr.y, dr.x) * hw
+			var ep := sp + dr * ln
+			var quad := PackedVector2Array([sp - perp, ep - perp, ep + perp, sp + perp])
+			if t < warn:
+				draw_colored_polygon(quad, Color(1.0, 0.32, 0.18, 0.14 + 0.16 * prog))
+				draw_line(sp - perp, ep - perp, Color(1.0, 0.4, 0.22, 0.88), 2.4)
+				draw_line(sp + perp, ep + perp, Color(1.0, 0.4, 0.22, 0.88), 2.4)
+			else:
+				var frac := clampf((t - warn) / maxf(0.05, float(hd["roll_dur"])), 0.0, 1.0)
+				var cur := sp + dr * (ln * frac)
+				var lp := perp * 0.92
+				draw_line(cur - lp, cur + lp, Color(0.45, 0.24, 0.12, 0.96), 24.0)
+				draw_line(cur - lp, cur + lp, Color(1.0, 0.48, 0.16, 0.75), 10.0)
+
+	# 3. 活跃友军单位（千机仙子 + 三派群侠）
+	for a in ym_allies:
+		var ad: Dictionary = a
+		var pos: Vector2 = ad["pos"]
+		if not _vis(pos, 120.0):
+			continue
+		var col: Color = ad["color"]
+		var key := str(ad["key"])
+		var anim_t := float(ad["anim_t"])
+		# 脚下友军光环
+		draw_circle(pos, 26.0, Color(col, 0.22))
+		draw_arc(pos, 28.0, 0.0, TAU, 28, Color(col, 0.92), 2.6)
+		Depth.upright(self, pos)
+		var drew_sprite := false
+		if key == "qianji" and enemy_art != null and enemy_art.has("th_boss"):
+			var fi := int(anim_t * 6.0) % 4
+			enemy_art.draw_frame(self, "th_boss", fi, pos, float(ad["facing"]) < 0.0, Color(1.0, 1.0, 1.0, 0.96))
+			drew_sprite = true
+		if not drew_sprite:
+			# 友军英雄徽章绘制（简洁高辨识度，带门派光环）
+			draw_circle(pos + Vector2(0.0, -34.0), 22.0, Color(0.09, 0.08, 0.07, 0.94))
+			draw_arc(pos + Vector2(0.0, -34.0), 22.0, 0.0, TAU, 24, col, 2.8)
+			var ch := str(ad["name"]).substr(0, 1)
+			draw_string(tfont, pos + Vector2(-18.0, -25.0), ch, HORIZONTAL_ALIGNMENT_CENTER, 36.0, 22, col)
+		var lbl := "%s · %s" % [str(ad["name"]), str(ad["tag"])]
+		draw_string_outline(tfont, pos + Vector2(-85.0, -68.0), lbl, HORIZONTAL_ALIGNMENT_CENTER, 170.0, 13, 3, Color(0.04, 0.03, 0.02, 0.95))
+		draw_string(tfont, pos + Vector2(-85.0, -68.0), lbl, HORIZONTAL_ALIGNMENT_CENTER, 170.0, 13, col)
+		Depth.flat(self)
+

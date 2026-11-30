@@ -64,6 +64,10 @@ const LIST: Array = [
 		"desc": "在竹溪村药铺将随身药葫芦升至 Lv3 及以上",
 		"silver": 300, "herbs": {"chiyan_lian": 2},
 	},
+	{
+		"id": "clear_ym", "title": "血战雁门", "desc": "通关第 5 关「北疆雁门关」",
+		"silver": 500, "herbs": {"qiannian_shen": 2, "huolingzhi": 2},
+	},
 ]
 
 
@@ -83,6 +87,7 @@ static func is_done(id: String) -> bool:
 		"clear_gm": return Save.is_cleared("guangming")
 		"clear_th": return Save.is_cleared("taohua")
 		"clear_tr": return Save.is_cleared("tongren")
+		"clear_ym": return Save.is_cleared("yanmen")
 		"first_harmony": return Save.trial_stat("harmony_seen") >= 1.0
 		"dojo_dps_500": return Save.trial_stat("max_dojo_dps") >= 500.0
 		"tr_shatter_3": return Save.trial_stat("max_tr_broke") >= 3.0
