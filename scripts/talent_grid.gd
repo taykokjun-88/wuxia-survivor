@@ -4,21 +4,26 @@ extends TalentTree
 ## 巅峰在最下方居中。节点有「前置」（≥1 点 / 点满）和「层门槛」（本系其余节点已投入点数），都满足才能点。左键加点、右键减点。
 ## 数据：data/talent_trees.json（由 tools/gen_talent_trees.py 生成）；校验：Talents / 后端 Code.gs。
 
-const G_BOX_W := 404.0
-const G_HEADER := 66.0
-const G_ROW := 47.0
+const G_BOX_W := 404.0          # 三个框的总宽（保持原来的整体尺寸）
+const G_TABS_H := 54.0          # 顶部「刚 / 柔 / 灵」页签条
+const G_CARD_HEAD := 30.0       # 每张招式链卡片的标题行
+const G_ROW := 42.0             # 每一层的行高（层 1~8）
+const G_PEAK_H := 64.0          # 卡片下方的「巅峰」区
 const G_ICON := 32.0
-const G_STRIP := 52.0
-const G_ROWS := 9
+const G_STRIP := 52.0           # 最下方的「极意」条
+const G_PAD := 6.0
+const G_CGAP := 8.0
+const CHIP_H := 38.0
 
 var _tree: Dictionary = {}
 var _ji_id := ""
 var _gate_nodes: Dictionary = {}
-
+var cur_bi := 0                  # 当前页：0 / 1 / 2 = 按 _order() 的第几个系
 
 var _states: Dictionary = {}     # 节点状态缓存：判断「能不能点」要把整套加点重新校验一遍，很贵，只在加点变化时重算（原来每帧每个节点都算，天赋页会卡、音乐也被拖得不流畅）
 var _dirty := true
 var _redraw_acc := 0.0
+var _gray: Dictionary = {}       # 图标 → 灰度小图（锁定的节点用灰色，只有可点 / 已点的才有颜色）
 
 
 func _ready() -> void:
@@ -27,7 +32,7 @@ func _ready() -> void:
 	changed.connect(func() -> void: _dirty = true)
 
 
-## 动画只有穴位的呼吸光圈：每 0.1 秒重画一次就够，不必每帧
+## 动画只有可点节点的呼吸边框：每 0.1 秒重画一次就够，不必每帧
 func _process(dt: float) -> void:
 	if visible:
 		time_acc += dt
@@ -44,20 +49,26 @@ func setup(school_id: String) -> void:
 	_ji_id = str(_tree.get("ji", {}).get("id", ""))
 	_states.clear()
 	_dirty = true
+	cur_bi = 0
 	bgs.clear()
 	for b in _tree.get("branches", {}):
 		bgs[b] = _load_bg(b)
 
 
+static func grid_w() -> float:
+	return G_BOX_W * 3.0 + GAP * 2.0
+
+
+## 页面（页签 + 卡片区 + 巅峰区）的高度
 static func grid_h() -> float:
-	return G_HEADER + G_ROW * G_ROWS + 8.0
+	return G_TABS_H + 6.0 + G_CARD_HEAD + G_ROW * 8.0 + 10.0 + G_PEAK_H
 
 
 static func grid_size() -> Vector2:
-	return Vector2(G_BOX_W * 3.0 + GAP * 2.0, grid_h() + G_STRIP)
+	return Vector2(grid_w(), grid_h() + G_STRIP)
 
 
-## 三个框从左到右的顺序（默认 刚 / 柔 / 灵；剑客是 刚 / 灵 / 柔，灵系在中间）
+## 三页从左到右的顺序（默认 刚 / 柔 / 灵；剑客是 刚 / 灵 / 柔，灵系在中间）
 func _order() -> Array:
 	return _tree.get("order", ["gang", "rou", "ling"])
 
@@ -66,31 +77,49 @@ func _bi(branch: String) -> int:
 	return _order().find(branch)
 
 
-## 每个框的列数（武者 / 刀客 / 杨家将都是 4 列；剑客「灵」系 6 列）；框宽按列数分配
+func _cur_branch() -> String:
+	return str(_order()[clampi(cur_bi, 0, 2)])
+
+
+## 当前页的列数（武者 / 刀客 / 杨家将都是 4 列；剑客「灵」系 6 列）
 func _ncols(bi: int) -> int:
 	var b: String = _order()[bi]
 	return int((_tree["branches"][b]["cols"] as Array).size())
 
 
-func g_box(bi: int) -> Rect2:
-	var total := 0
-	for k in 3:
-		total += _ncols(k)
-	var avail := grid_size().x - GAP * 2.0
-	var x := 0.0
-	for k in bi:
-		x += avail * float(_ncols(k)) / float(total) + GAP
-	return Rect2(Vector2(x, 0.0), Vector2(avail * float(_ncols(bi)) / float(total), grid_h()))
+func _card_w(bi: int) -> float:
+	var n := _ncols(bi)
+	return (grid_w() - G_PAD * 2.0 - G_CGAP * float(n - 1)) / float(n)
 
 
-func g_colw(bi: int) -> float:
-	return g_box(bi).size.x / float(_ncols(bi))
+func _card_x(bi: int, ci: int) -> float:
+	return G_PAD + float(ci) * (_card_w(bi) + G_CGAP)
 
 
+func _cards_top() -> float:
+	return G_TABS_H + 6.0
+
+
+## 节点所在列的中心 x；「巅峰」（列号带 .5）放在卡片区下方正中
 func g_pos(n: Dictionary) -> Vector2:
 	var bi := _bi(str(n["branch"]))
-	var r := g_box(bi)
-	return Vector2(r.position.x + g_colw(bi) * (float(n["col"]) + 0.5), G_HEADER + G_ROW * (float(n["row"]) - 0.5) - 3.0)
+	if bool(n.get("peak", false)):
+		return Vector2(grid_w() * 0.5, _cards_top() + G_CARD_HEAD + G_ROW * 8.0 + 10.0 + G_PEAK_H * 0.5)
+	var ci := int(float(n["col"]))
+	return Vector2(_card_x(bi, ci) + _card_w(bi) * 0.5, _cards_top() + G_CARD_HEAD + G_ROW * (float(n["row"]) - 0.5))
+
+
+func g_chip(n: Dictionary) -> Rect2:
+	var c := g_pos(n)
+	var bi := _bi(str(n["branch"]))
+	var w := _card_w(bi) - 14.0
+	var h := CHIP_H
+	if bool(n.get("peak", false)):
+		w = 340.0
+		h = 46.0
+	elif bool(n.get("cap", false)):
+		h = CHIP_H + 4.0
+	return Rect2(c - Vector2(w, h) * 0.5, Vector2(w, h))
 
 
 func g_ji_pos() -> Vector2:
@@ -100,12 +129,12 @@ func g_ji_pos() -> Vector2:
 func node_at(p: Vector2) -> String:
 	if p.distance_to(g_ji_pos()) < 34.0:
 		return _ji_id
+	var b := _cur_branch()
 	for id in _all:
 		var n: Dictionary = _all[id]
-		if n["branch"] == "ji":
+		if str(n["branch"]) != b:
 			continue
-		var c := g_pos(n)
-		if absf(p.x - c.x) < minf(50.0, g_colw(_bi(str(n["branch"]))) * 0.5) and p.y > c.y - G_ICON * 0.5 - 4.0 and p.y < c.y + G_ICON * 0.5 + 16.0:
+		if g_chip(n).has_point(p):
 			return id
 	return ""
 
@@ -151,7 +180,7 @@ func info_text(id: String) -> String:
 	if id != "" and not _all.has(id):
 		id = ""
 	if id == "":
-		var lead := "点一下穴位查看效果，再点一次加点（打开下方「减点模式」可减点）。" if GameHud.touch_mode else "把鼠标移到穴位上查看。左键加点，右键减点。"
+		var lead := "点一下穴位查看效果，再点一次加点（打开下方「减点模式」可减点）。" if GameHud.touch_mode else "把鼠标移到节点上查看。左键加点，右键减点；点上方页签或按 Q / E（手柄 LB / RB）切换刚、柔、灵三页；手柄用方向键选节点，A 加点、X 减点。"
 		return lead + "每个节点要满足：①前置节点（≥1 点 / 点满，用连线表示：细线 ≥1 点、粗线 点满）；②终极需要本系其余节点共投入 25 点，巅峰需要 36 点并且至少点亮一个终极；普通节点只看前置，所以可以先专心点一条链（点到终极前一格），再去别的链凑够点数。三系容量共 150 点，满级最多 99 点，所以要取舍；点满 99 点后出现第 100 点「极意」。"
 	var n: Dictionary = _all[id]
 	var rank := int(work.get(id, 0))
@@ -193,62 +222,105 @@ func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	var bold: Font = Data.font_bold if Data.font_bold != null else font
 	var gates: Array = _tree.get("gates", [])
+	var ol := Color(0.0, 0.0, 0.0, 0.92)
+	# ---- 页签 ----
+	var tw := (grid_w() - G_PAD * 2.0 - 2.0 * G_CGAP) / 3.0
 	for bi in 3:
-		var b: String = _order()[bi]
-		var bd: Dictionary = _tree["branches"][b]
-		var col := Color(COLORS[b])
-		var rect := g_box(bi)
-		_draw_bg(rect, b, col, bi)
-		draw_rect(rect, Color(col, 0.75), false, 2.5)
-		draw_string(bold, rect.position + Vector2(14, 34), str(bd["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color(col.lightened(0.35), 1.0))
-		draw_string(font, rect.position + Vector2(54, 20), str(bd["sub"]), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 160.0, 13, Color("#e8dfc5"))
-		draw_string(font, rect.position + Vector2(54, 38), ("起手：" + str(Data.skills.get(bd["starter"], {}).get("name", ""))) if str(bd["starter"]) != "" else "无起手招式（秘籍武功）", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(col.lightened(0.4), 0.9))
-		draw_string(bold, rect.position + Vector2(rect.size.x - 112, 24), "%d / 50 点" % _branch_sum(b), HORIZONTAL_ALIGNMENT_RIGHT, 100.0, 17, Color("#fff6dc"))
-		draw_line(rect.position + Vector2(12, G_HEADER - 3), rect.position + Vector2(rect.size.x - 12, G_HEADER - 3), Color(col, 0.5), 1.5)
-		# 列名
-		var ol := Color(0.0, 0.0, 0.0, 0.92)
-		for ci in (bd["cols"] as Array).size():
-			var cw := g_colw(bi)
-			var cx := rect.position.x + cw * (ci + 0.5)
-			draw_string_outline(font, Vector2(cx - cw * 0.5, G_HEADER + 4), str(bd["cols"][ci]), HORIZONTAL_ALIGNMENT_CENTER, cw, 12, 3, ol)
-			draw_string(font, Vector2(cx - cw * 0.5, G_HEADER + 4), str(bd["cols"][ci]), HORIZONTAL_ALIGNMENT_CENTER, cw, 12, Color(col.lightened(0.45), 0.92))
-		# 层门槛线：行 r（2~7、9）上方；该行所在层的门槛
-		for r in [7, 9]:                                        # 只有终极（第 7 层）和巅峰（第 9 行）有跨链的总投入门槛
-			var tier: int = r if r < 9 else 8
-			var gy: float = G_HEADER + G_ROW * float(r - 1)
-			var okg := _branch_sum(b) >= int(gates[tier - 1])
-			draw_line(Vector2(rect.position.x + 10, gy), Vector2(rect.end.x - 10, gy), Color(col, 0.6 if okg else 0.25), 1.2)
-			draw_string_outline(font, Vector2(rect.position.x + 14, gy + 12), "≥%d" % int(gates[tier - 1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, ol)
-			draw_string(font, Vector2(rect.position.x + 14, gy + 12), "≥%d" % int(gates[tier - 1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(col.lightened(0.4), 0.98 if okg else 0.78))
-		# 前置连线
-		for id in _all:
-			var n: Dictionary = _all[id]
-			if n["branch"] != b:
-				continue
-			for rq in n.get("req", []):
-				var a: Vector2 = g_pos(_all[str(rq[0])])
-				var c := g_pos(n)
-				var have := int(work.get(str(rq[0]), 0))
-				var lit := have >= (int(_all[str(rq[0])]["max"]) if rq[1] == "full" else 1)
-				var w := 3.5 if rq[1] == "full" else 1.8
-				draw_line(a + Vector2(0, G_ICON * 0.5 + 2), c - Vector2(0, G_ICON * 0.5 + 2), Color(col.lightened(0.2) if lit else col, 0.95 if lit else 0.28), w)
-		# 巅峰与终极的汇聚线（视觉辅助，不是前置）：峰顶向本系终极各画一条淡线
-		for id in _all:
-			var n2: Dictionary = _all[id]
-			if n2["branch"] == b and bool(n2.get("peak", false)):
-				for id2 in _all:
-					if _all[id2]["branch"] == b and bool(_all[id2].get("cap", false)):
-						var lit2 := int(work.get(id2, 0)) > 0
-						draw_line(g_pos(_all[id2]) + Vector2(0, G_ICON * 0.5 + 2), g_pos(n2) - Vector2(0, G_ICON * 0.5 + 2), Color("#e8c15a", 0.65 if lit2 else 0.18), 1.2)
-		for id in _all:
-			if _all[id]["branch"] == b:
-				_draw_gnode(id, col, font, bd)
+		var tb: String = _order()[bi]
+		var tbd: Dictionary = _tree["branches"][tb]
+		var tcol := Color(COLORS[tb])
+		var tr := Rect2(Vector2(G_PAD + float(bi) * (tw + G_CGAP), 2.0), Vector2(tw, G_TABS_H - 4.0))
+		var active := bi == cur_bi
+		draw_rect(tr, Color(tcol, 0.30 if active else 0.08))
+		draw_rect(tr, Color(tcol, 0.95 if active else 0.40), false, 3.0 if active else 1.5)
+		draw_string(bold, tr.position + Vector2(14, 36), str(tbd["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color(tcol.lightened(0.4 if active else 0.15), 1.0 if active else 0.75))
+		draw_string(font, tr.position + Vector2(56, 22), str(tbd["sub"]), HORIZONTAL_ALIGNMENT_LEFT, tr.size.x - 170.0, 13, Color("#f2ead2", 1.0 if active else 0.65))
+		var starter := ("起手：" + str(Data.skills.get(tbd["starter"], {}).get("name", ""))) if str(tbd["starter"]) != "" else "无起手招式（秘籍武功）"
+		draw_string(font, tr.position + Vector2(56, 40), starter, HORIZONTAL_ALIGNMENT_LEFT, tr.size.x - 170.0, 12, Color(tcol.lightened(0.45), 0.9 if active else 0.55))
+		draw_string(bold, tr.position + Vector2(tr.size.x - 112, 26), "%d / 50 点" % _branch_sum(tb), HORIZONTAL_ALIGNMENT_RIGHT, 100.0, 17, Color("#fff6dc", 1.0 if active else 0.7))
+	# ---- 当前页 ----
+	var b: String = _cur_branch()
+	var bd: Dictionary = _tree["branches"][b]
+	var col := Color(COLORS[b])
+	var page := Rect2(Vector2(0.0, _cards_top() - 3.0), Vector2(grid_w(), grid_h() - _cards_top() + 3.0))
+	_draw_bg(page, b, col, cur_bi)
+	draw_rect(page, Color(0.02, 0.02, 0.03, 0.58))                 # 背景立绘压得更暗：节点才是主角
+	draw_rect(page, Color(col, 0.7), false, 2.5)
+	var ncol := _ncols(cur_bi)
+	var cw := _card_w(cur_bi)
+	var cs: Array = bd["col_skills"]
+	var small := cw < 240.0
+	for ci in ncol:
+		var cx := _card_x(cur_bi, ci)
+		var card := Rect2(Vector2(cx, _cards_top()), Vector2(cw, G_CARD_HEAD + G_ROW * 8.0 + 4.0))
+		draw_rect(card, Color(0.04, 0.04, 0.05, 0.80))
+		draw_rect(card, Color(col, 0.30), false, 1.5)
+		draw_rect(Rect2(card.position, Vector2(card.size.x, G_CARD_HEAD)), Color(col, 0.16))
+		var hx := cx + 8.0
+		if ci < cs.size() and str(cs[ci]) != "":
+			var stex: Texture2D = Data.icon("skills", str(cs[ci]))
+			if stex != null:
+				draw_texture_rect(stex, Rect2(Vector2(hx, _cards_top() + 3.0), Vector2(24, 24)), false)
+				hx += 28.0
+		var cname := str(bd["cols"][ci])
+		draw_string_outline(bold, Vector2(hx, _cards_top() + 21.0), cname, HORIZONTAL_ALIGNMENT_LEFT, cw - (hx - cx) - 6.0, 14, 3, ol)
+		draw_string(bold, Vector2(hx, _cards_top() + 21.0), cname, HORIZONTAL_ALIGNMENT_LEFT, cw - (hx - cx) - 6.0, 14, Color(col.lightened(0.5), 0.98))
+	# 层门槛线：终极（第 7 层）与巅峰（第 9 行）有「本系已投入点数」的总门槛
+	for r in [7, 9]:
+		var tier: int = r if r < 9 else 8
+		var okg := _branch_sum(b) >= int(gates[tier - 1])
+		var gy: float = _cards_top() + G_CARD_HEAD + G_ROW * float(r - 1) - (1.0 if r == 7 else -2.0)
+		if r == 9:
+			gy = _cards_top() + G_CARD_HEAD + G_ROW * 8.0 + 8.0
+		draw_line(Vector2(G_PAD + 2.0, gy), Vector2(grid_w() - G_PAD - 2.0, gy), Color(col, 0.65 if okg else 0.28), 1.2)
+		var gt := "终极：本系其余节点 ≥%d 点" % int(gates[tier - 1]) if r == 7 else "巅峰：本系 ≥%d 点，且至少点亮一个终极" % int(gates[tier - 1])
+		var ty := gy - 3.0 if r == 7 else gy + 16.0                       # 巅峰的说明放在分隔线下面（卡片区外）
+		draw_string_outline(font, Vector2(G_PAD + 8.0, ty), gt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, ol)
+		draw_string(font, Vector2(G_PAD + 8.0, ty), gt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(col.lightened(0.5), 0.98 if okg else 0.7))
+	# 前置连线（竖线：细 = ≥1 点，粗 = 点满）
+	for id in _all:
+		var n: Dictionary = _all[id]
+		if str(n["branch"]) != b:
+			continue
+		for rq in n.get("req", []):
+			var an: Dictionary = _all[str(rq[0])]
+			var ar := g_chip(an)
+			var cr := g_chip(n)
+			var have := int(work.get(str(rq[0]), 0))
+			var lit := have >= (int(an["max"]) if rq[1] == "full" else 1)
+			var w := 4.0 if rq[1] == "full" else 2.0
+			var a := Vector2(ar.position.x + ar.size.x * 0.5, ar.end.y)
+			var c2 := Vector2(cr.position.x + cr.size.x * 0.5, cr.position.y)
+			draw_line(a, c2, Color(col.lightened(0.25) if lit else col, 0.95 if lit else 0.30), w)
+	for id in _all:
+		if str(_all[id]["branch"]) == b:
+			_draw_gnode(id, col, font, bold)
 	_draw_gji(font, bold)
 
 
-func _draw_gnode(id: String, col: Color, font: Font, bd: Dictionary) -> void:
+func _gray_of(tex: Texture2D) -> Texture2D:
+	if _gray.has(tex):
+		return _gray[tex]
+	var img := tex.get_image()
+	if img == null:
+		return tex
+	if img.is_compressed():
+		img.decompress()
+	img.convert(Image.FORMAT_RGBA8)
+	img.resize(64, 64, Image.INTERPOLATE_LANCZOS)
+	for y in 64:
+		for x in 64:
+			var px := img.get_pixel(x, y)
+			var l := (0.299 * px.r + 0.587 * px.g + 0.114 * px.b) * 0.85
+			img.set_pixel(x, y, Color(l, l, l, px.a))
+	var gt := ImageTexture.create_from_image(img)
+	_gray[tex] = gt
+	return gt
+
+
+func _draw_gnode(id: String, col: Color, font: Font, bold: Font) -> void:
 	var n: Dictionary = _all[id]
-	var c := g_pos(n)
+	var chip := g_chip(n)
 	var st := state_of(id)
 	var rank := int(work.get(id, 0))
 	var mx := int(n["max"])
@@ -256,49 +328,201 @@ func _draw_gnode(id: String, col: Color, font: Font, bd: Dictionary) -> void:
 	var peak := bool(n.get("peak", false))
 	var gold := Color("#e8c15a")
 	var ring := gold if (cap or peak) else col
-	var rr := G_ICON * 0.5 * (1.2 if peak else 1.0)
+	var locked := st == "locked"
+	var ol := Color(0.0, 0.0, 0.0, 0.92)
+	var pulse := 0.5 + 0.5 * sin(time_acc * 3.0 + chip.position.x * 0.01)
+	# 底
+	var bg := Color(0.06, 0.06, 0.07, 0.92)
+	match st:
+		"open":
+			bg = Color(0.10, 0.10, 0.12, 0.95).lerp(col, 0.12)
+		"ranked":
+			bg = Color(0.08, 0.08, 0.09, 0.95).lerp(col, 0.26)
+		"maxed":
+			bg = Color(0.10, 0.09, 0.06, 0.95).lerp(gold, 0.22)
 	if id == hover_id:
-		draw_rect(Rect2(c - Vector2(minf(48.0, g_colw(_bi(str(n["branch"]))) * 0.5), G_ICON * 0.5 + 4.0), Vector2(minf(96.0, g_colw(_bi(str(n["branch"])))), G_ICON + 24.0)), Color(1, 1, 1, 0.12))
-	draw_circle(c, rr, Color(0.08, 0.07, 0.07, 0.94))
-	# 招式链节点用该招式的图标，通用链 / 巅峰用文字徽章
-	var tex: Texture2D = Data.icon("talents", id)          # 节点专属图标（assets/icons/talents/<节点 id>.png，Gemini 出图）；没有就回退
-	var own_icon := tex != null
-	var cs: Array = bd["col_skills"]
-	var ci := int(n["col"])
-	var sk_id: String = str(cs[ci]) if (not peak and ci < cs.size()) else ""
-	if tex == null and sk_id != "":
-		tex = Data.icon("skills", sk_id)
-	var dim := 1.0 if st != "locked" else 0.48
-	if tex != null:
-		var s := rr * (2.05 if own_icon else 1.7)
-		draw_texture_rect(tex, Rect2(c - Vector2(s, s) * 0.5, Vector2(s, s)), false, Color(1, 1, 1, dim))
-	else:
-		draw_string(font, c + Vector2(-rr, 5), "巅" if peak else ("通" if sk_id == "" else ""), HORIZONTAL_ALIGNMENT_CENTER, rr * 2.0, 15, Color(gold if peak else col.lightened(0.25), maxf(0.65, dim)))
+		bg = bg.lightened(0.12)
+	draw_rect(chip, bg)
+	if peak or cap:                                   # 终极 / 巅峰：左侧金色竖条 + 加粗边
+		draw_rect(Rect2(chip.position, Vector2(5.0, chip.size.y)), Color(gold, 0.35 if locked else 0.95))
 	match st:
 		"locked":
-			draw_arc(c, rr, 0.0, TAU, 28, Color(0.55, 0.52, 0.48, 0.8), 2.0)
+			draw_rect(chip, Color(ring, 0.35), false, 1.5)
 		"open":
-			draw_arc(c, rr, 0.0, TAU, 28, Color(ring, 0.55 + 0.35 * sin(time_acc * 3.0 + c.x)), 2.5)
+			draw_rect(chip, Color(ring, 0.55 + 0.4 * pulse), false, 2.5)
 		"ranked":
-			draw_arc(c, rr, 0.0, TAU, 28, Color(ring, 0.5), 2.5)
-			draw_arc(c, rr + 3.0, -PI * 0.5, -PI * 0.5 + TAU * float(rank) / float(mx), 28, Color("#f3ead2", 0.95), 2.5)
+			draw_rect(chip, Color(ring, 0.85), false, 2.0)
 		"maxed":
-			draw_circle(c, rr + 4.0, Color(gold, 0.22))
-			draw_arc(c, rr, 0.0, TAU, 28, gold, 3.5)
-	if cap:                                              # 终极：金色小菱形角标
-		var d := c + Vector2(rr * 0.85, -rr * 0.85)
-		draw_colored_polygon(PackedVector2Array([d + Vector2(0, -5), d + Vector2(5, 0), d + Vector2(0, 5), d + Vector2(-5, 0)]), gold)
-	var name_col := Color("#ffffff") if st == "ranked" or st == "maxed" else (Color("#f7eed8") if st == "open" else Color("#cfc7b4"))
-	var ol := Color(0.0, 0.0, 0.0, 0.92)
-	var lw := minf(100.0, g_colw(_bi(str(n["branch"]))))
-	draw_string_outline(font, c + Vector2(-lw * 0.5, G_ICON * 0.5 + 11.0), str(n["name"]), HORIZONTAL_ALIGNMENT_CENTER, lw, 12, 3, ol)
-	draw_string(font, c + Vector2(-lw * 0.5, G_ICON * 0.5 + 11.0), str(n["name"]), HORIZONTAL_ALIGNMENT_CENTER, lw, 12, name_col)
-	var rtxt := "%d/%d" % [rank, mx] if mx > 1 else ("●" if rank > 0 else "")
-	if rtxt != "":
-		draw_string_outline(font, c + Vector2(rr - 8.0, rr + 1.0), rtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, ol)
-		draw_string(font, c + Vector2(rr - 8.0, rr + 1.0), rtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#ffffff") if rank > 0 else Color("#e6dec8"))
+			draw_rect(chip.grow(2.0), Color(gold, 0.25), false, 3.0)
+			draw_rect(chip, gold, false, 2.5)
+	# 图标：优先节点专属图标；锁定的用灰度图（颜色只留给可点 / 已点的节点）
+	var isz := chip.size.y - 6.0
+	var ir := Rect2(chip.position + Vector2(8.0 if (cap or peak) else 4.0, 3.0), Vector2(isz, isz))
+	var tex: Texture2D = Data.icon("talents", id)
+	if tex == null:
+		var cs: Array = _tree["branches"][n["branch"]]["col_skills"]
+		var ci := int(float(n["col"]))
+		if not peak and ci < cs.size() and str(cs[ci]) != "":
+			tex = Data.icon("skills", str(cs[ci]))
+	if tex != null:
+		if locked:
+			draw_texture_rect(_gray_of(tex), ir, false, Color(1, 1, 1, 0.7))
+		else:
+			draw_texture_rect(tex, ir, false, Color(1, 1, 1, 1.0))
+	else:
+		draw_string(bold, ir.position + Vector2(0, isz * 0.7), "巅" if peak else "通", HORIZONTAL_ALIGNMENT_CENTER, isz, 16, Color(gold if peak else col.lightened(0.25), 0.9))
+	# 名字
+	var small := _card_w(_bi(str(n["branch"]))) < 240.0
+	var fs := 15 if peak else (12 if small else 13)
+	var tx := ir.end.x + 6.0
+	var name_col := Color("#ffffff") if (st == "ranked" or st == "maxed") else (Color("#f7eed8") if st == "open" else Color("#8f897c"))
+	var pip_w := float(mini(mx, 5)) * 8.0 + 4.0 if mx > 1 else 14.0
+	var name_w := chip.end.x - tx - pip_w - 8.0
+	draw_string_outline(font, Vector2(tx, chip.position.y + chip.size.y * 0.5 + float(fs) * 0.36), str(n["name"]), HORIZONTAL_ALIGNMENT_LEFT, name_w, fs, 3, ol)
+	draw_string(font, Vector2(tx, chip.position.y + chip.size.y * 0.5 + float(fs) * 0.36), str(n["name"]), HORIZONTAL_ALIGNMENT_LEFT, name_w, fs, name_col)
+	if cap or peak:                                    # 角标：终极 / 巅峰
+		draw_string_outline(font, Vector2(tx, chip.position.y + 11.0), "巅峰" if peak else "终极", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, 3, ol)
+		draw_string(font, Vector2(tx, chip.position.y + 11.0), "巅峰" if peak else "终极", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(gold, 0.55 if locked else 1.0))
+	# 点数：一格一点（最多 5 格），已点的填色；单点节点用一个圆点
+	var px0 := chip.end.x - pip_w - 2.0
+	var py0 := chip.position.y + chip.size.y * 0.5
+	if mx > 1:
+		for k in mini(mx, 5):
+			var pr := Rect2(Vector2(px0 + float(k) * 8.0, py0 - 5.0), Vector2(6.0, 10.0))
+			draw_rect(pr, Color(ring, 0.95) if k < rank else Color(0.2, 0.2, 0.22, 0.9))
+			draw_rect(pr, Color(0, 0, 0, 0.7), false, 1.0)
+	else:
+		draw_circle(Vector2(px0 + 7.0, py0), 5.0, Color(ring, 0.95) if rank > 0 else Color(0.2, 0.2, 0.22, 0.9))
+		draw_arc(Vector2(px0 + 7.0, py0), 5.0, 0.0, TAU, 14, Color(0, 0, 0, 0.7), 1.0)
 	if id == hover_id:
-		draw_arc(c, rr + 6.0, 0.0, TAU, 28, Color("#fff6dc", 0.95), 2.0)
+		draw_rect(chip.grow(3.0), Color("#fff6dc", 0.95), false, 2.0)
+
+
+# ---------------------------------------------------------------------
+# 翻页 / 键盘 / 手柄
+# ---------------------------------------------------------------------
+
+func set_page(bi: int) -> void:
+	bi = clampi(bi, 0, 2)
+	if bi == cur_bi:
+		return
+	cur_bi = bi
+	hover_id = ""
+	hovered.emit("")
+	queue_redraw()
+
+
+func _gui_input(ev: InputEvent) -> void:
+	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT and ev.position.y < G_TABS_H:
+		var tw := (grid_w() - G_PAD * 2.0 - 2.0 * G_CGAP) / 3.0
+		set_page(int((ev.position.x - G_PAD) / (tw + G_CGAP)))
+		accept_event()
+		return
+	super._gui_input(ev)
+
+
+func _unhandled_input(ev: InputEvent) -> void:
+	if not is_visible_in_tree() or _tree.is_empty():
+		return
+	if ev is InputEventKey and ev.pressed and not ev.echo:
+		match ev.keycode:
+			KEY_Q:
+				set_page(cur_bi - 1)
+			KEY_E:
+				set_page(cur_bi + 1)
+			KEY_BACKSPACE:
+				_pad_change(false)
+			_:
+				return
+		get_viewport().set_input_as_handled()
+	elif ev is InputEventJoypadButton and ev.pressed:
+		match ev.button_index:
+			JOY_BUTTON_LEFT_SHOULDER:
+				set_page(cur_bi - 1)
+			JOY_BUTTON_RIGHT_SHOULDER:
+				set_page(cur_bi + 1)
+			JOY_BUTTON_A:
+				_pad_change(true)
+			JOY_BUTTON_X:
+				_pad_change(false)
+			JOY_BUTTON_DPAD_LEFT:
+				_cursor_move(Vector2.LEFT)
+			JOY_BUTTON_DPAD_RIGHT:
+				_cursor_move(Vector2.RIGHT)
+			JOY_BUTTON_DPAD_UP:
+				_cursor_move(Vector2.UP)
+			JOY_BUTTON_DPAD_DOWN:
+				_cursor_move(Vector2.DOWN)
+			_:
+				return
+		get_viewport().set_input_as_handled()
+	elif ev.is_action_pressed("ui_left"):
+		_cursor_move(Vector2.LEFT)
+		get_viewport().set_input_as_handled()
+	elif ev.is_action_pressed("ui_right"):
+		_cursor_move(Vector2.RIGHT)
+		get_viewport().set_input_as_handled()
+	elif ev.is_action_pressed("ui_up"):
+		_cursor_move(Vector2.UP)
+		get_viewport().set_input_as_handled()
+	elif ev.is_action_pressed("ui_down"):
+		_cursor_move(Vector2.DOWN)
+		get_viewport().set_input_as_handled()
+	elif ev.is_action_pressed("ui_accept") and hover_id != "":
+		_pad_change(true)
+		get_viewport().set_input_as_handled()
+
+
+## 手柄 / 键盘光标：往方向键的方向找最近的节点（当前页）
+func _cursor_move(d: Vector2) -> void:
+	var b := _cur_branch()
+	var cur := Vector2.ZERO
+	var have_cur := hover_id != "" and _all.has(hover_id) and str(_all[hover_id]["branch"]) == b
+	if have_cur:
+		cur = g_pos(_all[hover_id])
+	var best := ""
+	var best_s := 1e9
+	for id in _all:
+		var n: Dictionary = _all[id]
+		if str(n["branch"]) != b or (have_cur and id == hover_id):
+			continue
+		var v := g_pos(n) - cur
+		if not have_cur:
+			# 第一次：落在第一列最上面的节点
+			var sc0 := float(n["row"]) * 100.0 + float(n["col"])
+			if sc0 < best_s:
+				best_s = sc0
+				best = id
+			continue
+		var par := v.dot(d)
+		if par <= 1.0:
+			continue
+		var perp := absf(v.dot(Vector2(-d.y, d.x)))
+		var sc := par + perp * 2.2
+		if sc < best_s:
+			best_s = sc
+			best = id
+	if best != "":
+		hover_id = best
+		hovered.emit(best)
+		queue_redraw()
+
+
+func _pad_change(add: bool) -> void:
+	var id := hover_id
+	if id == "" or not _all.has(id):
+		return
+	if add and Talents.can_add(work, id, level):
+		work[id] = int(work.get(id, 0)) + 1
+	elif not add and Talents.can_remove(work, id, level):
+		work[id] = int(work[id]) - 1
+		if int(work[id]) == 0:
+			work.erase(id)
+	else:
+		return
+	changed.emit()
+	queue_redraw()
+
 
 
 func _draw_gji(font: Font, bold: Font) -> void:

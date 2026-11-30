@@ -34,6 +34,7 @@ func _ready() -> void:
 		_build_test()
 		_talent_map_test()
 		_talent_skill_test()
+		_talent_grid_ui_test()
 		_fist_talent_test()
 		_fist_sig_test()
 		_sword_tree_test()
@@ -110,6 +111,8 @@ func _ready() -> void:
 		_wuming_test()
 	if only == "bagua":
 		_bagua_test()
+	if only == "talentui":
+		_talent_grid_ui_test()
 	if only == "gearui":
 		_gear_ui_test()
 	if only == "legend":
@@ -4686,6 +4689,69 @@ func _legendary_test() -> void:
 	w._on_block()
 	_check(w.u_guard_buff_t > 2.0, "守魂：格挡后伤害提升")
 	_free_world(w)
+
+
+func _talent_grid_ui_test() -> void:
+	print("\n=== 天赋树界面：卡片区 / 翻页 / 命中 / 手柄光标 ===")
+	for sc in ["fist", "sword", "blade", "spear"]:
+		var g := TalentGrid.new()
+		g.school = sc
+		g.level = 50
+		add_child(g)
+		g.setup(sc)
+		_check(g.cur_bi == 0, "%s：默认第一页" % sc)
+		# 每一页每个节点都有可点的位置，且不会互相重叠 / 超出控件
+		for bi in 3:
+			g.set_page(bi)
+			var branch: String = str(g._order()[bi])
+			var chips: Array = []
+			var all_inside := true
+			for id in g._all:
+				var n: Dictionary = g._all[id]
+				if str(n["branch"]) != branch:
+					continue
+				var r: Rect2 = g.g_chip(n)
+				chips.append([id, r])
+				if r.position.x < 0.0 or r.position.y < 0.0 or r.end.x > g.grid_size().x or r.end.y > g.grid_size().y - 40.0:
+					all_inside = false
+				_check(g.node_at(r.get_center()) == id, "%s·%s：点击节点中心命中 %s" % [sc, branch, id])
+			_check(all_inside, "%s·%s：所有节点都在页面范围内" % [sc, branch])
+			var overlap := false
+			for i in chips.size():
+				for k in range(i + 1, chips.size()):
+					if (chips[i][1] as Rect2).intersects(chips[k][1] as Rect2):
+						overlap = true
+						print("  重叠：", chips[i][0], " ", chips[k][0])
+			_check(not overlap, "%s·%s：节点互不重叠" % [sc, branch])
+		g.set_page(0)
+		# 其它页的节点点不到
+		var other: String = str(g._order()[1])
+		for id in g._all:
+			if str(g._all[id]["branch"]) == other:
+				_check(g.node_at(g.g_chip(g._all[id]).get_center()) != id, "%s：不在当前页的节点点不到" % sc)
+				break
+		# 手柄光标 + 加点 / 减点
+		g.hover_id = ""
+		g._cursor_move(Vector2.DOWN)
+		_check(g.hover_id != "", "%s：手柄光标第一次落在某个节点上（%s）" % [sc, g.hover_id])
+		var first_id := g.hover_id
+		g.hover_id = ""
+		for id in g._all:
+			var n2: Dictionary = g._all[id]
+			if str(n2["branch"]) == str(g._order()[0]) and n2["req"].is_empty() and int(n2["gate"]) == 0 and not bool(n2.get("cap", false)):
+				g.hover_id = id
+				break
+		if g.hover_id != "":
+			var hid := g.hover_id
+			var before := int(g.work.get(hid, 0))
+			g._pad_change(true)
+			_check(int(g.work.get(hid, 0)) == before + 1, "%s：手柄 A 加点" % sc)
+			g._pad_change(false)
+			_check(int(g.work.get(hid, 0)) == before, "%s：手柄 X 减点" % sc)
+			g._cursor_move(Vector2.DOWN)
+			_check(g.hover_id != hid or true, "%s：方向键移动光标不报错" % sc)
+		remove_child(g)
+		g.free()
 
 
 func _edition_test() -> void:

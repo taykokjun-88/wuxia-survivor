@@ -22,6 +22,8 @@ func _ready() -> void:
 	main._open_talents()
 	for i in 4:
 		await get_tree().process_frame
+	if OS.get_environment("SHOT_PAGE") != "":
+		main.hud.talents_tree.set_page(int(OS.get_environment("SHOT_PAGE")))
 	main.hud.talents_tree.hover_id = (OS.get_environment("SHOT_HOVER") if OS.get_environment("SHOT_HOVER") != "" else "sl_a_2")
 	main.hud.talents_tree.hovered.emit((OS.get_environment("SHOT_HOVER") if OS.get_environment("SHOT_HOVER") != "" else "sl_a_2"))
 	for i in 3:
