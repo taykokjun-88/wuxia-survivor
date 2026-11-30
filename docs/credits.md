@@ -1,43 +1,46 @@
 # 素材来源与致谢
 
-## 背景音乐（assets/bgm，原始 mp3 在 Google Drive 的 bgm 文件夹；游戏里用的是转成 ogg 的版本）
-| 场景 | 曲目 | 作者 / 来源 |
-|---|---|---|
-| 登录界面 | Imperial China Cinematic | （请补充作者与许可） |
-| 小镇 | Guzheng City | （请补充作者与许可） |
-| 黑风寨 | Asian Drums | Kevin MacLeod (incompetech.com)，CC BY 4.0 |
-| 光明顶 | Wuxia 3 | PeriTune (peritune.com)，CC BY 4.0（可商用，署名任意；若将来收费发售需对音频加密打包） |
-| 桃花岛 | Eastern Thought | Kevin MacLeod (incompetech.com)，CC BY 4.0（必须署名） |
-| 小 Boss | Boss Fight | Alexander Nakarada |
-| 大 Boss | Dragon Slayer | Makai Symphony |
+> 游戏内致谢页的内容来自 `data/credits.json`，本文与它保持一致；音频逐文件清单见 [`audio_audit_report.md`](audio_audit_report.md)（由 `tools/audit_audio.py` 生成）。2026-12-01 更新。
 
-> 使用前请核对每首曲子的许可证（很多免费曲目要求署名，如 CC BY）。朋友间非商业试玩通常没问题，但署名要求要遵守。
+## 背景音乐（assets/bgm，游戏里用的是 ogg 版本）
+全部按 CC BY 4.0（https://creativecommons.org/licenses/by/4.0/）登记，需署名。
+
+| 场景 | 文件 | 曲目 | 作者 / 来源 |
+|---|---|---|---|
+| 登录界面 | `login.ogg` | Imperial China Cinematic | Shane Ivers (https://www.silvermansound.com) |
+| 小镇 | `town.ogg` | Guzheng City | Kevin MacLeod (https://incompetech.com) |
+| 黑风寨 | `black_wind.ogg` | Asian Drums | Kevin MacLeod |
+| 赤焰巅 | `guangming.ogg` | Wuxia3 | PeriTune (https://peritune.com) —— 见下方「待落实」 |
+| 海棠屿 | `taohua.ogg` | Eastern Thought | Kevin MacLeod |
+| 少林古刹（十八金银铜阵） | `tongren.ogg` | Wuxia2 | PeriTune |
+| 北疆雁门关 | `yanmen.ogg` | Wuxia | PeriTune |
+| 华山之巅 | `huashan.ogg` | The Fall Of Heroes | Shane Ivers |
+| 小 Boss | `boss.ogg` | Boss Fight | Alexander Nakarada (https://creatorchords.com) |
+| 大 Boss | `final_boss.ogg` | The Great Battle | Alexander Nakarada |
+
+**待落实（赤焰巅曲）**：老板 2026-11-30 告知已换曲，但仓库里的 `guangming.ogg` 自 11-22 接入后没有改动过。11-22 的查证记录写「署名任意；若将来收费发售需对音频加密打包」，而现在的导出预设没有开启加密。换曲后更新本表、`data/credits.json` 和审计脚本。
+
+## 音效（assets/sfx，共 123 个）
+| 数量 | 来源 | 许可 |
+|---:|---|---|
+| 116 | 项目作者使用 AI 工具生成（Google Gemini），经 `tools/process_sfx_v2.py` 裁尾与响度处理 | AI 生成内容 |
+| 6 | Kenney — RPG Audio (https://kenney.nl)：脚步声与选卡翻页 | CC0 1.0 |
+| 1 | 项目原创程序合成：回血玉磬音 `pickup_heal.wav` | 原创 |
+
+早期的 freesound 采样（含 CC BY-NC 来源）已全部移除，`tools/audit_audio.py` 发现 NC 文件会让测试失败。AI 音效平台的商用条款收费发售前需再确认；音效还没有人耳听验收。
 
 ## 字体
-- 霞鹜文楷（LXGW WenKai），SIL OFL，见 `assets/fonts/OFL.txt`。
+- 霞鹜文楷（LXGW WenKai），SIL Open Font License 1.1（字库已裁剪，许可全文见 `assets/fonts/OFL.txt`）。裁剪版属修改版，对外展示的字体主名是否受 Reserved Font Name 限制，待核实。
 
-## 美术
-- 像素精灵、立绘、封面、结算插画、图标、特效、建筑：由项目作者用 AI 绘图工具制作。
+## 美术与 AI
+- 像素精灵、立绘、封面、结算插画、图标、特效、建筑：由项目作者使用 AI 工具生成（Google Gemini）。
+- 游戏内部分文字由 AI 参与撰写（Claude），并经作者修改。
+- Steam 上架时的 AI 内容申报依据是公司仓库的 AI 内容登记表。
 
-## 音效（assets/sfx，由 `tools/build_sfx_real.py` 裁切 / 变调 / 叠加 / 统一响度）
-以下均为 CC0，另有一项 CC-BY（需署名）。采样来自 freesound.org 与 kenney.nl。
-- **qubodup**（Iwan Gabovitch）：Free Whoosh Sound Pack（CC0）— 剑 / 刀 / 掌的挥动声。
-- **qubodup & Slave2theLight**：Sword Slash Attack（**CC-BY 3.0**，署名）— 刀客「血刀经」、`bl_blood`。
-- **Qvantor**：Cinematic Booms Trailer Hits、Success / Level Up / Reward Sounds（CC0）— 冲击、锣鸣、升级、通关。
-- **Kenney**：Impact Sounds、UI Audio（CC0）— 命中、破甲、界面点击。
-- **CastIronCarousel**：Punches（CC0）— 拳击命中。
-- **GammaGool**（Powerful Slice）、**Bertsz**（Rock destroy）、**Vrymaa**（Sword Unsheathe）、**Kinoton**（Whoosh #1）、
-  **nanliu_music**（古筝单音）、**Jagadamba**（锣）、**Sadiquecat**（C5 chime）、**michorvath**（Anvil Hit 2）、
-  **steprock**（Treasure Chest Open）、**LiamG_SFX**（Arrow Fly-by）、**JohnBuhr**（Sword Clash）、**AardsReal**（Basic Metal Clang）、
-  **Kane53126**（Body Thud）、**courtneyeck**（Falling body）— 均为 CC0。
-- 原始文件放在作者的云端硬盘 `sfx_raw`（不进仓库）；重新生成：`python3 tools/build_sfx_real.py <原始采样目录>`。
-- **Kenney**：RPG Audio（CC0）— 脚步声、翻页（升级选卡）。
+## 引擎
+- Godot Engine (godotengine.org/license)，MIT License。Copyright (c) 2014-present Godot Engine contributors; Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
 
-
----
-## 查证结果（2026-11-22，由 Gemini 按官方页面核对；我没有独立复核）
-**背景音乐**：登录曲 = Imperial China Cinematic，Shane Ivers（Silverman Sound），CC BY 4.0；小镇曲 = Guzheng City，Kevin MacLeod，CC BY 4.0；黑风寨 = Asian Drums，桃花岛 = Eastern Thought（均 Kevin MacLeod，CC BY 4.0）；光明顶 = Wuxia 3，PeriTune（署名任意；若将来收费发售需加密打包）；小 Boss = Boss Fight，Alexander Nakarada，CC BY 4.0；大 Boss = Dragon Slayer，Makai Symphony（官网自定义条款，第三方站标 CC BY-SA 3.0，禁止单独再分发音乐）。
-**音效风险（需关注）**：LiamG_SFX 全部 CC BY-NC 4.0；Vrymaa、Jagadamba 含 CC BY-NC 4.0；CastIronCarousel 混合 CC0 / CC BY 3.0。**现在是朋友间免费试玩，NC 可以；若将来商业化，必须替换或逐条核对具体采样。** Kenney 的包请以下载包内 license.txt 为准（Gemini 查不到官网）。
-**字体**：霞鹜文楷裁剪后分发须保留 OFL.txt 全文；裁剪版属修改版，不得用 `霞鹜` / `LXGW` 作为对外展示的字体主名（待核实 Reserved Font Name 条款）。
-**引擎**：Godot，MIT，致谢页写明即可。
-**AI 生成内容**：Google 条款不主张生成内容所有权，允许免费分发 / 商用；不强制标注，但不得欺骗性冒充纯人工创作，致谢页已注明。
+## 查证记录
+- 背景音乐中登录、小镇、黑风寨、赤焰巅、海棠屿、小 Boss 六首的署名与条款：2026-11-22 由 Gemini 按官方页面核对，**没有独立复核**。
+- 其余四首（第 4~6 关与现在的大 Boss 曲）：按 2026-11-29 接入时的登记，仓库里没有单独的查证记录。
+- 2026-12-01 更新本文时**没有联网核对**任何条款。收费发售前应逐首上官网核对并截图存档。

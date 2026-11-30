@@ -5,7 +5,8 @@
   1. 每个文件都必须在下方 MANIFEST 中登记来源与许可（未登记直接报错）；
   2. 存在 CC BY-NC（FORBIDDEN-NC）一律报错；
   3. 存在待确认商用授权的曲目（WARN-Commercial）默认给出告警；加 --strict（V1.0 出口门禁）时报错；
-  4. 可加 --write-report 生成 docs/audio_audit_report.md。
+  4. 可加 --write-report 生成 docs/audio_audit_report.md
+     （数量、体积、结论全部按扫描结果算出；BGM_PENDING 里的待确认事项会列进报告）。
 """
 import argparse
 import glob
@@ -21,13 +22,22 @@ BGM_MANIFEST = {
     "login.ogg": ("Shane Ivers — Imperial China Cinematic", "CC BY 4.0", "OK", "保留，需署名"),
     "town.ogg": ("Kevin MacLeod — Guzheng City", "CC BY 4.0", "OK", "保留，需署名"),
     "black_wind.ogg": ("Kevin MacLeod — Asian Drums", "CC BY 4.0", "OK", "保留，需署名"),
-    "guangming.ogg": ("PeriTune — Wuxia3", "CC BY 4.0", "OK", "2026-03 前旧曲 CC BY 4.0，已核实官网商用条款（打包加密 .pck）"),
+    "guangming.ogg": ("PeriTune — Wuxia3", "CC BY 4.0", "OK", "需署名；另见「待确认事项」"),
     "taohua.ogg": ("Kevin MacLeod — Eastern Thought", "CC BY 4.0", "OK", "保留，需署名"),
     "tongren.ogg": ("PeriTune — Wuxia2", "CC BY 4.0", "OK", "2018 年发布，CC BY 4.0 商用安全，需署名"),
     "yanmen.ogg": ("PeriTune — Wuxia", "CC BY 4.0", "OK", "2018 年发布，CC BY 4.0 商用安全，需署名"),
     "huashan.ogg": ("Shane Ivers — The Fall Of Heroes", "CC BY 4.0", "OK", "CC BY 4.0 商用安全，需署名"),
     "boss.ogg": ("Alexander Nakarada — Boss Fight", "CC BY 4.0", "OK", "保留，需署名"),
     "final_boss.ogg": ("Alexander Nakarada — The Great Battle", "CC BY 4.0", "OK", "已替换原 CC BY-SA 曲目，纯 CC BY 4.0 商用安全"),
+}
+
+# 已登记为可用、但还有事情没落实的曲目（只写进报告，不改变上面的状态和 --strict 结果）
+BGM_PENDING = {
+    "guangming.ogg": (
+        "老板 2026-11-30 告知此曲已换，但仓库里的文件自 2026-11-22（提交 `9cd7489`）加入后没有改动过。"
+        "许可记录也有出入：登记为 CC BY 4.0；11-22 查证记「若将来收费发售需对音频加密打包」，"
+        "而 `export_presets.cfg` 三个导出预设均为 `encrypt_pck=false`。2026-12-01 未联网核对 PeriTune 官网条款。"
+    ),
 }
 
 # Kenney RPG Audio (CC0): 仅剩这 6 个非 Gemini 音效，均为 CC0
@@ -114,43 +124,87 @@ def scan():
     return bgm_rows, sfx_rows, bgm_bytes, sfx_bytes, errors, warnings
 
 
+def _mb(n):
+    return f"{n / 1024 / 1024:.2f} MB"
+
+
+def _stereo_wav_count(sfx_rows):
+    cnt = 0
+    for r in sfx_rows:
+        if r[0].endswith(".wav"):
+            with wave.open(str(ROOT / "assets" / "sfx" / r[0]), "rb") as w:
+                cnt += w.getnchannels() == 2
+    return cnt
+
+
 def write_report(bgm_rows, sfx_rows, bgm_bytes, sfx_bytes, errors, warnings):
-    gemini_cnt = sum(1 for r in sfx_rows if r[3] == "AI-Gemini")
-    cc0_cnt = sum(1 for r in sfx_rows if r[3] == "CC0")
+    all_rows = bgm_rows + sfx_rows
+    nc_cnt = sum(1 for r in all_rows if r[4] == "FORBIDDEN-NC")
+    unreg_cnt = sum(1 for r in all_rows if r[4] == "UNREGISTERED")
+
+    bgm_lic = {}
+    for r in bgm_rows:
+        bgm_lic[r[3]] = bgm_lic.get(r[3], 0) + 1
+    bgm_risk = [r for r in bgm_rows if r[4] != "OK"]
+    pending = [(r[0], BGM_PENDING[r[0]]) for r in bgm_rows if r[0] in BGM_PENDING]
+
+    groups = {}  # (来源, 许可, 状态) -> [文件名]
+    for r in sfx_rows:
+        groups.setdefault((r[2], r[3], r[4]), []).append(r[0])
+    ai_cnt = sum(1 for r in sfx_rows if r[3] == "AI-Gemini")
+
+    lic_text = "、".join(f"{k} {v} 首" for k, v in sorted(bgm_lic.items()))
+    risk_text = (
+        "状态非 OK：" + "、".join(f"`{r[0]}`（{r[4]}）" for r in bgm_risk)
+        if bgm_risk else "登记状态全部为 OK"
+    )
+    if pending:
+        risk_text += f"；另有 **{len(pending)} 项待确认**（见第四节，`--strict` 通过不代表这些已落实）"
+    src_text = "、".join(f"{src} {len(names)} 个（{lic}）" for (src, lic, _), names in sorted(groups.items(), key=lambda kv: -len(kv[1])))
+
     lines = [
         "# 音频版权与体积审计报告（C 线）",
         "",
-        "> 由 `python3 tools/audit_audio.py --write-report` 自动生成。",
+        "> 由 `python3 tools/audit_audio.py --write-report` 自动生成，请勿手改；要改内容请改脚本里的清单。",
+        "> 脚本只核对「文件是否登记、登记的许可状态」，不联网核对官网条款，也不试听。",
         "",
         "## 一、核心结论",
-        f"- **BGM 共 {len(bgm_rows)} 首（{bgm_bytes / 1024 / 1024:.2f} MB）**：5 首 CC BY 4.0 可保留（需署名），**2 首存在商用风险（`guangming.ogg` PeriTune、`final_boss.ogg` Makai Symphony）**。",
-        f"- **SFX 共 {len(sfx_rows)} 个（{sfx_bytes / 1024 / 1024:.2f} MB）**：**已清除全部 23 个未播放的旧版单声道兜底残留文件**。现存音效中 **{gemini_cnt} 个为 Gemini SFX v2**、**{cc0_cnt} 个为 Kenney RPG Audio（CC0）**，**已无任何 CC BY-NC（LiamG_SFX / Vrymaa / Jagadamba）音效文件**。",
-        f"- **体积优化空间**：当前 `assets/sfx/` 全部为未压缩 44.1kHz PCM WAV（其中 116 个为双声道，占 {sfx_bytes / 1024 / 1024:.2f} MB）。后续如网页包逼近 70 MB 红线，将双声道 WAV 降为单声道或转为 OGG Vorbis 预计可立省 **12~16 MB**。",
+        f"- **BGM 共 {len(bgm_rows)} 首（{_mb(bgm_bytes)}）**：{lic_text}；{risk_text}。",
+        f"- **SFX 共 {len(sfx_rows)} 个（{_mb(sfx_bytes)}）**：{src_text}。",
+        f"- **门禁**：未登记文件 {unreg_cnt} 个、CC BY-NC 文件 {nc_cnt} 个、错误 {len(errors)} 条、告警 {len(warnings)} 条。",
+        f"- **体积**：以上是仓库源文件大小（音效中双声道 WAV {_stereo_wav_count(sfx_rows)} 个）；导出包里实际占多少取决于 Godot 导入设置，以实际导出包为准。",
         "",
-        "## 二、BGM 逐首清单（7 首）",
+        f"## 二、BGM 逐首清单（{len(bgm_rows)} 首）",
         "| 文件 | 大小 | 来源 / 曲目 | 许可 | 状态 | 处理建议 |",
         "|---|---:|---|---|---|---|",
     ]
     for name, sz, src, lic, st, note in bgm_rows:
-        lines.append(f"| `assets/bgm/{name}` | {sz / 1024 / 1024:.2f} MB | {src} | {lic} | **{st}** | {note} |")
+        lines.append(f"| `assets/bgm/{name}` | {_mb(sz)} | {src} | {lic} | **{st}** | {note} |")
 
     lines += [
         "",
-        "## 三、SFX 分类汇总（122 个）",
-        "| 来源 | 数量 | 许可 | 状态 | 说明 |",
-        "|---|---:|---|---|---|",
-        f"| Google Gemini SFX v2（双声道 WAV） | {gemini_cnt} | AI-Gemini | **OK** | 已覆盖全部战斗/技能/Boss/UI/命中/受击/格挡/八卦音效；需真人试听挑刺 |",
-        f"| Kenney — RPG Audio（单声道 WAV） | {cc0_cnt} | CC0 | **OK** | `card_pick_1..2.wav`、`footstep_1..4.wav` |",
-        "| 原 CC BY-NC 旧采样（LiamG / Vrymaa / Jagadamba） | 0 | — | **已清零** | 已由 Gemini SFX v2 替换，且 23 个旧单声道兜底残留已移除 |",
-        "",
-        "## 四、V1.0 音频剩余动作",
-        "1. 【你】试听 116 个 Gemini SFX v2，记下不满意的音效名（可按类型重做/调响度）。",
-        "2. 【你】敲定 `guangming.ogg`（PeriTune）与 `final_boss.ogg`（Makai Symphony）的替换方案（CC0 曲库 / 买授权 / AI 原创 / 委托）。",
-        "3. 【我】新曲接入后运行 `python3 tools/audit_audio.py --strict`，确保 0 告警通过 V1.0 出口门禁。",
-        "",
+        f"## 三、SFX 分类汇总（{len(sfx_rows)} 个）",
+        "| 来源 | 数量 | 大小 | 许可 | 状态 | 文件 |",
+        "|---|---:|---:|---|---|---|",
     ]
+    sizes = {r[0]: r[1] for r in sfx_rows}
+    for (src, lic, st), names in sorted(groups.items(), key=lambda kv: -len(kv[1])):
+        files = "、".join(f"`{n}`" for n in names) if len(names) <= 10 else f"`{names[0]}` 等"
+        lines.append(f"| {src} | {len(names)} | {_mb(sum(sizes[n] for n in names))} | {lic} | **{st}** | {files} |")
+
+    lines += ["", "## 四、待确认事项与剩余动作"]
+    todo = [f"`assets/bgm/{name}`：{text}" for name, text in pending]
+    todo += [f"[错误] {e}" for e in errors]
+    todo += [f"[告警] {w}" for w in warnings]
+    if ai_cnt:
+        todo.append(f"【老板】试听 {ai_cnt} 个 AI 生成音效，记下不满意的音效名（可按类型重做 / 调响度）。")
+    todo.append("发版前跑 `python3 tools/audit_audio.py --strict`，确认 0 错误 0 告警。")
+    lines += [f"{i}. {t}" for i, t in enumerate(todo, 1)]
+    lines.append("")
+
     out = ROOT / "docs" / "audio_audit_report.md"
-    out.write_text("\n".join(lines), encoding="utf-8")
+    with open(out, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(lines))
     print(f"已写入 {out.relative_to(ROOT)}")
 
 

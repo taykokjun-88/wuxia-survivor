@@ -8,8 +8,8 @@
       "赤焰巅：Wuxia3 — PeriTune (https://peritune.com)，CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
       "海棠屿：“Eastern Thought” — Kevin MacLeod (https://incompetech.com)，CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
       "少林古刹（十八金银铜阵）：Wuxia2 — PeriTune (https://peritune.com)，CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
-      "北疆雁门关（筹备）：Wuxia — PeriTune (https://peritune.com)，CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
-      "华山绝顶（筹备）：The Fall Of Heroes — Shane Ivers (https://www.silvermansound.com)，CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "北疆雁门关：Wuxia — PeriTune (https://peritune.com)，CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "华山之巅：The Fall Of Heroes — Shane Ivers (https://www.silvermansound.com)，CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
       "小 Boss：Boss Fight — Alexander Nakarada (https://creatorchords.com)，CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
       "大 Boss：The Great Battle — Alexander Nakarada (https://creatorchords.com)，CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)"
     ]
@@ -30,7 +30,8 @@
   {
     "title": "美术与 AI",
     "lines": [
-      "像素精灵、立绘、封面、结算插画、图标、特效、建筑：由项目作者使用 AI 工具生成（Google Gemini）。"
+      "像素精灵、立绘、封面、结算插画、图标、特效、建筑：由项目作者使用 AI 工具生成（Google Gemini）。",
+      "游戏内部分文字由 AI 参与撰写（Claude），并经作者修改。"
     ]
   },
   {

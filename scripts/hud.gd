@@ -5078,7 +5078,7 @@ func _draw_hud() -> void:
 	if w.school_id == "fist" and w.fist_ult_t > 0.0:
 		burst_txt = "拳掌无敌　%.1f 秒（真伤 +30%%，内力不恢复）　剩余 %d / %d 次" % [w.fist_ult_t, w.burst_left(), w.burst_max()]
 	elif w.burst_left() > 0:
-		burst_txt += ("　（消耗全部内力，进入 10 秒拳掌无敌）" if w.school_id == "fist" else "　（消耗全部内力，当前威力 %d%%）" % int(w.burst_power() * 100.0)) if w.can_burst() else "　（内力太少）"
+		burst_txt += ("　（消耗全部内力，拳掌无敌 6 秒，天赋可延长）" if w.school_id == "fist" else "　（消耗全部内力，当前威力 %d%%）" % int(w.burst_power() * 100.0)) if w.can_burst() else "　（内力太少）"
 	canvas.draw_string(font, Vector2(112 + charges * 20 + 12, canvas.size.y - 16), burst_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 16,
 		Color("#a0521d") if w.can_burst() else Color("#444444"))
 

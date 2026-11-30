@@ -1514,7 +1514,7 @@ func _burst() -> void:
 	var radius := lerpf(Data.T("burst_radius_min"), Data.T("burst_radius_max"), f)
 	var dmg := Data.T("burst_damage") * (0.4 + 4.6 * f)
 	var awakened_ult := ult_unlocked()
-	if school_id == "fist":                       # 武者：真气爆发 = 10 秒「拳掌无敌」；自悟后升级为「混元归宗 · 震岳无极」
+	if school_id == "fist":                       # 武者：真气爆发 = 6 秒（天赋可延长）「拳掌无敌」；自悟后升级为「混元归宗 · 震岳无极」
 		fist_ult_t = Data.T("fist_ult_dur") + st("t_xushi") + (5.0 if st("ji_fist") > 0.0 else 0.0)
 		ult_dmg = 0.0
 		ult_kills = 0
@@ -1524,7 +1524,7 @@ func _burst() -> void:
 			if p.hostile and p.pos.distance_to(player_pos) < radius * (1.35 if awakened_ult else 1.0):
 				p.life = 0.0
 		if awakened_ult:
-			ult_cutin_triggered.emit("fist", "混元归宗 · 震岳无极！", "清屏太极震波 · 拳掌无敌十秒", Color("#4fe8c8"))
+			ult_cutin_triggered.emit("fist", "混元归宗 · 震岳无极！", "清屏太极震波 · 拳掌无敌六秒（天赋可延长）", Color("#4fe8c8"))
 			add_fx("ult_vfx", player_pos, 0.90, {"key": "fist", "r0": 80.0, "r1": radius * 1.45, "spin": 1.0})
 			area_hit_raw(player_pos, radius * 1.25, dmg * 0.9, ["范围"], "ult", 460.0, 1.2)
 			add_fx("ring", player_pos, 0.55, {"r0": 18.0, "r1": radius * 1.25, "color": Color("#4fe8c8")})
