@@ -49,6 +49,8 @@ func load_dir(dir: String, weights: Dictionary = {}) -> bool:
 		var js: Variant = JSON.parse_string(FileAccess.get_file_as_string(meta_path))
 		if js is Dictionary:
 			for id in js:
+				if not (js[id] as Dictionary).has("file"):
+					continue          # 仅有碰撞参数、没有贴图的条目（雁门 beacon 等）
 				var f := "%s/props/%s" % [dir, str(js[id]["file"])]
 				if ResourceLoader.exists(f):
 					props[str(id)] = {"tex": load(f), "w": int(js[id]["w"]), "h": int(js[id]["h"])}

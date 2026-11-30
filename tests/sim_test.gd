@@ -110,6 +110,8 @@ func _ready() -> void:
 		_wuming_test()
 	if only == "bagua":
 		_bagua_test()
+	if only == "yanmen":
+		_yanmen_reinf_test()
 	if only == "touch":
 		await _touch_test()
 	if only == "spawn":
@@ -4499,6 +4501,39 @@ func _spear_test() -> void:
 
 
 ## 海棠屿·八卦迷阵：八门轮换与吉凶效果
+func _yanmen_reinf_test() -> void:
+	print("\n=== 雁门关·增援小 Boss 不计入成绩 ===")
+	var w := GameWorld.new()
+	w.rng_seed = 31
+	w.god = true
+	add_child(w)
+	w.start_run("chain_fist", "tashue", "yanmen")
+	w.time = 100.0
+	var before := w.bosses.size()
+	var fin := w._spawn_enemy("ym_boss", w.player_pos + Vector2(300, 0))
+	fin.is_boss = true
+	fin.is_final = true
+	fin.max_hp = 100.0
+	fin.hp = 100.0
+	w.bosses.append(fin)
+	w._trigger_yanmen_phase2(fin)
+	var reinf := 0
+	for b in w.bosses:
+		if b.is_reinf:
+			reinf += 1
+	_check(reinf == 2 and w.bosses.size() == before + 3, "二阶段召来 2 名增援小 Boss（标记 is_reinf）")
+	var chests_before := w.chests.size()
+	for b in w.bosses:
+		if b.is_reinf:
+			b.alive = true
+			b.hp = 1.0
+			w._kill(b)
+	_check(w.chests.size() == chests_before, "增援小 Boss 不掉秘籍箱")
+	fin.alive = false
+	_check(int(w.run_summary()["bosses"]) <= 4, "击杀统计不超过后端上限 4（实际 %d）" % int(w.run_summary()["bosses"]))
+	_free_world(w)
+
+
 func _bagua_test() -> void:
 	print("\n=== 海棠屿·八卦阵 ===")
 	var w := GameWorld.new()

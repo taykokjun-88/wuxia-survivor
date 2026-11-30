@@ -2186,7 +2186,7 @@ func _kill(e: Enemy) -> void:
 		add_fx("text", e.pos + Vector2(0, -30), 1.0, {"text": "精英已破", "size": 18, "color": GOLD})
 	if e.is_boss:
 		boss_log.append("%s %.0fs" % [e.boss_name, time - e.born])
-	if e.is_boss and not e.is_final:
+	if e.is_boss and not e.is_final and not e.is_reinf:
 		chests.append(e.pos)
 		_drop_pill(e.pos + Vector2(-26, 10), "large")
 	if e.is_final:
@@ -4001,7 +4001,7 @@ func _draw_proj(p: Projectile) -> void:
 func run_summary() -> Dictionary:
 	var bosses_killed := 0
 	for b in bosses:
-		if not b.alive:
+		if not b.alive and not b.is_reinf:
 			bosses_killed += 1
 	var build: Array = []
 	for s: SkillBase in skills.values():
@@ -5421,7 +5421,7 @@ func _trigger_yanmen_phase2(boss: Enemy) -> void:
 	boss.defense = 0.55
 	boss.speed *= 1.12
 	boss.damage *= 1.25
-	boss.phase = 2
+	boss.phase2 = true
 	for sk_id in ["yitian_cross", "buddha_light"]:
 		if not boss.skills.has(sk_id):
 			boss.skills.append(sk_id)
@@ -5438,6 +5438,7 @@ func _trigger_yanmen_phase2(boss: Enemy) -> void:
 		var mdef: Dictionary = Data.enemies[mid]
 		mb.is_boss = true
 		mb.is_final = false
+		mb.is_reinf = true
 		mb.boss_name = str(mdef["name"])
 		var hpm: Dictionary = _timeline().get("hp_mult", {})
 		mb.max_hp = float(mdef["hp"]) * float(hpm.get("mini", 4.5)) * 0.55 * float(difficulty["hp"]) * Data.T("mini_hp_mult")

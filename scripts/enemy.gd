@@ -51,6 +51,7 @@ var weak_fx := 0.0       # 「破绽」提示的冷却（避免飘字刷屏）
 var is_elite := false
 var is_boss := false
 var is_final := false
+var is_reinf := false     # 雁门二阶段增援小 Boss：不计入击杀统计、不掉秘籍箱
 var born := 0.0           # 出生时间（统计 Boss 击杀耗时）
 var boss_name := ""
 var guard := 0.0          # Boss 护体罡气：期间只受部分伤害；被打破后进入虚弱
