@@ -4614,6 +4614,10 @@ func _legendary_test() -> void:
 			seen_icon[str(it2["icon"])] = true
 		# 非传说武器没有独门词条
 		_check(not Gear.make("weapon.2.5", sc).has("unique"), "%s 稀有武器没有独门词条" % sc)
+	# 防具 / 饰品图标：优先用本职业风格的一版（gear_items/<职业>_<部位>_<序号>），没有就回退旧图标
+	var coat := Gear.make("coat.1.3", "blade")
+	_check(str(coat["icon"]).begins_with("gear_items/coat_"), "防具装备带 gear_items 图标字段（%s）" % str(coat["icon"]))
+	_check(GearScreen.item_icon(coat, "coat", "blade") != null, "没有专属图时回退到旧图标，不会空白")
 	_check(seen_u.size() == 20, "共 20 个不同的独门词条（%d）" % seen_u.size())
 	# 战斗效果
 	var w := _new_world(61)

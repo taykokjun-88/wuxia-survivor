@@ -21,7 +21,10 @@ static func item_icon(it: Dictionary, slot: String, school: String) -> Texture2D
 	if icon_id != "":
 		var parts := icon_id.split("/")
 		if parts.size() == 2:
-			ic = Data.icon(parts[0], parts[1])
+			if parts[0] == "gear_items" and school != "":            # 防具 / 饰品：同一件装备，每个职业有自己风格的一版（gear_items/<职业>_<部位>_<序号>）
+				ic = Data.icon("gear_items", "%s_%s" % [school, parts[1]])
+			if ic == null:
+				ic = Data.icon(parts[0], parts[1])
 	if ic == null and slot == "weapon" and school != "":
 		ic = Data.icon("%s_weapons" % school, "w10")          # 传说武器的专属图标还没出：先用该职业的传说级旧图标顶着
 	if ic == null and school != "":
