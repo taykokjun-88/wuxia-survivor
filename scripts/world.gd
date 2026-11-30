@@ -64,6 +64,10 @@ signal banter_emitted(speaker: String, text: String, portrait: String, color: Co
 signal boss_intro_triggered(boss_name: String, subtitle: String, portrait: String, quote: String)
 signal ult_cutin_triggered(key: String, title: String, subtitle: String, color: Color)
 var sword_ult_t := 0.0             # 常规剑侠奥义「剑心通明」冷却 −20% 剩余时间
+var burst_bonus := 0               # 稀有奇遇「龙脉聚气坛」额外赠送的本局奥义/真气爆发次数
+var qiyu_buff_t := 0.0             # 灵泉秘坛「武魂激荡」剩余时间（冷却 −20%、暴击 +15%）
+var qiyu_next_t := 90.0            # 下一次武林随机奇遇刷新时间
+var qiyu: Dictionary = {}          # 当前场上活跃的武林奇遇事件
 var timeout_fail := false
 var smith_rescue_triggered := false
 var _story_done: Dictionary = {}       # 本局已触发过的轻剧情台词（entry / low_hp / harmony）
@@ -532,6 +536,10 @@ func start_run(p_starter: String = "chain_fist", p_qinggong: String = "tashue", 
 	kill_streak_tier = 0
 	max_hit_dmg = 0.0
 	sword_ult_t = 0.0
+	burst_bonus = 0
+	qiyu_buff_t = 0.0
+	qiyu_next_t = 90.0
+	qiyu.clear()
 	run_herbs.clear()
 	last_attacker_name = ""
 	ys_buff = 0.0
@@ -946,7 +954,7 @@ func cd_mult() -> float:
 	var jc := 0.0
 	if st("ji_sword") > 0.0:                      # 极·千锋聚啸剑：冷却 −20%，冲刺 / 闪现后 3 秒再 −40%
 		jc = 0.2 + (0.4 if time < ji_haste_until else 0.0)
-	return maxf(0.3 if jc > 0.0 else 0.4, 1.0 - st("cd_reduce") - sc - jc - bagua_cd - (0.20 if sword_ult_t > 0.0 else 0.0) - (Data.T("burst_yin_cd") if atk_buff_t > 0.0 else 0.0))
+	return maxf(0.3 if jc > 0.0 else 0.4, 1.0 - st("cd_reduce") - sc - jc - bagua_cd - (0.20 if sword_ult_t > 0.0 else 0.0) - (0.20 if qiyu_buff_t > 0.0 else 0.0) - (Data.T("burst_yin_cd") if atk_buff_t > 0.0 else 0.0))
 
 
 ## 内力充盈（≥50%）时全部伤害 +25%
@@ -1010,6 +1018,7 @@ func step(dt: float) -> void:
 	_tick_spear(dt)
 	_tick_bagua(dt)
 	_tick_tongren(dt)
+	_tick_qiyu(dt)
 	if dojo_mode:
 		_tick_dojo(dt)
 	_spawn(dt)
@@ -1134,6 +1143,8 @@ func _update_player(dt: float) -> void:
 			kill_streak_tier = 0
 	if sword_ult_t > 0.0:
 		sword_ult_t = maxf(0.0, sword_ult_t - dt)
+	if qiyu_buff_t > 0.0:
+		qiyu_buff_t = maxf(0.0, qiyu_buff_t - dt)
 	if player_knock.length() > 8.0:
 		player_pos += player_knock * dt
 		player_knock *= maxf(0.0, 1.0 - 8.0 * dt)
@@ -1291,7 +1302,7 @@ func nature() -> String:
 
 ## 本局最多能爆发几次：基础 1 次；调和内力 + 天赋「调和归元」再 +1；另有 burst_extra（装备 / 其他来源）
 func burst_max() -> int:
-	var n := 1 + int(st("burst_extra"))
+	var n := 1 + int(st("burst_extra")) + burst_bonus
 	if school_id == "fist":                       # 武者：初始 2 次，局内每 10 级 +1 次
 		n += 1 + int(level / 10) + (1 if st("ji_fist") > 0.0 else 0)
 	if nature() == "harmony" and st("burst_harmony") > 0.0:
@@ -3566,6 +3577,7 @@ func _draw() -> void:
 	_draw_background()
 	_draw_bagua()
 	_draw_tongren()
+	_draw_qiyu()
 	_draw_zones()
 	_draw_hzones()
 	for i in gem_pos.size():
@@ -5078,3 +5090,136 @@ func _tick_dojo(_dt: float) -> void:
 			e.knock = Vector2.ZERO
 
 
+
+
+# ---- 武林随机奇遇事件（武学残碑 / 劫镖玄铁箱 / 灵泉秘坛 / 稀有★龙脉聚气坛） ----
+func _tick_qiyu(dt: float) -> void:
+	if dojo_mode or over or boss_deadline > 0.0:
+		if not qiyu.is_empty():
+			qiyu.clear()
+		return
+	if qiyu.is_empty():
+		if time >= qiyu_next_t:
+			_spawn_qiyu()
+		return
+	qiyu["life"] = float(qiyu["life"]) - dt
+	if float(qiyu["life"]) <= 0.0:
+		qiyu.clear()
+		qiyu_next_t = time + rng.randf_range(145.0, 175.0)
+		return
+	var pos: Vector2 = qiyu["pos"]
+	var r: float = float(qiyu["radius"])
+	var kind := str(qiyu["kind"])
+	var g: Enemy = qiyu.get("guard")
+	var guard_alive := g != null and is_instance_valid(g) and g.alive
+	var in_ring := player_pos.distance_to(pos) <= r
+	if kind == "stele":
+		if in_ring:
+			qiyu["prog"] = float(qiyu["prog"]) + dt
+			if float(qiyu["prog"]) >= float(qiyu["need"]):
+				_complete_qiyu()
+	elif kind == "spring":
+		if in_ring:
+			_complete_qiyu()
+	elif kind == "chest" or kind == "dragon":
+		if not guard_alive and in_ring:
+			_complete_qiyu()
+
+
+func _spawn_qiyu() -> void:
+	var roll := rng.randf()
+	var kind := "dragon" if roll < 0.08 else ("spring" if roll < 0.25 else ("chest" if roll < 0.60 else "stele"))
+	var ang := rng.randf() * TAU
+	var dist := rng.randf_range(500.0, 740.0)
+	var pos := player_pos + Vector2.from_angle(ang) * dist
+	var info := {
+		"stele":  {"name": "武学残碑", "hint": "圈内参悟 5 秒", "radius": 105.0, "color": Color("#70e8d8")},
+		"chest":  {"name": "劫镖玄铁箱", "hint": "击败守卫开启", "radius": 80.0, "color": Color("#ffd866")},
+		"spring": {"name": "灵泉秘坛", "hint": "踏入汲取灵气", "radius": 78.0, "color": Color("#64f09a")},
+		"dragon": {"name": "★ 龙脉聚气坛", "hint": "破卫触坛 · 奥义+1", "radius": 88.0, "color": Color("#d880ff")},
+	}[kind] as Dictionary
+	var g: Enemy = null
+	if kind == "chest" or kind == "dragon":
+		g = _spawn_enemy("elite", pos + Vector2(26.0, 0.0))
+		if g != null and kind == "dragon":
+			g.hp *= 1.35
+			g.max_hp = g.hp
+	qiyu = {
+		"kind": kind, "pos": pos, "life": 58.0, "prog": 0.0, "need": 5.0,
+		"radius": float(info["radius"]), "name": str(info["name"]),
+		"hint": str(info["hint"]), "color": info["color"], "guard": g,
+	}
+	Sfx.play("boss_warn" if kind == "dragon" else "ui_confirm", 0.08, -4.0)
+	add_fx("text", player_pos + Vector2(0, -104), 2.0, {
+		"text": "江湖奇遇：%s 现世！" % str(info["name"]),
+		"size": 28 if kind == "dragon" else 24, "color": info["color"],
+	})
+
+
+func _complete_qiyu() -> void:
+	var kind := str(qiyu["kind"])
+	var pos: Vector2 = qiyu["pos"]
+	var col: Color = qiyu["color"]
+	qiyu.clear()
+	qiyu_next_t = time + rng.randf_range(150.0, 180.0)
+	Sfx.play("level_up" if kind == "dragon" else "pickup_heal", 0.04, -2.0)
+	add_fx("ring", pos, 0.65, {"r0": 18.0, "r1": 180.0, "color": col})
+	match kind:
+		"stele":
+			pending_levels += 1
+			add_fx("text", pos + Vector2(0, -50), 1.8, {"text": "残碑参悟 · 机缘三选一！", "size": 26, "color": col})
+		"chest":
+			var ag := 120
+			Save.store_silver_enh(Save.silver() + ag, Save.enh())
+			var hdrop := Alchemy.roll_herb_drop(map_id, "mini", rng)
+			for hid in hdrop:
+				run_herbs[hid] = int(run_herbs.get(hid, 0)) + int(hdrop[hid])
+			var msg := "劫镖玄铁箱：银两 +%d" % ag
+			if rng.randf() < 0.35:
+				var wts: Array = Data.maps.get(map_id, {}).get("drop_weights", [])
+				var code := Gear.roll_code(rng, 1, Meta.comp_of(difficulty), wts)
+				Save.add_items([code])
+				var it := Gear.make(code, school_id)
+				if not it.is_empty():
+					msg += " · 【%s】%s" % [it["rarity_name"], it["name"]]
+			add_fx("text", pos + Vector2(0, -56), 2.0, {"text": msg, "size": 24, "color": col})
+		"spring":
+			var heal := st("max_hp") * 0.40 * heal_mult()
+			hp = minf(st("max_hp"), hp + heal)
+			qiyu_buff_t = 25.0
+			add_fx("text", pos + Vector2(0, -54), 1.8, {"text": "灵泉灌顶 +%d血 · 武魂激荡25秒！" % int(heal), "size": 24, "color": col})
+		"dragon":
+			burst_bonus += 1
+			zhenbian_cd = 0.0
+			neili = st("max_neili")
+			shake = maxf(shake, 8.0)
+			add_fx("ring", player_pos, 0.75, {"r0": 16.0, "r1": 240.0, "color": Color("#ffe066")})
+			add_fx("text", player_pos + Vector2(0, -96), 2.4, {"text": "★ 龙脉聚气！奥义/真气爆发 +1 · 内力回满！", "size": 30, "color": Color("#ffe066")})
+
+
+func _draw_qiyu() -> void:
+	if qiyu.is_empty():
+		return
+	var pos: Vector2 = qiyu["pos"]
+	var r: float = float(qiyu["radius"])
+	var col: Color = qiyu["color"]
+	var kind := str(qiyu["kind"])
+	var pulse := 0.5 + 0.5 * sin(time * 5.0)
+	draw_circle(pos, r, Color(col, 0.10 + 0.06 * pulse))
+	draw_arc(pos, r, 0.0, TAU, 40, Color(col, 0.78), 2.8)
+	draw_arc(pos, r * 0.65, 0.0, TAU, 28, Color(col, 0.35), 1.5)
+	if kind == "stele" and float(qiyu["prog"]) > 0.0:
+		var pf := clampf(float(qiyu["prog"]) / maxf(0.1, float(qiyu["need"])), 0.0, 1.0)
+		draw_arc(pos, r + 5.0, -PI * 0.5, -PI * 0.5 + TAU * pf, 36, Color("#ffe066", 0.95), 5.0)
+	if kind == "dragon":
+		draw_arc(pos, r + 8.0 + 4.0 * pulse, 0.0, TAU, 36, Color("#ffe066", 0.65), 2.2)
+	var g: Enemy = qiyu.get("guard")
+	var locked := g != null and is_instance_valid(g) and g.alive
+	var tfont: Font = ThemeDB.fallback_font
+	Depth.upright(self, pos + Vector2(0, -r * 0.4))
+	draw_string_outline(tfont, pos + Vector2(-90.0, -18.0), str(qiyu["name"]), HORIZONTAL_ALIGNMENT_CENTER, 180.0, 18, 4, Color(0.05, 0.03, 0.02, 0.95))
+	draw_string(tfont, pos + Vector2(-90.0, -18.0), str(qiyu["name"]), HORIZONTAL_ALIGNMENT_CENTER, 180.0, 18, col)
+	var sub := ("先击败镇坛守卫" if locked else str(qiyu["hint"])) + " (%ds)" % int(ceilf(float(qiyu["life"])))
+	draw_string_outline(tfont, pos + Vector2(-100.0, 4.0), sub, HORIZONTAL_ALIGNMENT_CENTER, 200.0, 13, 3, Color(0.05, 0.03, 0.02, 0.9))
+	draw_string(tfont, pos + Vector2(-100.0, 4.0), sub, HORIZONTAL_ALIGNMENT_CENTER, 200.0, 13, Color("#fff2cc"))
+	Depth.flat(self)

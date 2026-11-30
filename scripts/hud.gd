@@ -5006,6 +5006,29 @@ func _draw_hud() -> void:
 		canvas.draw_string(font, Vector2(kx + 76.0, ky + 19.0), ktag, HORIZONTAL_ALIGNMENT_RIGHT, 80.0, 12, Color("#fff2cc"))
 		var kfrac := clampf(w.kill_streak_t / 3.5, 0.0, 1.0)
 		canvas.draw_rect(Rect2(kx + 6.0, ky + kh - 9.0, (kw - 12.0) * kfrac, 4.0), kcol)
+	# 武林奇遇屏幕边缘方向指引箭头
+	if not w.qiyu.is_empty():
+		var qpos: Vector2 = w.qiyu["pos"]
+		var qdelta := qpos - w.player_pos
+		var qdist := qdelta.length()
+		if qdist > 280.0:
+			var qcol: Color = w.qiyu["color"]
+			var qdir := qdelta.normalized()
+			var scr_c := Vector2(vw * 0.5, canvas.size.y * 0.5)
+			var rx_lim := vw * 0.5 - 92.0
+			var ry_lim := canvas.size.y * 0.5 - 84.0
+			var s_edge := minf(rx_lim / maxf(0.001, absf(qdir.x)), ry_lim / maxf(0.001, absf(qdir.y)))
+			var ap := scr_c + qdir * s_edge
+			var perp := Vector2(-qdir.y, qdir.x)
+			var tri := PackedVector2Array([ap + qdir * 16.0, ap - qdir * 8.0 + perp * 11.0, ap - qdir * 8.0 - perp * 11.0])
+			canvas.draw_colored_polygon(tri, qcol)
+			var qlbl := "%s %dm" % [str(w.qiyu["name"]), int(qdist / 12.0)]
+			var qtw := maxf(108.0, float(qlbl.length()) * 11.0 + 14.0)
+			var qbx := clampf(ap.x - qtw * 0.5, 16.0, vw - qtw - 16.0)
+			var qby := clampf(ap.y + 18.0, 26.0, canvas.size.y - 34.0)
+			canvas.draw_rect(Rect2(qbx, qby, qtw, 22.0), Color(0.06, 0.05, 0.05, 0.88))
+			canvas.draw_rect(Rect2(qbx, qby, qtw, 22.0), Color(qcol, 0.9), false, 1.4)
+			canvas.draw_string(bold, Vector2(qbx, qby + 15.0), qlbl, HORIZONTAL_ALIGNMENT_CENTER, qtw, 12, qcol)
 
 	# Boss 血条
 	var by := 84.0
