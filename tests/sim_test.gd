@@ -4589,8 +4589,10 @@ func _yanmen_guide_test() -> void:
 			hit = true
 	_check(hit or not bool(Data.maps["yanmen"].get("enabled", false)), "未通关时第 5 关显示 ？？？ 且无图库")
 	_check(str(Story.current_quest(true, true, true, true, true, true, false)["step"]) == "主线 · 七", "四关通关后指引去雁门关")
-	_check(str(Story.current_quest(true, true, true, true, true, true, true)["step"]) == "备战华山", "雁门通关后指引备战华山")
+	_check(str(Story.current_quest(true, true, true, true, true, true, true)["step"]) == "华山之约", "雁门通关后指引华山之约")
 	_check(not Story.town_milestone("ym_clear", "fist").is_empty(), "雁门通关里程碑有剧情")
+	_check(str(Story.town_milestone("ym_clear", "fist")["speaker"]) == "千机仙子", "雁门通关后由千机仙子送华山邀请函")
+	_check(str(Data.maps["huashan"].get("name_after_unlock", "")) == "华山之巅" and str(Data.maps["huashan"].get("requires_clear", "")) == "yanmen", "第 6 关：华山之巅，需先通关雁门")
 	c["yanmen"] = true
 	Save.set_cleared(c)
 	var found := false

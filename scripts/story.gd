@@ -228,10 +228,11 @@ static func town_milestone(flag: String, school: String) -> Dictionary:
 			}
 		"ym_clear":
 			return {
-				"speaker": "老村长", "title": "小村村长", "tex": "res://assets/town/npc/chief.png",
-				"text": "雁门大捷！「%s」力挫铁戟霸王，北疆烽烟暂息，消息传遍了整个江湖！\n\n茶馆老包已把这一战抄成《雁门残卷》，伏笔直指华山论剑。先在村里好好休整，来日再战！" % title,
-				"opt": "华山论剑，来日再会！",
+				"speaker": "千机仙子", "title": "海棠屿岛主", "tex": "res://assets/maps/taohua/portrait_th_boss.png",
+				"text": "雁门烽烟既息，「%s」之名已传遍天下。\n\n华山论武，自古便是习武之人心中的「朝圣地」。以少侠如今的修为与声望，已有资格登上华山之巅。我代天下同道，送上这封邀请函，邀你赴华山之约。\n\n（邀请函已收入茶馆《密卷六》。华山之巅正在筹备，开放之日，驿站自会有人相告。）" % title,
+				"opt": "华山之约，我必赴会！",
 			}
+
 	return {}
 
 
@@ -331,7 +332,7 @@ static func chief_chat(school: String, rescued: bool, cleared_bw: bool, cleared_
 		}
 	if cleared_ym:
 		return {
-			"text": "雁门大捷！北疆烽烟暂息，「%s」的威名传遍天下！\n\n千机仙子与三派群侠驰援雁门的故事，茶馆老包已写进《雁门残卷》。竹溪村永远是你的家，只待来日华山论剑！" % str(SCHOOL_TITLES.get(school, "一代大侠")),
+			"text": "雁门大捷！北疆烽烟暂息，「%s」的威名传遍天下！\n\n千机仙子与三派群侠驰援雁门的故事，茶馆老包已写进《雁门残卷》。竹溪村永远是你的家，千机仙子的华山邀请函也已送到，华山之约就在眼前！" % str(SCHOOL_TITLES.get(school, "一代大侠")),
 			"opts": [{"label": "去驿站再闯江湖", "action": "depart"},
 				{"label": "翻阅列传与密卷", "action": "guide"},
 				{"label": "告辞", "action": "close"}],
@@ -443,6 +444,9 @@ static func bio_entries(school: String, cleared_bw: bool, cleared_gm: bool, clea
 		["密卷五 · 雁门残卷", cleared_ym,
 			"【雁门关城头拾得的断戟与战报】\n\n铁戟霸王狂怒合围之际，千机仙子率三派群侠星夜驰援，阵法与刀枪拳剑并举，终于守住雁门，北疆铁骑折戟而退。\n\n战报末页只有一行：「南疆事了，华山论剑在即。」",
 			"res://assets/maps/yanmen/portrait_ym_boss.png", "暗线残卷 · 雁门关 · 伏笔指向华山论剑"],
+		["密卷六 · 华山邀请函", cleared_ym,
+			"【千机仙子亲笔邀请函】\n\n「华山论武，乃习武之人的朝圣之地。\n少侠一路破黑风、平赤焰、解海棠、破铜阵、守雁门，修为声望已足以立于华山之巅。\n谨以此函相邀，赴华山之约。——海棠屿千机」\n\n函末附有一行小字：「此去不论胜负，只论本心。」",
+			"res://assets/maps/taohua/portrait_th_boss.png", "暗线残卷 · 第 6 关 · 华山之巅"],
 	]
 	for sc_item in scrolls:
 		var u: bool = bool(sc_item[1])
@@ -473,7 +477,7 @@ static func current_quest(rescued: bool, smith_thanked: bool, cleared_bw: bool, 
 		return {"step": "主线 · 六", "text": "玄铁现踪：前往少林古刹大破十八金银铜阵，力克戒怒魔僧", "target_npc": "clerk"}
 	if not cleared_ym:
 		return {"step": "主线 · 七", "text": "四卷密信已齐！整备丹药装备，前往北疆雁门关迎战铁戟霸王", "target_npc": "clerk"}
-	return {"step": "备战华山", "text": "雁门大捷！可在茶馆翻阅《雁门残卷》，静候华山论剑", "target_npc": "sage"}
+	return {"step": "华山之约", "text": "千机仙子已送上华山邀请函！可在茶馆翻阅《密卷六》，静候华山之巅开放", "target_npc": "sage"}
 
 
 ## 11. 小村 NPC 头顶金色「！」提醒判定

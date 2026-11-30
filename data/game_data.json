@@ -5847,7 +5847,9 @@
     },
     "huashan": {
       "name": "？？？",
+      "name_after_unlock": "华山之巅",
       "desc": "尚未开放。",
+      "requires_clear": "yanmen",
       "enabled": false,
       "min_meta_level": 30,
       "stars": 5
