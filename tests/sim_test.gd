@@ -4833,6 +4833,8 @@ func _talent_layout_test() -> void:
 			for i in 2:
 				await get_tree().process_frame
 			_check(tree.global_position.is_equal_approx(tree_pos) and info.size.is_equal_approx(info_size), "%s：超长说明不撑大说明框" % tag)
+			var shown := hud.talents_info_node.get_visible_line_count()
+			_check(shown == GameHud.TALENT_INFO_LINES, "%s：说明框装得下 %d 行（实际 %d 行，文字高 %.0f）" % [tag, GameHud.TALENT_INFO_LINES, shown, hud.talents_info_node.size.y])
 			hud.hide_talents()
 	GameHud.touch_mode = old_touch
 	remove_child(main)

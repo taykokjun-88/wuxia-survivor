@@ -90,7 +90,7 @@ var guide_cat := "play"
 var guide_index := 0
 static var touch_mode := false      # 触屏设备：提示文字里的「按 E / 空格 / Tab」换成触控按键说法
 const TALENT_INFO_LINES := 3        # 天赋页说明框最多显示几行（现有最长的说明正好 3 行）
-const TALENT_INFO_H := 76.0         # 天赋页说明框固定高度：装得下 3 行 15 号字
+const TALENT_INFO_H := 70.0         # 天赋页说明框固定高度：装得下 3 行 15 号字，整页不超过 720
 var end_box: HBoxContainer
 var end_continue_btn: Button
 var end_board_btn: Button
@@ -2194,7 +2194,7 @@ func _build_talents() -> void:
 	var pb := _panel_box()
 	talents_panel = pb[0]
 	var box: VBoxContainer = pb[1]
-	box.add_theme_constant_override("separation", 4)
+	box.add_theme_constant_override("separation", 2)     # 整页高度要压在 720 以内
 	var level := Meta.level_of(Save.meta_exp())
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 18)
@@ -2223,11 +2223,12 @@ func _build_talents() -> void:
 	isb.set_corner_radius_all(6)
 	isb.content_margin_left = 14
 	isb.content_margin_right = 14
-	isb.content_margin_top = 4
-	isb.content_margin_bottom = 4
+	isb.content_margin_top = 2
+	isb.content_margin_bottom = 2
 	info_panel.add_theme_stylebox_override("panel", isb)
 	box.add_child(info_panel)
 	talents_info_node = Label.new()
+	talents_info_node.size_flags_vertical = Control.SIZE_FILL             # Label 默认垂直收缩到最小高度；开了 clip_text 后最小高度几乎为 0，不撑满说明框文字就显示不出来
 	talents_info_node.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	talents_info_node.clip_text = true                                   # 文字多少不影响说明框尺寸；超过 3 行的部分用省略号截掉
 	talents_info_node.max_lines_visible = TALENT_INFO_LINES
