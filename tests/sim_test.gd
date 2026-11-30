@@ -1432,7 +1432,7 @@ func _dugu_test() -> void:
 	print("  30 秒出手 %d 次：单 %d / 2连 %d / 4连 %d / 9连 %d" % [log.size(), c1, c2, c4, c9])
 	_check(log.size() >= 30, "攻速快：30 秒出手 ≥ 30 次，实际 %d" % log.size())
 	_check(c2 > 0 and c4 > 0, "连击：2 连 / 4 连都应出现")
-	_check(c2 + 6 >= c4 and c4 + 4 >= c9 and c1 > 0, "连击几率独立判定：9 连 9%% / 4 连 18%% / 2 连 36%% / 单击 36%%（%d / %d / %d / %d）" % [c9, c4, c2, c1])
+	_check(c2 + 6 >= c4 and c4 + 4 >= c9 and c1 > 0, "连击几率依次判定：9 连约 3%% / 4 连约 11%% / 2 连约 24%% / 单击约 62%%（%d / %d / %d / %d）" % [c9, c4, c2, c1])
 	_check(float(w4.skill_dmg.get("dugu", 0.0)) - dmg0 > 100000.0, "近身群攻输出很高，实际 %d" % int(float(w4.skill_dmg.get("dugu", 0.0)) - dmg0))
 	var any_vuln := false
 	for en7 in w4.enemies:
@@ -2190,7 +2190,7 @@ func _plan6_test() -> void:
 	_check(wd.dugu_can_cut(), "学了落矢变也能斩落")
 	_check(not (Data.shi as Array).any(func(d): return str(d["desc"]).contains("追踪剑气")), "落矢变不再是自动射箭")
 	# 连击几率
-	_check(is_equal_approx(Data.T("dugu_combo2"), 0.35) and is_equal_approx(Data.T("dugu_combo4"), 0.14) and is_equal_approx(Data.T("dugu_combo9"), 0.04), "觉醒连击几率 35% / 14% / 4%")
+	_check(is_equal_approx(Data.T("dugu_combo2"), 0.28) and is_equal_approx(Data.T("dugu_combo4"), 0.11) and is_equal_approx(Data.T("dugu_combo9"), 0.03), "觉醒连击几率 28% / 11% / 3%")
 	_free_world(wd)
 
 

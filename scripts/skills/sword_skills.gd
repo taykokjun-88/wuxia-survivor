@@ -543,7 +543,8 @@ class Dugu extends SkillBase:
 	func _begin_true() -> bool:
 		if not w.any_enemy_within(w.player_pos, pulse_radius() + 20.0):
 			return false
-		# 连击几率各自独立判定，从高到低：先 9 连（9%），没中再判 4 连（20%），再判 2 连（50%）；中了高的，低的就不会触发
+		# 连击从高到低依次判定：先判 9 连，没中再判 4 连，还没中再判 2 连；中了高的，低的就不会触发
+		# 各档几率只写在 game_data.json 的 dugu_combo9 / dugu_combo4 / dugu_combo2
 		var cm := 1.25 if w.st("ji_sword") > 0.0 else 1.0           # 极·千锋聚啸剑：连击几率 ×1.25
 		if w.rng.randf() < Data.T("dugu_combo9") * cm:
 			combo_total = 9
