@@ -26,7 +26,9 @@ var _redraw_acc := 0.0
 var _ripple_id := ""             # 刚加点的节点：画一圈波纹 + 火花
 var _ripple_t := 9.0
 var _page_tween: Tween
-var _gray: Dictionary = {}       # 图标 → 灰度小图（锁定的节点用灰色，只有可点 / 已点的才有颜色）
+var _gray: Dictionary = {}
+var _skin: Dictionary = {}            # 职业皮肤：{tex:{状态→贴图}, geom:{...}, card: StyleBoxTexture}；没有素材就是空，走原来的程序画法
+var _col_ids: Dictionary = {}         # 分支 → 列号 → 该列节点（按层从上到下），用于均分高度       # 图标 → 灰度小图（锁定的节点用灰色，只有可点 / 已点的才有颜色）
 
 
 func _ready() -> void:
@@ -61,6 +63,51 @@ func setup(school_id: String) -> void:
 	bgs.clear()
 	for b in _tree.get("branches", {}):
 		bgs[b] = _load_bg(b)
+	_load_skin(school_id)
+	_build_col_cache()
+
+
+func _load_skin(sc: String) -> void:
+	_skin = {}
+	var dir := "res://assets/ui/skin/%s/" % sc
+	if not FileAccess.file_exists(dir + "geom.json"):
+		return
+	var gj: Variant = JSON.parse_string(FileAccess.get_file_as_string(dir + "geom.json"))
+	if not gj is Dictionary:
+		return
+	var texs := {}
+	for st in ["locked", "open", "ranked", "maxed", "cap", "peak"]:
+		var path := dir + "plaque_%s.png" % st
+		if not ResourceLoader.exists(path):
+			return
+		texs[st] = load(path)
+	var sb := StyleBoxTexture.new()
+	if ResourceLoader.exists(dir + "card_frame.png"):
+		sb.texture = load(dir + "card_frame.png")
+		sb.texture_margin_left = 19
+		sb.texture_margin_right = 19
+		sb.texture_margin_top = 19
+		sb.texture_margin_bottom = 19
+		sb.draw_center = false
+	_skin = {"tex": texs, "geom": gj, "card": sb if sb.texture != null else null}
+
+
+func _build_col_cache() -> void:
+	_col_ids.clear()
+	for id in _all:
+		var n: Dictionary = _all[id]
+		if str(n["branch"]) == "ji" or bool(n.get("peak", false)):
+			continue
+		var b := str(n["branch"])
+		if not _col_ids.has(b):
+			_col_ids[b] = {}
+		var ci := int(float(n["col"]))
+		if not (_col_ids[b] as Dictionary).has(ci):
+			_col_ids[b][ci] = []
+		(_col_ids[b][ci] as Array).append(id)
+	for b in _col_ids:
+		for ci in _col_ids[b]:
+			(_col_ids[b][ci] as Array).sort_custom(func(x, y) -> bool: return float(_all[x]["row"]) < float(_all[y]["row"]))
 
 
 static func grid_w() -> float:
@@ -108,24 +155,78 @@ func _cards_top() -> float:
 	return G_TABS_H + 6.0
 
 
-## 节点所在列的中心 x；「巅峰」（列号带 .5）放在卡片区下方正中
+## 皮肤模式下终极牌匾的主体高度 / 其余牌匾的最大高度
+const SK_CAP_H := 50.0
+const SK_MAX_H := 52.0
+const SK_MIN_H := 30.0
+
+
+func _skin_on() -> bool:
+	return not _skin.is_empty()
+
+
+## 终极节点（每列最后一个）固定在卡片底部的同一水平线上；其余节点在它上方按列均分高度
+func _cap_cy() -> float:
+	return _cards_top() + G_CARD_HEAD + G_ROW * 8.0 - SK_CAP_H * 0.5 - 6.0
+
+
+func _col_slot(n: Dictionary) -> Array:
+	## 返回 [中心 y, 该列普通节点之间的间距]
+	var b := str(n["branch"])
+	var ci := int(float(n["col"]))
+	var ids: Array = (_col_ids.get(b, {}) as Dictionary).get(ci, [])
+	var idx := ids.find(str(n["id"])) if n.has("id") else -1
+	if idx < 0:
+		for k in ids.size():
+			if _all[ids[k]] == n:
+				idx = k
+	var cnt := ids.size()
+	var top := _cards_top() + G_CARD_HEAD + 6.0
+	var last_cap: bool = cnt > 0 and bool(_all[ids[cnt - 1]].get("cap", false))
+	if last_cap and idx == cnt - 1:
+		return [_cap_cy(), 0.0]
+	var m := maxi(1, cnt - 1) if last_cap else maxi(1, cnt)          # 参与均分的普通节点数（有的列没有终极，如剑客「通用」链）
+	var bottom := (_cap_cy() - SK_CAP_H * 0.5 - 12.0) if last_cap else (_cap_cy() + SK_CAP_H * 0.5)
+	var sp := (bottom - top) / float(m)
+	return [top + sp * (float(idx) + 0.5), sp]
+
+
+## 节点中心；「巅峰」放在卡片区下方正中
 func g_pos(n: Dictionary) -> Vector2:
 	var bi := _bi(str(n["branch"]))
 	if bool(n.get("peak", false)):
 		return Vector2(grid_w() * 0.5, _cards_top() + G_CARD_HEAD + G_ROW * 8.0 + 10.0 + G_PEAK_H * 0.5)
 	var ci := int(float(n["col"]))
-	return Vector2(_card_x(bi, ci) + _card_w(bi) * 0.5, _cards_top() + G_CARD_HEAD + G_ROW * (float(n["row"]) - 0.5))
+	return Vector2(_card_x(bi, ci) + _card_w(bi) * 0.5, float(_col_slot(n)[0]))
 
 
+## 节点的「主体」矩形（点击命中、连线用）
 func g_chip(n: Dictionary) -> Rect2:
 	var c := g_pos(n)
 	var bi := _bi(str(n["branch"]))
+	var peak := bool(n.get("peak", false))
+	var cap := bool(n.get("cap", false))
+	if _skin_on():
+		var gm: Dictionary = _skin["geom"]
+		var bb: Array = gm["bbox"]
+		var bw := float(bb[2]) - float(bb[0])
+		var bh := float(bb[3]) - float(bb[1])
+		if peak or cap:                                # 终极 / 巅峰：等比缩放，不拉伸（有冠饰和羽翼）
+			var th := SK_CAP_H if cap else 52.0
+			var sc := th / bh
+			var w := minf(bw * sc, _card_w(bi) - 30.0 if cap else 400.0)
+			sc = w / bw
+			return Rect2(c - Vector2(w, bh * sc) * 0.5, Vector2(w, bh * sc))
+		var sp: float = float(_col_slot(n)[1])
+		var h := clampf(sp * 0.9, SK_MIN_H, SK_MAX_H)
+		var w2 := _card_w(bi) - 44.0                    # 两侧留出卡片框的厚度
+		return Rect2(c - Vector2(w2, h) * 0.5, Vector2(w2, h))
 	var w := _card_w(bi) - 14.0
 	var h := CHIP_H
-	if bool(n.get("peak", false)):
+	if peak:
 		w = 340.0
 		h = 46.0
-	elif bool(n.get("cap", false)):
+	elif cap:
 		h = CHIP_H + 4.0
 	return Rect2(c - Vector2(w, h) * 0.5, Vector2(w, h))
 
@@ -252,7 +353,7 @@ func _draw() -> void:
 	var col := Color(COLORS[b])
 	var page := Rect2(Vector2(0.0, _cards_top() - 3.0), Vector2(grid_w(), grid_h() - _cards_top() + 3.0))
 	_draw_bg(page, b, col, cur_bi)
-	draw_rect(page, Color(0.02, 0.02, 0.03, 0.58))                 # 背景立绘压得更暗：节点才是主角
+	draw_rect(page, Color(0.02, 0.02, 0.03, 0.30 if _skin_on() else 0.58))                 # 背景压暗：节点才是主角（职业皮肤自带的系背景不用压太狠）
 	draw_rect(page, Color(col, 0.7), false, 2.5)
 	var ncol := _ncols(cur_bi)
 	var cw := _card_w(cur_bi)
@@ -263,9 +364,12 @@ func _draw() -> void:
 		var card := Rect2(Vector2(cx, _cards_top()), Vector2(cw, G_CARD_HEAD + G_ROW * 8.0 + 4.0))
 		draw_rect(Rect2(card.position + Vector2(3, 4), card.size), Color(0, 0, 0, 0.35))            # 投影
 		_grad_rect(card, Color(0.09, 0.085, 0.10, 0.86), Color(0.03, 0.03, 0.04, 0.88))
-		draw_rect(card, Color(col, 0.34), false, 1.5)
-		draw_line(card.position + Vector2(2, 1), card.position + Vector2(card.size.x - 2, 1), Color(1, 1, 1, 0.12), 1.0)   # 顶部高光线
-		_grad_rect(Rect2(card.position, Vector2(card.size.x, G_CARD_HEAD)), Color(col, 0.28), Color(col, 0.08))
+		if _skin_on() and _skin["card"] != null:
+			draw_style_box(_skin["card"], card.grow(2.0))                                            # 职业皮肤：九宫格卡片框
+		else:
+			draw_rect(card, Color(col, 0.34), false, 1.5)
+			draw_line(card.position + Vector2(2, 1), card.position + Vector2(card.size.x - 2, 1), Color(1, 1, 1, 0.12), 1.0)   # 顶部高光线
+		_grad_rect(Rect2(card.position + Vector2(10, 8), Vector2(card.size.x - 20, G_CARD_HEAD - 8)), Color(col, 0.26), Color(col, 0.06))
 		var hx := cx + 8.0
 		if ci < cs.size() and str(cs[ci]) != "":
 			var stex: Texture2D = Data.icon("skills", str(cs[ci]))
@@ -278,15 +382,26 @@ func _draw() -> void:
 	# 层门槛线：终极（第 7 层）与巅峰（第 9 行）有「本系已投入点数」的总门槛
 	for r in [7, 9]:
 		var tier: int = r if r < 9 else 8
+		if _skin_on() and r == 7:
+			continue                                                    # 皮肤模式：卡片里不画横线，终极的门槛说明在页面下方
 		var okg := _branch_sum(b) >= int(gates[tier - 1])
 		var gy: float = _cards_top() + G_CARD_HEAD + G_ROW * float(r - 1) - (1.0 if r == 7 else -2.0)
 		if r == 9:
 			gy = _cards_top() + G_CARD_HEAD + G_ROW * 8.0 + 8.0
 		draw_line(Vector2(G_PAD + 2.0, gy), Vector2(grid_w() - G_PAD - 2.0, gy), Color(col, 0.65 if okg else 0.28), 1.2)
 		var gt := "终极：本系其余节点 ≥%d 点" % int(gates[tier - 1]) if r == 7 else "巅峰：本系 ≥%d 点，且至少点亮一个终极" % int(gates[tier - 1])
+		if _skin_on():
+			continue                                                    # 皮肤模式：门槛说明统一画在卡片区下方（见下），不压在牌匾上
 		var ty := gy - 3.0 if r == 7 else gy + 16.0                       # 巅峰的说明放在分隔线下面（卡片区外）
 		draw_string_outline(font, Vector2(G_PAD + 8.0, ty), gt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, ol)
 		draw_string(font, Vector2(G_PAD + 8.0, ty), gt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(col.lightened(0.5), 0.98 if okg else 0.7))
+	if _skin_on():
+		var g7 := int(gates[6])
+		var g8 := int(gates[7])
+		var gy2: float = _cards_top() + G_CARD_HEAD + G_ROW * 8.0 + 8.0
+		var tt := "终极：本系其余节点 ≥%d 点　·　巅峰：本系 ≥%d 点，且至少点亮一个终极" % [g7, g8]
+		draw_string_outline(font, Vector2(G_PAD + 10.0, gy2 + 30.0), tt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, ol)
+		draw_string(font, Vector2(G_PAD + 10.0, gy2 + 30.0), tt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(col.lightened(0.5), 0.9))
 	# 前置连线（竖线：细 = ≥1 点，粗 = 点满）
 	for id in _all:
 		var n: Dictionary = _all[id]
@@ -341,7 +456,98 @@ func _glow_rect(r: Rect2, c: Color, layers: int, spread: float) -> void:
 		draw_rect(r.grow(spread * float(k + 1) / float(layers)), Color(c, c.a * f * 0.45), false, 2.0)
 
 
+## 职业皮肤版节点：牌匾（普通：左右两端保持比例、中间拉伸；终极 / 巅峰：等比缩放）+ 圆槽里放图标 + 右侧文字区放名字与点数格
+func _draw_gnode_skin(id: String, col: Color, font: Font, bold: Font) -> void:
+	var n: Dictionary = _all[id]
+	var st := state_of(id)
+	var rank := int(work.get(id, 0))
+	var mx := int(n["max"])
+	var cap := bool(n.get("cap", false))
+	var peak := bool(n.get("peak", false))
+	var gold := Color("#e8c15a")
+	var locked := st == "locked"
+	var gm: Dictionary = _skin["geom"]
+	var bb: Array = gm["bbox"]
+	var canvas: Array = gm["canvas"]
+	var cx := float(gm["cx"])
+	var cy := float(gm["cy"])
+	var r := float(gm["r"])
+	var chip := g_chip(n)
+	var bw := float(bb[2]) - float(bb[0])
+	var bh := float(bb[3]) - float(bb[1])
+	var sc := chip.size.y / bh
+	var tex_key := "peak" if peak else ("cap" if cap else st)
+	var tex: Texture2D = _skin["tex"][tex_key]
+	var tint := Color(0.55, 0.55, 0.6, 0.85) if (locked and (cap or peak)) else Color(1, 1, 1, 1)
+	var ow := float(canvas[0])
+	var oh := float(canvas[1])
+	var origin := Vector2(chip.position.x - float(bb[0]) * sc, chip.position.y - float(bb[1]) * sc)
+	var cut_l := minf(cx + r * 1.7, float(bb[0]) + bw * 0.45)
+	var cut_r := maxf(float(bb[2]) - r * 1.2, cut_l + 20.0)
+	draw_rect(Rect2(chip.position + Vector2(2, 3), chip.size), Color(0, 0, 0, 0.30))               # 投影
+	if cap or peak:                                                                                 # 等比缩放
+		draw_texture_rect(tex, Rect2(origin, Vector2(ow, oh) * sc), false, tint)
+		cut_l = float(bb[0]) + bw * 0.0 + (cx + r * 1.5 - float(bb[0]))
+		cut_r = float(bb[2]) - r * 0.6
+	else:                                                                                           # 三段：左端 / 右端不变形，中间拉伸到列宽
+		var lw := cut_l * sc
+		var rw := (ow - cut_r) * sc
+		var mid_x := origin.x + lw
+		var mid_w := (chip.end.x + (ow - float(bb[2])) * sc) - rw - mid_x
+		draw_texture_rect_region(tex, Rect2(Vector2(origin.x, origin.y), Vector2(lw, oh * sc)), Rect2(0, 0, cut_l, oh), tint)
+		draw_texture_rect_region(tex, Rect2(Vector2(mid_x, origin.y), Vector2(mid_w, oh * sc)), Rect2(cut_l, 0, cut_r - cut_l, oh), tint)
+		draw_texture_rect_region(tex, Rect2(Vector2(mid_x + mid_w, origin.y), Vector2(rw, oh * sc)), Rect2(cut_r, 0, ow - cut_r, oh), tint)
+	# 圆槽里的图标
+	var sk_c := origin + Vector2(cx, cy) * sc
+	var isz := r * sc * 2.0
+	var itex: Texture2D = Data.icon("talents", id)
+	if itex == null:
+		var cs: Array = _tree["branches"][n["branch"]]["col_skills"]
+		var ci := int(float(n["col"]))
+		if not peak and ci < cs.size() and str(cs[ci]) != "":
+			itex = Data.icon("skills", str(cs[ci]))
+	if itex != null:
+		var irect := Rect2(sk_c - Vector2(isz, isz) * 0.5, Vector2(isz, isz))
+		draw_texture_rect(_gray_of(itex) if locked else itex, irect, false, Color(1, 1, 1, 0.8 if locked else 1.0))
+	else:
+		draw_string(bold, sk_c + Vector2(-isz * 0.5, 6.0), "巅" if peak else "通", HORIZONTAL_ALIGNMENT_CENTER, isz, 16, Color(gold if peak else col.lightened(0.25), 0.9))
+	# 文字区：名字 + 点数格
+	var tx0 := origin.x + (cut_l if (cap or peak) else cut_l) * sc + 6.0
+	var tx1 := chip.end.x - ((float(bb[2]) - cut_r) * sc) - 6.0
+	if cap or peak:
+		tx0 = origin.x + (cx + r * 1.35) * sc
+		tx1 = origin.x + (float(bb[2]) - r * 0.55) * sc
+	var fs := clampi(int(chip.size.y * 0.24), 12, 17)
+	var name_col := Color("#ffffff") if (st == "ranked" or st == "maxed") else (Color("#f7eed8") if st == "open" else Color("#9a948a"))
+	var ol := Color(0, 0, 0, 0.92)
+	var pip_w := float(mini(mx, 5)) * 7.0 + 2.0 if mx > 1 else 10.0
+	var two_line := chip.size.y >= 46.0
+	var ny := sk_c.y + float(fs) * (0.05 if two_line else 0.36) - (float(fs) * 0.55 if two_line else 0.0)
+	var name_w := maxf(20.0, (tx1 - tx0) - (0.0 if two_line else pip_w + 4.0))
+	draw_string_outline(font, Vector2(tx0, ny), str(n["name"]), HORIZONTAL_ALIGNMENT_LEFT, name_w, fs, 3, ol)
+	draw_string(font, Vector2(tx0, ny), str(n["name"]), HORIZONTAL_ALIGNMENT_LEFT, name_w, fs, name_col)
+	var ring := gold if (cap or peak) else col
+	var py := (sk_c.y + float(fs) * 0.62) if two_line else sk_c.y
+	var px0 := tx0 if two_line else tx1 - pip_w
+	if mx > 1:
+		for k in mini(mx, 5):
+			var pr := Rect2(Vector2(px0 + float(k) * 7.0, py - 4.0), Vector2(5.0, 8.0))
+			draw_rect(pr, Color(ring.lightened(0.15), 0.98) if k < rank else Color(0.05, 0.05, 0.06, 0.9))
+			draw_rect(pr, Color(ring, 0.55 if k < rank else 0.35), false, 1.0)
+	else:
+		draw_circle(Vector2(px0 + 5.0, py), 4.5, Color(ring.lightened(0.15), 0.98) if rank > 0 else Color(0.05, 0.05, 0.06, 0.9))
+		draw_arc(Vector2(px0 + 5.0, py), 4.5, 0.0, TAU, 14, Color(ring, 0.6), 1.0)
+	if id == _ripple_id and _ripple_t < 0.65:
+		var rt := _ripple_t / 0.65
+		draw_rect(chip.grow(4.0 + 22.0 * rt), Color(ring.lightened(0.4), 0.8 * (1.0 - rt)), false, 3.0)
+	if id == hover_id:
+		draw_rect(chip.grow(3.0), Color("#fff6dc", 0.95), false, 2.0)
+
+
 func _draw_gnode(id: String, col: Color, font: Font, bold: Font) -> void:
+	if _skin_on():
+		_draw_gnode_skin(id, col, font, bold)
+		return
 	var n: Dictionary = _all[id]
 	var chip := g_chip(n)
 	var st := state_of(id)
