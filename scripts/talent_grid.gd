@@ -261,15 +261,16 @@ func _draw_gnode(id: String, col: Color, font: Font, bd: Dictionary) -> void:
 		draw_rect(Rect2(c - Vector2(minf(48.0, g_colw(_bi(str(n["branch"]))) * 0.5), G_ICON * 0.5 + 4.0), Vector2(minf(96.0, g_colw(_bi(str(n["branch"])))), G_ICON + 24.0)), Color(1, 1, 1, 0.12))
 	draw_circle(c, rr, Color(0.08, 0.07, 0.07, 0.94))
 	# 招式链节点用该招式的图标，通用链 / 巅峰用文字徽章
-	var tex: Texture2D = null
+	var tex: Texture2D = Data.icon("talents", id)          # 节点专属图标（assets/icons/talents/<节点 id>.png，Gemini 出图）；没有就回退
+	var own_icon := tex != null
 	var cs: Array = bd["col_skills"]
 	var ci := int(n["col"])
 	var sk_id: String = str(cs[ci]) if (not peak and ci < cs.size()) else ""
-	if sk_id != "":
+	if tex == null and sk_id != "":
 		tex = Data.icon("skills", sk_id)
 	var dim := 1.0 if st != "locked" else 0.48
 	if tex != null:
-		var s := rr * 1.7
+		var s := rr * (2.05 if own_icon else 1.7)
 		draw_texture_rect(tex, Rect2(c - Vector2(s, s) * 0.5, Vector2(s, s)), false, Color(1, 1, 1, dim))
 	else:
 		draw_string(font, c + Vector2(-rr, 5), "巅" if peak else ("通" if sk_id == "" else ""), HORIZONTAL_ALIGNMENT_CENTER, rr * 2.0, 15, Color(gold if peak else col.lightened(0.25), maxf(0.65, dim)))
