@@ -65,10 +65,7 @@ func _ready() -> void:
 	ult_cutin = UltCutIn.new()
 	add_child(ult_cutin)
 	world.ult_cutin_triggered.connect(func(k: String, t: String, s: String, c: Color) -> void:
-		var dur := Settings.ult_cutin_dur()
-		if dur > 0.01 and DisplayServer.get_name() != "headless":
-			world.hitstop_t = maxf(world.hitstop_t, dur)
-			ult_cutin.trigger(k, t, s, c, dur))
+		ult_cutin.trigger(k, t, s, c, Settings.ult_cutin_dur()))
 	hud.end_continue_requested.connect(func() -> void:
 		if state == State.END and not _uploading:
 			_end_to_town())
@@ -138,7 +135,8 @@ func _physics_process(dt: float) -> void:
 		world.input_dash = true
 	if Input.is_action_just_pressed("ult"):
 		world.input_ult = true
-	if world.hitstop_t > 0.0:
+	# 打击顿帧 / 奥义特写时战斗冻结。特写直接看立绘还在不在（中途暂停时立绘照常播完），收起后下一帧就恢复
+	if world.hitstop_t > 0.0 or ult_cutin.is_playing():
 		world.hitstop_t = maxf(0.0, world.hitstop_t - dt)
 		return
 	world.step(dt * 0.15 if hud.boss_intro_active() else dt)

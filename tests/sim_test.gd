@@ -71,6 +71,7 @@ func _ready() -> void:
 		_bagua_test()
 		_reset_state_test()
 		_shake_test()
+		await _ult_cutin_test()
 		_map_spawn_test()
 		await _touch_test()
 		await _town_test()
@@ -137,6 +138,8 @@ func _ready() -> void:
 		_map_spawn_test()
 	if only == "shake":
 		_shake_test()
+	if only == "cutin":
+		await _ult_cutin_test()
 	print("\nRESULT: %s" % ("FAIL (%d)" % failures if failures > 0 else "OK"))
 	get_tree().quit(1 if failures > 0 else 0)
 
@@ -6156,6 +6159,71 @@ func _shake_test() -> void:
 func _shake_impact(w: GameWorld) -> void:
 	w.add_zone({"kind": "impact", "skill": w.skills["chain_fist"], "pos": w.player_pos, "r": 80.0, "delay": 0.0, "dmg": 1.0, "stun": 0.0, "crack": false, "elv": 0})
 	w._update_zones(DT)
+
+
+## 奥义特写（T030）：完整档 1.6 秒，加长的时间都用在停留上；立绘在就冻结战斗，收起就恢复
+func _ult_cutin_test() -> void:
+	print("\n=== 奥义特写时长与战斗冻结 ===")
+	var old_path: String = Save.path
+	var old_url: String = Net.api_url
+	var save_file := "user://test_ult_cutin_save.json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_file))
+	Save.path = save_file
+	Save.load_data()
+	Net.api_url = ""
+	_check(Settings.ult_cutin_mode() == 2 and is_equal_approx(Settings.ult_cutin_dur(), 1.6), "默认完整档 = 1.6 秒（实际 %.2f）" % Settings.ult_cutin_dur())
+	for pair in [[1, 0.30], [0, 0.0], [2, 1.6]]:
+		Settings.set_val("ult_cutin", pair[0])
+		_check(is_equal_approx(Settings.ult_cutin_dur(), pair[1]), "档位 %d 时长 = %.2f（实际 %.2f）" % [pair[0], pair[1], Settings.ult_cutin_dur()])
+	# 滑入 / 滑出时长固定，不随总时长变化
+	for d: float in [1.6, 3.0]:
+		_check(is_equal_approx(UltCutIn.slide_time(d), 0.2), "总时长 %.1f：滑入 0.2 秒（实际 %.3f）" % [d, UltCutIn.slide_time(d)])
+		_check(is_equal_approx(UltCutIn.enter_amount(0.1, d), 0.5) and is_equal_approx(UltCutIn.enter_amount(0.2, d), 1.0), "总时长 %.1f：0.1 秒滑到一半，0.2 秒到位" % d)
+		_check(is_equal_approx(UltCutIn.exit_amount(d - 0.2, d), 1.0) and is_equal_approx(UltCutIn.exit_amount(d - 0.1, d), 0.5), "总时长 %.1f：最后 0.2 秒才滑出" % d)
+	_check(is_equal_approx(UltCutIn.slide_time(0.30), 0.054), "极速档滑入保持原速 0.054 秒（实际 %.3f）" % UltCutIn.slide_time(0.30))
+	# 战斗冻结跟着立绘走
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	main.set_physics_process(false)
+	main.set_process(false)
+	var w: GameWorld = main.world
+	var cut: UltCutIn = main.ult_cutin
+	cut.set_process(false)                      # 下面手动推进特写和战斗，逐帧对照
+	w.god = true
+	for d: float in [0.30, 1.6]:
+		w.start_run("chain_fist", "tashue")
+		main.state = main.State.PLAY
+		cut.start("fist", "奥义测试", "副标题", Color.WHITE, d)
+		var t0: float = w.time
+		var frames := 0
+		var moved := false
+		while cut.is_playing() and frames < 600:
+			main._physics_process(DT)
+			moved = moved or w.time != t0
+			cut._process(DT)
+			frames += 1
+		_check(not moved, "%.2f 秒特写：立绘还在时战斗冻结" % d)
+		_check(absf(frames * DT - d) <= DT * 1.5, "%.2f 秒特写：实际播放 %.3f 秒" % [d, frames * DT])
+		main._physics_process(DT)
+		_check(w.time > t0, "%.2f 秒特写：立绘收起后下一帧战斗恢复" % d)
+	# 特写播到一半按了暂停：立绘在暂停中播完，继续游戏后不能还冻着
+	w.start_run("chain_fist", "tashue")
+	main.state = main.State.PLAY
+	cut.start("fist", "奥义测试", "", Color.WHITE, 1.6)
+	cut._process(0.5)
+	await get_tree().process_frame             # 停留阶段画一帧（推镜 + 扫光）
+	main.state = main.State.PAUSED
+	cut._process(1.2)
+	main.state = main.State.PLAY
+	var t1: float = w.time
+	main._physics_process(DT)
+	_check(not cut.is_playing() and w.time > t1, "暂停期间特写播完：继续后战斗立即推进")
+	remove_child(main)
+	main.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_file))
+	Save.path = old_path
+	Save.load_data()
+	Net.api_url = old_url
 
 
 ## 跨局状态重置：复用同一 GameWorld 连续开局时，八卦阵与新天赋树状态不能串局

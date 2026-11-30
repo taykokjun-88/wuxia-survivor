@@ -14,8 +14,10 @@ const DEFAULTS := {
 	"shake_scale": 1.0,           # 0.0 / 0.4 / 1.0
 	"show_dmg_nums": true,
 	"hitstop": true,
-	"ult_cutin": 2,               # 2=完整(0.75s) / 1=极速(0.30s) / 0=关闭
+	"ult_cutin": 2,               # 2=完整(1.6s) / 1=极速(0.30s) / 0=关闭
 }
+
+const ULT_CUTIN_DURS: Array[float] = [0.0, 0.30, 1.6]   # 按档位：关闭 / 极速 / 完整
 
 
 static func is_desktop() -> bool:
@@ -65,7 +67,7 @@ static func ult_cutin_mode() -> int:
 
 
 static func ult_cutin_dur() -> float:
-	return [0.0, 0.30, 0.75][ult_cutin_mode()]
+	return ULT_CUTIN_DURS[ult_cutin_mode()]
 
 
 static func _apply_bus(bus_name: String, vol: float, base_db: float = 0.0) -> void:

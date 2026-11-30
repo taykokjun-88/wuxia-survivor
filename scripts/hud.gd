@@ -3704,7 +3704,7 @@ func show_settings() -> void:
 		show_settings())
 	qrow.add_child(hsb)
 	var uc_m := Settings.ult_cutin_mode()
-	var uc_lbl: String = ["关闭", "极速", "完整"][uc_m]
+	var uc_lbl: String = ["关闭", "极速(0.3s)", "完整(1.6s)"][uc_m]
 	var ucb := _button("奥义特写：%s" % uc_lbl, Vector2(146, 36), 14)
 	ucb.pressed.connect(func():
 		Settings.set_val("ult_cutin", (uc_m + 1) % 3)
