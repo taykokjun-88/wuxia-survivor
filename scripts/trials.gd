@@ -65,7 +65,7 @@ const LIST: Array = [
 		"silver": 300, "herbs": {"chiyan_lian": 2},
 	},
 	{
-		"id": "clear_ym", "title": "血战雁门", "desc": "通关第 5 关「北疆雁门关」",
+		"id": "clear_ym", "title": "血战雁门", "cat": "关卡", "desc": "通关第 5 关「北疆雁门关」",
 		"silver": 500, "herbs": {"qiannian_shen": 2, "huolingzhi": 2},
 	},
 ]

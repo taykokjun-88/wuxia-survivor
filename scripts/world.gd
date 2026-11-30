@@ -5187,10 +5187,12 @@ func _spawn_qiyu() -> void:
 	}[kind] as Dictionary
 	var g: Enemy = null
 	if kind == "chest" or kind == "dragon":
-		g = _spawn_enemy("elite", pos + Vector2(26.0, 0.0))
-		if g != null and kind == "dragon":
-			g.hp *= 1.35
-			g.max_hp = g.hp
+		g = _spawn_enemy(_elite_type(), pos + Vector2(26.0, 0.0))
+		if g != null:
+			g.is_elite = true
+			g.radius *= 1.25
+			g.max_hp *= (2.4 if kind == "dragon" else 1.8)
+			g.hp = g.max_hp
 	qiyu = {
 		"kind": kind, "pos": pos, "life": 58.0, "prog": 0.0, "need": 5.0,
 		"radius": float(info["radius"]), "name": str(info["name"]),
