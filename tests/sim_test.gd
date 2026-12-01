@@ -1754,12 +1754,17 @@ func _streak_test() -> void:
 	for pass_i in 2:
 		_set_streak(wd, 0 if pass_i == 0 else 1000)
 		wd.rng.seed = 4740
+		var swings := 0
 		for i in 4000:
 			foe.pos = wd.player_pos + Vector2(60, 0)
-			dg._begin_true()
-			combos[pass_i] += 1 if dg.combo_total > 1 else 0
+			wd._rebuild_grid()                       # 直接调用出招，要自己建空间索引
+			if dg._begin_true():
+				swings += 1
+				combos[pass_i] += 1 if dg.combo_total > 1 else 0
+		_check(swings == 4000, "九变连击测试：每次都出手了（%d）" % swings)
 	var gain := float(combos[1] - combos[0]) / 4000.0
 	_check(gain > 0.02 and gain < 0.10, "九变连击几率 +6%%：实测 +%.1f%%（%d → %d）" % [gain * 100.0, combos[0], combos[1]])
+	print("  九变连击：%d → %d（4000 剑）" % [combos[0], combos[1]])
 	_free_world(wd)
 	# 狂暴落到敌人身上
 	var we := _new_world(475, sword_id)

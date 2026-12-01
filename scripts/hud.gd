@@ -5164,7 +5164,7 @@ func _draw_streak_panel(w: GameWorld, pos: Vector2, width: float) -> void:
 ## 进档 / 掉档 / 中断的大字：墨色横幅从中间拉开，大字砸下来，高档再扫过几道刀光
 func _draw_streak_banner(w: GameWorld, cy: float) -> void:
 	var b := w.streak_banner
-	if b.is_empty():
+	if b.is_empty() or w.over:             # 结束后世界不再走时间，大字会停在画面上
 		return
 	var t := float(b["t"])
 	var life := float(b["life"])

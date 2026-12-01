@@ -1417,7 +1417,7 @@ func _streak_tier_up(tier: int) -> void:
 	var big := streak_val(tier, "stat") > 0.0              # 300 档起用大号演出
 	var parts: Array[String] = []
 	if frenzy:
-		parts.append("敌军移速 / 伤害 / 刷新 +%d%%，受到伤害 +%d%%" % [roundi(streak_val(tier, "enemy_speed") * 100.0), roundi(streak_val(tier, "enemy_taken") * 100.0)])
+		parts.append("敌军移速 / 伤害 / 刷新 +%d%%，敌军受伤 +%d%%"% [roundi(streak_val(tier, "enemy_speed") * 100.0), roundi(streak_val(tier, "enemy_taken") * 100.0)])
 	if big:
 		parts.append("连击 / 暴击 / 爆伤 / 冷却 +%d%%" % roundi(streak_val(tier, "stat") * 100.0))
 	else:
