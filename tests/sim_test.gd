@@ -6639,4 +6639,4 @@ func _t046_bench() -> void:
 			_free_world(w3)
 	var all := "\n".join(lines)
 	print(all)
-	print("::notice title=t046_bench_old::", all.replace("%", "%25").replace("\n", "%0A"))
+	print("::notice title=t046_bench_new::", all.replace("%", "%25").replace("\n", "%0A"))

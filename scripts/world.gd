@@ -3742,7 +3742,7 @@ func apply_choice(c: Dictionary) -> void:
 # =====================================================================
 
 func add_fx(kind: String, at: Vector2, life: float, extra: Dictionary = {}) -> void:
-	var important := kind == "text" and int(extra.get("size", 18)) >= 24
+	var important := (kind == "text" and int(extra.get("size", 18)) >= 24) or bool(extra.get("keep", false))     # keep：连击斩击线条，怪多时也要画出来
 	if not important:
 		if kind == "text" and not Settings.show_dmg_nums() and str(extra.get("text", "")).is_valid_int():
 			return
