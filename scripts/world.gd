@@ -63,6 +63,7 @@ signal story_event(id: String)
 signal banter_emitted(speaker: String, text: String, portrait: String, color: Color)
 signal boss_intro_triggered(boss_name: String, subtitle: String, portrait: String, quote: String)
 signal ult_cutin_triggered(key: String, title: String, subtitle: String, color: Color)
+signal ally_cutin_triggered(key: String, title: String, subtitle: String, color: Color)   # 友军驰援：同一个特写，时长更短
 var sword_ult_t := 0.0             # 常规剑侠奥义「剑心通明」冷却 −20% 剩余时间
 var burst_bonus := 0               # 稀有奇遇「龙脉聚气坛」额外赠送的本局奥义/真气爆发次数
 var qiyu_buff_t := 0.0             # 灵泉秘坛「武魂激荡」剩余时间（冷却 −20%、暴击 +15%）
@@ -6176,7 +6177,7 @@ func _spawn_yanmen_ally(idx: int) -> void:
 		"skills": ally_skills,
 		"anim_t": 0.0,
 	})
-	ult_cutin_triggered.emit(key, cut_title, cut_sub, col)
+	ally_cutin_triggered.emit(key, cut_title, cut_sub, col)
 	banter_emitted.emit(nm, quote, portrait, col)
 	add_fx("ring", pos, 0.75, {"r0": 16.0, "r1": 210.0, "color": col})
 	if final_b != null and debuff_txt != "":

@@ -132,6 +132,12 @@ var _dlg_body: Label = null
 var _dlg_full := ""
 var _dlg_shown := 0.0
 var _banter_panel: PanelContainer = null
+## 局内对话框的位置（画布固定 1280×720）：左下角；宽不超过屏幕 35%（448），右缘还要让开屏幕下方居中的职业气条（从 x=442 起）
+const BANTER_X := 12.0
+const BANTER_W := 424.0
+const BANTER_TEXT_W := 320.0
+const BANTER_BOTTOM := 48.0             # 离屏幕底：让开最下面一行轻功 / 爆发提示
+const BANTER_BOTTOM_TOUCH := 214.0      # 触屏：整个放到左下虚拟摇杆的上方
 var _banter_q: Array = []
 var _banter_t := 0.0
 var _boss_intro_layer: Control = null
@@ -2963,26 +2969,34 @@ func _show_next_banter() -> void:
 	var pc := PanelContainer.new()
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var st := StyleBoxFlat.new()
-	st.bg_color = Color(0.05, 0.04, 0.03, 0.94)
-	st.border_color = Color("#f0c654")
-	st.border_width_left = 6
+	st.bg_color = Color(0.05, 0.04, 0.03, 0.78)          # 半透明：压在左下角也看得见脚下的战场
+	st.border_color = Color("#f0c654", 0.9)
+	st.border_width_left = 5
 	st.border_width_top = 2
 	st.border_width_right = 2
 	st.border_width_bottom = 2
 	st.set_corner_radius_all(8)
-	st.content_margin_left = 14
-	st.content_margin_right = 18
-	st.content_margin_top = 10
-	st.content_margin_bottom = 10
-	st.shadow_color = Color(0, 0, 0, 0.55)
-	st.shadow_size = 10
+	st.content_margin_left = 10
+	st.content_margin_right = 12
+	st.content_margin_top = 8
+	st.content_margin_bottom = 8
+	st.shadow_color = Color(0, 0, 0, 0.45)
+	st.shadow_size = 8
 	pc.add_theme_stylebox_override("panel", st)
-	pc.position = Vector2(250, 94)
-	pc.custom_minimum_size = Vector2(780, 84)
+	# 左下角，底边固定、行数多了向上长；不挡中央战斗、顶部首领血条和右下按钮
+	var bottom := BANTER_BOTTOM_TOUCH if touch_mode else BANTER_BOTTOM
+	pc.anchor_top = 1.0
+	pc.anchor_bottom = 1.0
+	pc.offset_left = BANTER_X
+	pc.offset_right = BANTER_X + BANTER_W
+	pc.offset_top = -bottom
+	pc.offset_bottom = -bottom
+	pc.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	pc.custom_minimum_size = Vector2(BANTER_W, 76)
 
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", 14)
+	row.add_theme_constant_override("separation", 10)
 	pc.add_child(row)
 
 	var ppath := str(item.get("portrait", ""))
@@ -2996,16 +3010,17 @@ func _show_next_banter() -> void:
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if ptex.get_width() > 160 else CanvasItem.TEXTURE_FILTER_NEAREST
-		tr.custom_minimum_size = Vector2(68, 68)
+		tr.custom_minimum_size = Vector2(56, 56)
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pbox.add_child(tr)
+		pbox.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		row.add_child(pbox)
 
 	var col_v := VBoxContainer.new()
 	col_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col_v.add_theme_constant_override("separation", 4)
 	var spk_txt := str(item.get("speaker", ""))
-	var spk := _label("【剧情】" + (spk_txt if spk_txt != "" else "江湖传闻"), 16, Color("#ffe47a"))
+	var spk := _label("【剧情】" + (spk_txt if spk_txt != "" else "江湖传闻"), 15, Color("#ffe47a"))
 	spk.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	spk.add_theme_constant_override("outline_size", 3)
 	spk.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.92))
@@ -3013,9 +3028,9 @@ func _show_next_banter() -> void:
 	col_v.add_child(spk)
 	var line := Label.new()
 	line.text = str(item.get("text", ""))
-	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	line.custom_minimum_size = Vector2(650, 0)
-	line.add_theme_font_size_override("font_size", 20)
+	line.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY         # 中文整句没有空格，按任意字断行
+	line.custom_minimum_size = Vector2(BANTER_TEXT_W, 0)
+	line.add_theme_font_size_override("font_size", 17)
 	line.add_theme_color_override("font_color", item.get("color", Color("#fff9e8")))
 	line.add_theme_constant_override("outline_size", 3)
 	line.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.92))
@@ -3092,6 +3107,7 @@ func show_boss_intro(boss_name: String, subtitle: String, portrait_path: String,
 	var txt_col := VBoxContainer.new()
 	txt_col.alignment = BoxContainer.ALIGNMENT_CENTER
 	txt_col.add_theme_constant_override("separation", 8)
+	txt_col.custom_minimum_size = Vector2(420, 0)
 	txt_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hbox.add_child(txt_col)
 
@@ -3103,18 +3119,14 @@ func show_boss_intro(boss_name: String, subtitle: String, portrait_path: String,
 	name_l.add_theme_constant_override("outline_size", 8)
 	name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	txt_col.add_child(name_l)
-	if quote != "":
-		var ql := Label.new()
-		ql.text = "「%s」" % quote
-		ql.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-		ql.custom_minimum_size = Vector2(680, 0)
-		ql.add_theme_font_size_override("font_size", 20)
-		ql.add_theme_color_override("font_color", Color("#f5dcc0"))
-		ql.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		txt_col.add_child(ql)
 	var sk := _label("按空格 / 回车跳过", 14, Color("#c8b090"))
 	sk.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	txt_col.add_child(sk)
+
+	# 首领的登场台词走左下角对话框（横幅只放 1 秒左右，台词留在对话框里看得完）。顶掉还没放完的旧对话
+	if quote != "":
+		clear_banter()
+		push_banter(boss_name, quote, portrait_path, Color("#ffd88a"))
 
 
 func hide_boss_intro() -> void:
@@ -3957,6 +3969,60 @@ func _stats_pill(k: String, v: String, vcol: Color) -> PanelContainer:
 	return pc
 
 
+## 不是招式的伤害来源（机关、友军、传说词条等）在结算 / 暂停页伤害构成里显示的名字。新加伤害来源时在这里登记
+const DAMAGE_SOURCE_NAMES := {
+	"bleed": "流血/血爆",
+	"poju": "破境余波",
+	"qinggong": "轻功冲撞",
+	"brazier": "火盆（机关）",
+	"tongren_chain": "银链爆裂",
+	"ally_array": "友军·飞针",
+	"ally_tank": "友军·铁骑",
+	"ally_support": "友军·支援",
+	"ally_exec": "友军·斩首",
+	"u_fist1": "词条·金刚震脉",
+	"u_blood": "词条·沉海血浪",
+	"u_ring": "词条·追云枪气",
+	"u_thunder": "词条·引雷",
+	"u_burn": "词条·焚岳灼烧",
+}
+## 自悟奥义的短名（伤害构成的名字栏放不下全称）
+const ULT_SHORT_NAMES := {"fist": "震岳无极", "blade": "血月斩天", "spear": "龙啸千军", "sword": "千锋齐啸"}
+
+
+## 伤害来源的中文名：招式用招式名；奥义按职业、是否已自悟；没登记的一律归到「其他伤害」，不显示英文 id
+static func damage_source_name(w: GameWorld, sid: String) -> String:
+	if sid == "ult":
+		if w.ult_unlocked() and ULT_SHORT_NAMES.has(w.school_id):
+			return "奥义·" + str(ULT_SHORT_NAMES[w.school_id])
+		return "真气爆发"
+	if DAMAGE_SOURCE_NAMES.has(sid):
+		return str(DAMAGE_SOURCE_NAMES[sid])
+	return str(Data.skills.get(sid, {}).get("name", "其他伤害"))
+
+
+## 伤害来源的图标：招式用招式图标，轻功冲撞用当前轻功的图标，其余（机关 / 友军 / 词条等）用通用图标
+static func damage_source_icon(w: GameWorld, sid: String) -> Texture2D:
+	var ic := Data.icon("qinggong", w.qinggong_id) if sid == "qinggong" else Data.icon("skills", sid)
+	return ic if ic != null else _generic_damage_icon()
+
+
+static var _generic_icon: Texture2D = null
+
+
+## 通用伤害图标：描金菱形（代码画出来的，不用素材文件）
+static func _generic_damage_icon() -> Texture2D:
+	if _generic_icon == null:
+		var img := Image.create_empty(48, 48, false, Image.FORMAT_RGBA8)
+		for y in 48:
+			for x in 48:
+				var d := absf(float(x) - 23.5) + absf(float(y) - 23.5)
+				if d <= 21.0:
+					img.set_pixel(x, y, Color("#e8c468") if d > 16.0 or d < 6.0 else Color("#3a2a18"))
+		_generic_icon = ImageTexture.create_from_image(img)
+	return _generic_icon
+
+
 func _populate_stats_chart(w: GameWorld) -> void:
 	if stats_chart_panel == null:
 		return
@@ -4052,13 +4118,13 @@ func _populate_stats_chart(w: GameWorld) -> void:
 			var dmg: float = rows[i][1]
 			var pct := 100.0 * dmg / tot
 			var sdps := int(roundf(dmg / dur))
-			var nm := "流血/血爆" if sid == "bleed" else ("破境余波" if sid == "poju" else str(Data.skills.get(sid, {}).get("name", sid)))
+			var nm := damage_source_name(w, sid)
 			var row := HBoxContainer.new()
 			row.alignment = BoxContainer.ALIGNMENT_CENTER
 			row.add_theme_constant_override("separation", 8)
 
 			# 招式小图标
-			var ic := Data.icon("skills", sid)
+			var ic := damage_source_icon(w, sid)
 			var tr := TextureRect.new()
 			tr.custom_minimum_size = Vector2(24, 24)
 			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE

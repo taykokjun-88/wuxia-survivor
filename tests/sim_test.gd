@@ -145,7 +145,10 @@ func _ready() -> void:
 		await _ult_cutin_test()
 	if only == "cooldown":
 		_cooldown_rule_test()
-	print("\nRESULT: %s" % ("FAIL (%d)" % failures if failures > 0 else "OK"))
+	if only == "" or only == "t028":
+		await _t028_ui_test()
+		_check(_t028_ui_done, "T028 界面小修测试应跑到末尾（中途脚本报错会提前退出）")
+	print("\nRESULT:%s" % ("FAIL (%d)" % failures if failures > 0 else "OK"))
 	if failures > 0 and OS.get_environment("GITHUB_ACTIONS") == "true":
 		# GitHub 错误标注：不用登录看日志，任务页和公开接口上直接能看到失败了哪几条（换行要写成 %0A）
 		var all := "RESULT FAIL (%d)\n%s" % [failures, "\n".join(fail_msgs)]
@@ -6460,6 +6463,161 @@ func _reset_state_test() -> void:
 	_free_world(w)
 	print("  跨局状态重置 & 刀客爆血防连环炸  OK")
 
+
+
+## T028 局内小修：伤害构成中文名、上传提示只写一处、友军特写更短、特写期间不抖、对话框在左下
+func _t028_ui_test() -> void:
+	print("\n=== T028 结算页 / 特写 / 对话框 ===")
+	var old_path: String = Save.path
+	var old_url: String = Net.api_url
+	var old_token: String = Net.token
+	var save_file := "user://test_t028_save.json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_file))
+	Save.path = save_file
+	Save.load_data()
+	Net.api_url = ""
+
+	# ① 伤害构成：脚本里写死的每个来源、全部招式、奥义，都有中文名
+	var w0 := _new_world(2801, "chain_fist")
+	var sids: Dictionary = {"ult": true}
+	for id in Data.skills:
+		sids[str(id)] = true
+	var re_stat := RegEx.new()
+	re_stat.compile("skill_dmg\\[\"([a-z0-9_]+)\"\\]")
+	var re_arg := RegEx.new()
+	re_arg.compile(", \"([a-z0-9_]+)\"[,)]")
+	for fn in ["world.gd", "boss_ai.gd", "skills/skill_base.gd", "skills/fist_skills.gd", "skills/sword_skills.gd", "skills/blade_skills.gd", "skills/spear_skills.gd"]:
+		for ln in FileAccess.get_file_as_string("res://scripts/" + fn).split("\n"):
+			for m in re_stat.search_all(ln):
+				sids[m.get_string(1)] = true
+			if ln.contains("hit_enemy(") or ln.contains("area_hit_raw("):
+				for m in re_arg.search_all(ln):
+					sids[m.get_string(1)] = true
+	for need in ["qinggong", "brazier", "bleed", "poju", "jinshe", "tongren_chain", "ally_exec", "u_burn", "u_fist1"]:
+		_check(sids.has(need), "脚本扫描应找到伤害来源 %s" % need)
+	var ascii_only := RegEx.new()
+	ascii_only.compile("^[\\x20-\\x7e]*$")
+	for sid: String in sids:
+		var nm := GameHud.damage_source_name(w0, sid)
+		_check(nm != "其他伤害" and ascii_only.search(nm) == null, "伤害来源 %s 应有中文名（实际「%s」）" % [sid, nm])
+		_check(GameHud.damage_source_icon(w0, sid) != null, "伤害来源 %s 应有图标" % sid)
+	_check(GameHud.damage_source_name(w0, "no_such_source") == "其他伤害", "没登记的来源显示「其他伤害」而不是英文 id")
+	_check(GameHud.damage_source_name(w0, "ult") == "真气爆发", "未自悟时奥义伤害叫「真气爆发」")
+	Save.set_cleared({"black_wind": true})
+	if Entitlements.ult_enabled():                 # 正式版没有自悟奥义，那时仍叫真气爆发
+		_check(GameHud.damage_source_name(w0, "ult") == "奥义·震岳无极", "自悟后按职业显示奥义名（实际「%s」）" % GameHud.damage_source_name(w0, "ult"))
+	Save.set_cleared({})
+	_free_world(w0)
+
+	# ② 上传中：结算页只有一处「成绩上传中」
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	main.set_physics_process(false)
+	main.set_process(false)
+	var w: GameWorld = main.world
+	var h: GameHud = main.hud
+	w.god = true
+	w.start_run("chain_fist", "tashue")
+	w.time = 100.0
+	w.skill_dmg = {"brazier": 500.0, "ult": 400.0, "qinggong": 300.0, "chain_fist": 200.0}
+	var seen: Array = []
+	Net.api_url = "http://mock"
+	Net.token = "t"
+	Net.transport = func(_is_get: bool, _url: String, _body: Dictionary) -> Dictionary:
+		seen.append(h.overlay_body.text)
+		return {"ok": false, "err": "bad_request", "msg": "测试"}
+	await main._on_end(false)
+	_check(seen.size() >= 1 and str(seen[0]).count("成绩上传中") == 1, "上传中只写一行提示（实际 %d 处）" % (str(seen[0]).count("成绩上传中") if not seen.is_empty() else -1))
+	_check(not h.overlay_body.text.contains("成绩上传中"), "上传结束后提示撤掉")
+	await get_tree().process_frame
+	var shown: Array = []
+	for lb in h.stats_chart_panel.find_children("*", "Label", true, false):
+		shown.append((lb as Label).text)
+	for nm in ["火盆（机关）", "真气爆发", "轻功冲撞"]:
+		_check(shown.has(nm), "结算页伤害构成里应有「%s」" % nm)
+	for nm in ["brazier", "ult", "qinggong"]:
+		_check(not shown.has(nm), "结算页不应出现英文 id %s" % nm)
+	Net.transport = Callable()
+	Net.api_url = ""
+	Net.token = old_token
+	h.hide_overlay()
+
+	# ③ 友军特写固定 0.75 秒，玩家奥义按设置档位
+	for trio in [[2, 1.6, 0.75], [1, 0.30, 0.30], [0, 0.0, 0.0]]:
+		Settings.set_val("ult_cutin", trio[0])
+		_check(is_equal_approx(Settings.ult_cutin_dur(), trio[1]) and is_equal_approx(Settings.ally_cutin_dur(), trio[2]),
+			"档位 %d：奥义 %.2f / 友军 %.2f（实际 %.2f / %.2f）" % [trio[0], trio[1], trio[2], Settings.ult_cutin_dur(), Settings.ally_cutin_dur()])
+	Settings.set_val("ult_cutin", 2)
+	var own := [0]
+	var ally := [0]
+	w.ult_cutin_triggered.connect(func(_k: String, _t: String, _s: String, _c: Color) -> void: own[0] += 1)
+	w.ally_cutin_triggered.connect(func(_k: String, _t: String, _s: String, _c: Color) -> void: ally[0] += 1)
+	w.start_run("chain_fist", "tashue", "yanmen")
+	w.time = 100.0
+	var fin: Enemy = w._spawn_enemy("ym_boss", w.player_pos + Vector2(300, 0))
+	fin.is_boss = true
+	fin.is_final = true
+	w.bosses.append(fin)
+	w._trigger_yanmen_phase2(fin)
+	var own0: int = own[0]
+	var ally0: int = ally[0]
+	w._spawn_yanmen_ally(1)
+	_check(ally[0] == ally0 + 1 and own[0] == own0, "友军驰援走友军特写信号（友军 %d / 奥义 %d）" % [ally[0] - ally0, own[0] - own0])
+
+	# ④ 特写期间镜头不抖，收起后不补抖
+	w.start_run("chain_fist", "tashue")
+	main.state = main.State.PLAY
+	main.town.visible = false
+	var cut: UltCutIn = main.ult_cutin
+	cut.set_process(false)
+	w.shake = 14.0
+	cut.start("fist", "奥义测试", "", Color.WHITE, 0.75)
+	main._process(DT)
+	_check(main.cam.offset == Vector2.ZERO and w.shake == 0.0, "特写期间镜头不抖（offset %s，shake %.1f）" % [str(main.cam.offset), w.shake])
+	cut._process(1.0)
+	main._process(DT)
+	_check(not cut.is_playing() and main.cam.offset == Vector2.ZERO, "特写收起后不补抖")
+
+	# ⑤ 对话框：左下角、不超过屏宽 35%、不挡顶部首领血条和右下按钮；触屏时在摇杆上方
+	var long_line := "单局破尽三名头目罡气且毫发无伤！身法已具游蛇之灵，回竹溪村寻茶馆老包可获传「游蛇巧步」！单局破尽三名头目罡气且毫发无伤！"
+	for touch_on in [false, true]:
+		GameHud.touch_mode = touch_on
+		h.clear_banter()
+		h.push_banter("江湖奇遇 · 游蛇无伤", long_line, "res://assets/town/npc/sage.png")
+		for i in 3:
+			await get_tree().process_frame
+		var r: Rect2 = h._banter_panel.get_global_rect()
+		var vs: Vector2 = h.get_viewport().get_visible_rect().size
+		var tag := "触屏" if touch_on else "键鼠"
+		print("  对话框（%s）%s / 画布 %s" % [tag, str(r), str(vs)])
+		_check(r.position.x >= 0.0 and r.end.x <= vs.x * 0.35, "%s：对话框在左侧且宽 ≤ 35%%（%s）" % [tag, str(r)])
+		_check(r.position.y >= 300.0, "%s：对话框在下半屏，不挡首领血条（上沿 %.0f）" % [tag, r.position.y])
+		var floor_y := vs.y - 130.0 - TouchControls.STICK_R if touch_on else vs.y - 40.0
+		_check(r.end.y <= floor_y, "%s：对话框下沿 %.0f 不压住%s" % [tag, r.end.y, "摇杆" if touch_on else "底部提示行"])
+	GameHud.touch_mode = false
+	h.clear_banter()
+	h.push_banter("旧对话", "上一句还没放完")
+	h.show_boss_intro("测试首领", "测试地图 · 守关首领", "", "来者何人！")
+	var in_box := false
+	for lb in h._banter_panel.find_children("*", "Label", true, false):
+		in_box = in_box or (lb as Label).text == "来者何人！"
+	var in_banner := false
+	for lb in h._boss_intro_layer.find_children("*", "Label", true, false):
+		in_banner = in_banner or (lb as Label).text.contains("来者何人")
+	_check(in_box and not in_banner, "首领登场台词在左下对话框，不在中央横幅里")
+	h.hide_boss_intro()
+	h.clear_banter()
+	remove_child(main)
+	main.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_file))
+	Save.path = old_path
+	Save.load_data()
+	Net.api_url = old_url
+	_t028_ui_done = true
+	print("  中文名 / 单行提示 / 友军特写 / 不抖 / 对话框  OK")
+
+
+var _t028_ui_done := false     # CI 不拦 SCRIPT ERROR：测试函数中途报错会静默跳过，所以末尾置位再查
 
 
 func _layout_test() -> void:

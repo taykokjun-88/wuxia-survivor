@@ -66,6 +66,8 @@ func _ready() -> void:
 	add_child(ult_cutin)
 	world.ult_cutin_triggered.connect(func(k: String, t: String, s: String, c: Color) -> void:
 		ult_cutin.trigger(k, t, s, c, Settings.ult_cutin_dur()))
+	world.ally_cutin_triggered.connect(func(k: String, t: String, s: String, c: Color) -> void:
+		ult_cutin.trigger(k, t, s, c, Settings.ally_cutin_dur()))
 	hud.end_continue_requested.connect(func() -> void:
 		if state == State.END and not _uploading:
 			_end_to_town())
@@ -180,6 +182,8 @@ func _process(dt: float) -> void:
 	cam.position = Vector2(world.player_pos.x, world.player_pos.y * Depth.tilt)
 	if state != State.PLAY:                # 选卡 / 暂停 / 结算时战斗不推进：震屏在这里衰减，否则画面会停在震动状态一直抖
 		world.tick_shake(dt)
+	if ult_cutin.is_playing():             # 特写期间战斗冻结、震屏停在原值：直接清掉，镜头不抖，收起后也不补抖
+		world.shake = 0.0
 	if world.shake > 0.0 and Settings.shake_scale() > 0.0:
 		cam.offset = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * world.shake * Settings.shake_scale()
 	else:
@@ -743,8 +747,7 @@ func _on_end(won: bool) -> void:
 			hud.set_end_extra(_herbs_line(world.run_herbs))
 		return
 	_uploading = true
-	hud.set_end_locked(true)
-	hud.set_end_extra("成绩上传中…")
+	hud.set_end_locked(true)            # 结尾提示行会写「成绩上传中，请稍候……」，这里不再另写一行
 	var sent_char := Net.char_id
 	var summary := world.run_summary()
 	var res: Dictionary = await Net.submit_run(summary, sent_char)

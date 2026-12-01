@@ -18,6 +18,7 @@ const DEFAULTS := {
 }
 
 const ULT_CUTIN_DURS: Array[float] = [0.0, 0.30, 1.6]   # 按档位：关闭 / 极速 / 完整
+const ALLY_CUTIN_DUR := 0.75                             # 雁门友军驰援特写
 
 
 static func is_desktop() -> bool:
@@ -68,6 +69,11 @@ static func ult_cutin_mode() -> int:
 
 static func ult_cutin_dur() -> float:
 	return ULT_CUTIN_DURS[ult_cutin_mode()]
+
+
+## 友军驰援特写：固定 0.75 秒（一局要放 4 次，不能像自己的奥义那么长）；玩家选了极速 / 关闭时跟着更短 / 不放
+static func ally_cutin_dur() -> float:
+	return minf(ALLY_CUTIN_DUR, ult_cutin_dur())
 
 
 static func _apply_bus(bus_name: String, vol: float, base_db: float = 0.0) -> void:
