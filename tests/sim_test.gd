@@ -6,6 +6,7 @@ const DT := 1.0 / 60.0
 
 var failures := 0
 var fail_msgs: PackedStringArray = []       # 失败的断言，CI 上汇总成一条错误标注
+var _true_shape_done := false               # _dugu_true_shape_test 是否完整跑完
 
 
 func _ready() -> void:
@@ -57,6 +58,7 @@ func _ready() -> void:
 		_dugu_test()
 		_dugu_gate_test()
 		_dugu_true_shape_test()
+		_check(_true_shape_done, "九变真形态测试跑到了末尾（中途脚本报错会让后面的断言被静默跳过）")
 		_sword_art_test()
 		_sword_talent_test()
 		_blade_test()
@@ -1650,6 +1652,7 @@ func _dugu_true_shape_test() -> void:
 	_check(lines_last == 9, "最后一击画 9 道斩击线条（实际 %d）" % lines_last)
 	_check(ws.effects.any(func(fx: Dictionary) -> bool: return str(fx.get("text", "")) == "九变归一·九连击"), "最后一击大字「九变归一·九连击」")
 	_free_world(ws)
+	_true_shape_done = true
 	print("  单体 / 扇形 / 连击倍率 / 剑破天下目标  OK")
 
 
