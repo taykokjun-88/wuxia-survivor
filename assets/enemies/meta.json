@@ -1028,5 +1028,175 @@
   "scale": 0.7368,
   "foot": 16,
   "fh": 140.0
+ },
+ "ym_footman": {
+  "file": "ym_footman.png",
+  "frames": 4,
+  "fps": 8.0,
+  "w": 192,
+  "h": 192,
+  "scale": 0.4551,
+  "foot": 12,
+  "fh": 76.0
+ },
+ "ym_footman_attack": {
+  "file": "ym_footman_attack.png",
+  "frames": 4,
+  "fps": 8.0,
+  "w": 192,
+  "h": 192,
+  "scale": 0.4551,
+  "foot": 12,
+  "fh": 76.0
+ },
+ "ym_archer": {
+  "file": "ym_archer.png",
+  "frames": 4,
+  "fps": 6.0,
+  "w": 192,
+  "h": 192,
+  "scale": 0.4268,
+  "foot": 12,
+  "fh": 70.0
+ },
+ "ym_archer_attack": {
+  "file": "ym_archer_attack.png",
+  "frames": 4,
+  "fps": 6.0,
+  "w": 192,
+  "h": 192,
+  "scale": 0.4268,
+  "foot": 12,
+  "fh": 70.0
+ },
+ "ym_axeman": {
+  "file": "ym_axeman.png",
+  "frames": 4,
+  "fps": 7.0,
+  "w": 192,
+  "h": 192,
+  "scale": 0.4943,
+  "foot": 9,
+  "fh": 86.0
+ },
+ "ym_axeman_attack": {
+  "file": "ym_axeman_attack.png",
+  "frames": 4,
+  "fps": 7.0,
+  "w": 192,
+  "h": 192,
+  "scale": 0.4943,
+  "foot": 9,
+  "fh": 86.0
+ },
+ "ym_mini_1": {
+  "file": "ym_mini_1.png",
+  "frames": 4,
+  "fps": 6.0,
+  "w": 256,
+  "h": 256,
+  "scale": 0.4911,
+  "foot": 12,
+  "fh": 110.0
+ },
+ "ym_mini_1_attack": {
+  "file": "ym_mini_1_attack.png",
+  "frames": 6,
+  "fps": 6.0,
+  "w": 256,
+  "h": 256,
+  "scale": 0.4911,
+  "foot": 12,
+  "fh": 110.0
+ },
+ "ym_mini_1_death": {
+  "file": "ym_mini_1_death.png",
+  "frames": 4,
+  "fps": 6.0,
+  "w": 256,
+  "h": 256,
+  "scale": 0.4911,
+  "foot": 12,
+  "fh": 110.0
+ },
+ "ym_mini_2": {
+  "file": "ym_mini_2.png",
+  "frames": 4,
+  "fps": 6.0,
+  "w": 256,
+  "h": 256,
+  "scale": 0.4821,
+  "foot": 16,
+  "fh": 108.0
+ },
+ "ym_mini_2_attack": {
+  "file": "ym_mini_2_attack.png",
+  "frames": 6,
+  "fps": 6.0,
+  "w": 256,
+  "h": 256,
+  "scale": 0.4821,
+  "foot": 16,
+  "fh": 108.0
+ },
+ "ym_mini_2_death": {
+  "file": "ym_mini_2_death.png",
+  "frames": 4,
+  "fps": 6.0,
+  "w": 256,
+  "h": 256,
+  "scale": 0.4821,
+  "foot": 16,
+  "fh": 108.0
+ },
+ "ym_boss": {
+  "file": "ym_boss.png",
+  "frames": 4,
+  "fps": 6.0,
+  "w": 256,
+  "h": 256,
+  "scale": 0.8352,
+  "foot": 10,
+  "fh": 152.0
+ },
+ "ym_boss_windup": {
+  "file": "ym_boss_windup.png",
+  "frames": 4,
+  "fps": 6.0,
+  "w": 256,
+  "h": 256,
+  "scale": 0.8352,
+  "foot": 10,
+  "fh": 152.0
+ },
+ "ym_boss_attack": {
+  "file": "ym_boss_attack.png",
+  "frames": 6,
+  "fps": 6.0,
+  "w": 256,
+  "h": 256,
+  "scale": 0.8352,
+  "foot": 10,
+  "fh": 152.0
+ },
+ "ym_boss_hurt": {
+  "file": "ym_boss_hurt.png",
+  "frames": 2,
+  "fps": 6.0,
+  "w": 256,
+  "h": 256,
+  "scale": 0.8352,
+  "foot": 10,
+  "fh": 152.0
+ },
+ "ym_boss_death": {
+  "file": "ym_boss_death.png",
+  "frames": 6,
+  "fps": 6.0,
+  "w": 256,
+  "h": 256,
+  "scale": 0.8352,
+  "foot": 10,
+  "fh": 152.0
  }
 }
