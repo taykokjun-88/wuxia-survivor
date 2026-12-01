@@ -9,6 +9,9 @@ var fail_msgs: PackedStringArray = []       # 失败的断言，CI 上汇总成�
 
 
 func _ready() -> void:
+	_t046_bench()
+	get_tree().quit(0)
+	return
 	var only := OS.get_environment("TEST_ONLY")
 	if only == "":
 		_chest_flow_test()
@@ -6536,3 +6539,104 @@ func _layout_test() -> void:
 	_check(crossed, "怪被内墙挡住后会绕到口子过来（最终位置 %s）" % str(wall_e.pos.round()))
 	w.queue_free()
 	w2.queue_free()
+
+
+## 临时对比（不进主线）：同一套场景分别量 main 和 T046 的九变真形态输出
+func _t046_world(shi_set: Dictionary, rng_range: float, fast: bool) -> GameWorld:
+	var w := _new_world(300, "dugu")
+	w.time = 120.0
+	w.props_enabled = false
+	w.dugu_gate_passed = true
+	w.shi = shi_set.duplicate()
+	w.enemies.clear()
+	var dk: SwordSkills.Dugu = w.skills["dugu"]
+	dk.refresh()
+	dk.mods["range"] = rng_range
+	if fast:
+		dk.mods["cooldown"] = 0.9
+		w.stats["cd_reduce"] = 5.0
+	dk.sb_left = 0
+	dk.cd = 0.0
+	return w
+
+
+func _t046_foe(w: GameWorld, pos: Vector2) -> Enemy:
+	var e: Enemy = w._spawn_enemy("bandit", pos)
+	e.hp = 1e12
+	e.max_hp = 1e12
+	e.speed = 0.0
+	return e
+
+
+func _t046_crowd(w: GameWorld, n: int) -> Array[Enemy]:
+	var r := RandomNumberGenerator.new()
+	r.seed = 4646
+	var out: Array[Enemy] = []
+	for i in n:
+		out.append(_t046_foe(w, w.player_pos + Vector2.from_angle(r.randf() * TAU) * sqrt(r.randf_range(0.04, 1.0)) * 200.0))
+	return out
+
+
+func _t046_run(w: GameWorld, foes: Array[Enemy], seconds: float) -> Array:
+	var dk: SwordSkills.Dugu = w.skills["dugu"]
+	var attacks := w.dugu_combo_log.size()
+	var touched := 0.0
+	var last := {}
+	for i in int(seconds / DT):
+		w._rebuild_grid()
+		w.neili = 0.0
+		dk.tick(DT)
+		w.effects.clear()
+		if w.dugu_combo_log.size() > attacks:
+			attacks = w.dugu_combo_log.size()
+			for e in foes:
+				if e.hp < float(last.get(e.uid, e.max_hp)):
+					touched += 1.0
+		for e in foes:
+			last[e.uid] = e.hp
+	var total := 0.0
+	for e in foes:
+		total += e.max_hp - e.hp
+	return [total / seconds, touched / maxf(1.0, float(w.dugu_combo_log.size())), w.dugu_combo_log.size()]
+
+
+func _t046_bench() -> void:
+	var lines: PackedStringArray = []
+	var builds := {"A_zong27": {"zong": 27}, "B_four": {"zong": 9, "po_jian": 9, "po_zhang": 5, "po_bian": 4}}
+	for bname in builds:
+		for fast in [false, true]:
+			for rv in [0.0, 0.3, 1.0]:
+				var w := _t046_world(builds[bname], rv, fast)
+				var one: Array[Enemy] = [_t046_foe(w, w.player_pos + Vector2(80, 0))]
+				var s := _t046_run(w, one, 120.0)
+				_free_world(w)
+				var w2 := _t046_world(builds[bname], rv, fast)
+				var crowd := _t046_crowd(w2, 48)
+				var c := _t046_run(w2, crowd, 120.0)
+				_free_world(w2)
+				lines.append("%s %s range=%.1f | single dps=%d attacks=%d | crowd48 dps=%d hit_per_attack=%.1f" % [bname, "fast" if fast else "base", rv, int(s[0]), int(s[2]), int(c[0]), float(c[1])])
+		for crowded in [false, true]:
+			var w3 := _t046_world(builds[bname], 0.0, false)
+			var boss := _t046_foe(w3, w3.player_pos + Vector2(260, 0))
+			boss.is_boss = true
+			boss.is_final = true
+			var mobs: Array[Enemy] = []
+			if crowded:
+				mobs = _t046_crowd(w3, 40)
+			var dk: SwordSkills.Dugu = w3.skills["dugu"]
+			dk.start_sword_break(0.0, 1.0)
+			for i in 600:
+				if dk.sb_left <= 0:
+					break
+				w3._rebuild_grid()
+				w3.neili = 0.0
+				dk.tick(DT)
+				w3.effects.clear()
+			var mob_total := 0.0
+			for e in mobs:
+				mob_total += e.max_hp - e.hp
+			lines.append("%s sword_break mobs=%d | boss dmg=%d | mob dmg=%d" % [bname, mobs.size(), int(boss.max_hp - boss.hp), int(mob_total)])
+			_free_world(w3)
+	var all := "\n".join(lines)
+	print(all)
+	print("::notice title=t046_bench_old::", all.replace("%", "%25").replace("\n", "%0A"))
