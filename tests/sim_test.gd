@@ -5,6 +5,7 @@ extends Node
 const DT := 1.0 / 60.0
 
 var failures := 0
+var fail_msgs: PackedStringArray = []       # 失败的断言，CI 上汇总成一条错误标注
 
 
 func _ready() -> void:
@@ -145,6 +146,10 @@ func _ready() -> void:
 	if only == "cooldown":
 		_cooldown_rule_test()
 	print("\nRESULT: %s" % ("FAIL (%d)" % failures if failures > 0 else "OK"))
+	if failures > 0 and OS.get_environment("GITHUB_ACTIONS") == "true":
+		# GitHub 错误标注：不用登录看日志，任务页和公开接口上直接能看到失败了哪几条（换行要写成 %0A）
+		var all := "RESULT FAIL (%d)\n%s" % [failures, "\n".join(fail_msgs)]
+		print("::error title=sim_test::", all.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"))
 	get_tree().quit(1 if failures > 0 else 0)
 
 
@@ -1617,6 +1622,7 @@ func _cooldown_rule_test() -> void:
 func _check(cond: bool, msg: String) -> void:
 	if not cond:
 		print("FAIL: ", msg)
+		fail_msgs.append(msg)
 		failures += 1
 
 
