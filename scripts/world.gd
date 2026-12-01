@@ -1060,6 +1060,7 @@ func _exp_for(l: int) -> int:
 
 
 func cd_mult() -> float:
+	# 这只是「全局」这一层；招式最终冷却还要套下限（SkillBase.final_cd / cd_floor）
 	# 剑侠：移速越高攻速越快（speed_cd × 移速加成）
 	var sc := st("speed_cd") * maxf(0.0, st("speed_pct"))
 	var jc := 0.0
@@ -4476,14 +4477,14 @@ func _fist_talent_tick(dt: float) -> void:
 		var xl := int(st("t_xusheng"))
 		if xl > 0 and low_seen:
 			for sk: SkillBase in skills.values():
-				sk.cd *= 1.0 - 0.08 * float(xl)
+				sk.shorten_cd(sk.cd * (1.0 - 0.08 * float(xl)))
 		low_seen = false
 		if st("t_qihai") > 0.0 and qihai_cd <= 0.0:
 			qihai_cd = 8.0
 			area_hit_raw(player_pos, 220.0, 80.0, [], "qihai", 300.0)
 			add_fx("ring", player_pos, 0.5, {"r0": 20.0, "r1": 220.0, "color": JADE, "vfx": "burst_gold", "size": 460.0})
 			for sk2: SkillBase in skills.values():
-				sk2.cd = maxf(0.0, sk2.cd - 1.0)
+				sk2.shorten_cd(maxf(0.0, sk2.cd - 1.0))
 	prev_realm = rl
 	# 入定归元：入定被打断时释放气浪
 	var med := meditating()
@@ -4824,7 +4825,7 @@ func add_shi(id: String, n: int) -> int:
 	shi[id] = mini(cap, old + n)
 	if st("t_guiyi") > 0.0 and int(shi[id]) > old and skills.has("dugu"):    # 九变归一：领悟 / 提升后，下一次出剑增伤并重置冷却
 		guiyi_ready = true
-		skills["dugu"].cd = 0.0
+		skills["dugu"].reset_cd()
 	var stage := dugu_stage()
 	if dugu_micro() and not old_micro:
 		add_fx("text", player_pos + Vector2(0, -60), 1.8, {"text": "破兵微步", "size": 26, "color": Color("#bfe8ff")})

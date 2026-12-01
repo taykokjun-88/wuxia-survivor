@@ -207,7 +207,7 @@ class Baima extends Base:
 		return true
 
 
-## 无名枪法（隐藏武功）：单体破防——全游戏最高的单发伤害，无视 50% 防御并降低目标防御 30%，冷却固定 10 秒，每打出 10 下升一级（基础伤害 +20%/级）
+## 无名枪法（隐藏武功）：单体破防——全游戏最高的单发伤害，无视 50% 防御并降低目标防御 30%，基础冷却 13 秒（招式强化不能缩短，全局缩减最多到 7 秒），每打出 10 下升一级（基础伤害 +20%/级）
 class WuMing extends Base:
 	var casts := 0
 	var _last_reset := -99.0
@@ -217,8 +217,7 @@ class WuMing extends Base:
 		super.tick(dt)
 		if _reset_cd:                      # 出手之后才会设置冷却，所以在这里把冷却清掉
 			_reset_cd = false
-			cd = 0.0
-			cd_total = 0.0
+			reset_cd()
 
 	func lvl() -> int:
 		return 1 + casts / 10
@@ -419,7 +418,7 @@ class Xiangmo extends Base:
 
 	func tick(dt: float) -> void:
 		if _cdr > 0.0:
-			cd = maxf(0.0, cd - _cdr)
+			shorten_cd(maxf(0.0, cd - _cdr))
 			_cdr = 0.0
 		super.tick(dt)
 
