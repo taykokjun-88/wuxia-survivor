@@ -14,6 +14,7 @@ var kind := "bolt"      # wave | bolt | palm | finger
 var knock := 0.0
 var hostile := false
 var from_mini := false
+var from_boss_skill := false   # Boss 招式放出的弹体（命中时连斩扣得更多）
 var cuttable := false     # 敌方普通投射物（弓箭 / 小剑气）：无迹九变剑可以斩落；Boss 大招不行
 var angle := 0.0
 var hit := {}           # 已命中敌人 uid，避免同一弹体重复伤害

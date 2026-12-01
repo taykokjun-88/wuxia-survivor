@@ -51,6 +51,8 @@ var map_id := "black_wind"       # 当前地图（见 data 的 maps）
 var shi: Dictionary = {}            # 无迹九变剑：已领悟的「式」→ 层数（最多 4 种；计入 9 / 18 / 27 层门槛）
 var shi_bonus: Dictionary = {}      # 每一式的品质加成（只加威力，不计入门槛）
 var _sh_tex: Texture2D = Depth.shadow_texture()
+var _rage_tex: Texture2D = _make_rage_texture()
+const FRENZY_TINT := Color(1.35, 0.68, 0.66)    # 连斩狂暴时敌人身上泛红
 var _lite := false                  # 本帧画面里怪太多：普通怪走快速绘制
 var props_enabled := true          # 场景里随机出现可打碎的木箱 / 酒坛 / 火盆
 var prop_t := 3.0
@@ -63,11 +65,13 @@ signal story_event(id: String)
 signal banter_emitted(speaker: String, text: String, portrait: String, color: Color)
 signal boss_intro_triggered(boss_name: String, subtitle: String, portrait: String, quote: String)
 signal ult_cutin_triggered(key: String, title: String, subtitle: String, color: Color)
+signal ally_cutin_triggered(key: String, title: String, subtitle: String, color: Color)   # 友军驰援：同一个特写，时长更短
 var sword_ult_t := 0.0             # 常规剑侠奥义「剑心通明」冷却 −20% 剩余时间
 var burst_bonus := 0               # 稀有奇遇「龙脉聚气坛」额外赠送的本局奥义/真气爆发次数
 var qiyu_buff_t := 0.0             # 灵泉秘坛「武魂激荡」剩余时间（冷却 −20%、暴击 +15%）
 var qiyu_next_t := 90.0            # 下一次武林随机奇遇刷新时间
 var qiyu: Dictionary = {}          # 当前场上活跃的武林奇遇事件
+const EP_PICK_R := 24.0            # 收尾阶段掉落飞到这么近就算捡起
 var timeout_fail := false
 var smith_rescue_triggered := false
 var _story_done: Dictionary = {}       # 本局已触发过的轻剧情台词（entry / low_hp / harmony）
@@ -234,10 +238,18 @@ var gourd_emp_t := 0.0             # 聚气琼浆减催动耗内剩余时间
 var gourd_guard_t := 0.0           # 金钟护体饮减伤剩余时间
 var gourd_fury_t := 0.0            # 烈火狂暴酒增伤暴击剩余时间
 var hitstop_t := 0.0               # 打击微顿帧剩余时间（仅画面表现，不影响无头测试）
-var kill_streak := 0               # 当前连斩数（3.5 秒内持续击杀递增）
-var kill_streak_t := 0.0           # 连斩维持倒计时
+var kill_streak := 0               # 当前连斩数（在维持时间内持续击杀递增；挨打会扣）
+var kill_streak_t := 0.0           # 连斩维持倒计时（时长随档位缩短）
 var max_kill_streak := 0           # 本局最高连斩数
-var kill_streak_tier := 0          # 连斩档位：0 / 1(30) / 2(80) / 3(150) / 4(300)
+var kill_streak_tier := 0          # 连斩档位：0 / 1~6（门槛与数值见 data 的 tuning.streak，门槛要乘怪物数量倍率）
+var streak_linger_t := 0.0         # 断连后敌人狂暴的余怒剩余时间
+var streak_linger_tier := 0        # 余怒按哪一档的狂暴算
+var streak_charge := 0             # 大招充能进度（击杀数）
+var streak_charge_at := -999.0     # 上一次充能成功的时间（两次充能有最短间隔）
+var streak_cap_unlocked := false   # 本局进过充能档：大招持有上限提高，断连后保留
+var burst_charged := 0             # 连斩充能得来、还没用掉的大招数
+var streak_banner: Dictionary = {} # 连斩大字提示（HUD 画）：{text, sub, color, t, life, big}
+var rage_draw_count := 0           # 狂暴红光画过的次数（测试用）
 var max_hit_dmg := 0.0             # 本局最高单次伤害
 var run_herbs: Dictionary = {}     # 本局自动采集的草药：{herb_id: count}
 var ym_cfg: Dictionary = {}        # 第 5 关雁门关战场机制配置
@@ -368,6 +380,13 @@ var anim_ovr := ""                   # 出招/大招等一次性动画
 var anim_ovr_t := 0.0
 var anim_ovr_len := 0.0
 var death_t := 0.0
+# 胜利收尾（T028）：结算前的几秒表演。只动画面，不改本局经验 / 等级 / 击杀 / 得分
+var ep_on := false
+var ep_t := 0.0
+var ep_title := ""
+var ep_boss_pos := Vector2.INF     # 守关首领倒下的位置（华山之巅没有，宝箱放在主角身前）
+var ep_loot_pos := Vector2.INF     # 首领宝箱 + 光柱
+var ep_loot_color := Color("#f0b429")
 var max_enemies := 800
 
 
@@ -644,6 +663,13 @@ func start_run(p_starter: String = "chain_fist", p_qinggong: String = "tashue", 
 	kill_streak_t = 0.0
 	max_kill_streak = 0
 	kill_streak_tier = 0
+	streak_linger_t = 0.0
+	streak_linger_tier = 0
+	streak_charge = 0
+	streak_charge_at = -999.0
+	streak_cap_unlocked = false
+	burst_charged = 0
+	streak_banner = {}
 	max_hit_dmg = 0.0
 	sword_ult_t = 0.0
 	burst_bonus = 0
@@ -697,6 +723,11 @@ func start_run(p_starter: String = "chain_fist", p_qinggong: String = "tashue", 
 	anim_ovr_t = 0.0
 	anim_ovr_len = 0.0
 	death_t = 0.0
+	ep_on = false
+	ep_t = 0.0
+	ep_title = ""
+	ep_boss_pos = Vector2.INF
+	ep_loot_pos = Vector2.INF
 	dash_count = 0
 	spawn_acc = 0.0
 	next_burst = Data.T("burst_interval")
@@ -874,6 +905,13 @@ func _apply_xinfa_links() -> void:
 					per_skill[sid]["flags"][k] = float(per_skill[sid]["flags"].get(k, 0.0)) + v
 				else:
 					per_skill[sid]["mods"][k] = float(per_skill[sid]["mods"].get(k, 0.0)) + v
+	# 心法 per_level / 合璧给的「招式范围」（stats.skill_range）对全部招式生效；天赋那部分在 add_skill 里已经加过，这里扣掉
+	var range_extra := st("skill_range") - float(talent_stats.get("skill_range", 0.0))
+	if not is_zero_approx(range_extra):
+		for sid in skills:
+			if not per_skill.has(sid):
+				per_skill[sid] = {"mods": {}, "flags": {}}
+			per_skill[sid]["mods"]["range"] = float(per_skill[sid]["mods"].get("range", 0.0)) + range_extra
 	for sid in skills:
 		var sk: SkillBase = skills[sid]
 		if per_skill.has(sid):
@@ -1108,6 +1146,116 @@ func pay_empower(cost: float) -> void:
 # 主循环
 # =====================================================================
 
+# =====================================================================
+# 胜利收尾：杂兵溃散、掉落全吸过来、首领宝箱与光柱、落败台词（结算由 main 在收尾结束后做）
+# =====================================================================
+
+func begin_victory_epilogue() -> void:
+	ep_on = true
+	ep_t = 0.0
+	ep_title = "论武胜" if hs_on else "%s 已破" % str(Data.maps[map_id].get("name", ""))
+	# 没打掉的首领（增援等）先从名单里拿掉，免得被算进击杀数
+	var done_bosses: Array[Enemy] = []
+	for b in bosses:
+		if not b.alive:
+			done_bosses.append(b)
+	bosses = done_bosses
+	if not qiyu.is_empty():
+		_dismiss_qiyu()
+	for e in enemies:
+		if e.alive and not e.is_prop:
+			e.alive = false
+			if _vis(e.pos, 120.0) and effects.size() < MAX_EFFECTS:
+				var dk := _enemy_art_key(e) + "_death"
+				if enemy_art != null and enemy_art.has(dk):
+					add_fx("corpse", e.pos, 1.2, {"art": dk, "flip": player_pos.x < e.pos.x, "fh": enemy_art.height_of(dk)})
+				else:
+					add_fx("splat", e.pos, 0.5, {"r": e.radius * 1.4, "color": e.color, "vfx": "death_puff", "size": e.radius * 4.0})
+	_compact_enemies()
+	grid.clear()
+	projs.clear()
+	zones.clear()
+	hzones.clear()
+	player_knock = Vector2.ZERO
+	dash_t = 0.0
+	invuln = 0.0                       # 收尾里没有任何东西会伤人；清零免得主角一直闪烁
+	since_hit = 10.0
+	ep_loot_pos = ep_boss_pos if ep_boss_pos != Vector2.INF else player_pos + Vector2(0, -110)
+	var weights: Array = Data.maps.get(map_id, {}).get("drop_weights", [])
+	var best := 0
+	for i in weights.size():
+		if float(weights[i]) > 0.0:
+			best = i
+	var rar: Array = Data.gear.get("rarities", [])
+	if best < rar.size():
+		ep_loot_color = Color(str(rar[best].get("color", "#f0b429")))      # 光柱取本关掉得出的最高品质色；实际掉什么仍看结算
+	add_fx("ring", ep_loot_pos, 0.8, {"r0": 20.0, "r1": 260.0, "color": ep_loot_color})
+	var dl := Story.defeat_line(map_id)
+	if str(dl[1]) != "":
+		var fin_id := str((_timeline().get("final", {}) as Dictionary).get("id", ""))
+		var portrait := "res://assets/maps/taohua/portrait_th_boss.png" if hs_on else "res://assets/maps/%s/portrait_%s.png" % [map_id, fin_id]
+		banter_emitted.emit(str(dl[0]), str(dl[1]), portrait, Color("#ffd88a"))
+
+
+## 收尾阶段的一帧：局内时间停住，只有主角走动、掉落飞过来、特效播完
+func epilogue_step(dt: float) -> void:
+	ep_t += dt
+	anim_clock += dt
+	anim_ovr_t = maxf(0.0, anim_ovr_t - dt)
+	since_hit += dt
+	tick_shake(dt)
+	var move := input_move.limit_length(1.0)
+	if move.length() > 0.1:
+		facing = move.normalized()
+	player_pos += move * st("move_speed") * (1.0 + st("speed_pct")) * dt
+	if map_art != null and map_art.has_blockers:
+		player_pos = map_art.push_out(player_pos, PLAYER_RADIUS)
+	if map_layout != null:
+		player_pos = map_layout.clamp_inside(player_pos, PLAYER_RADIUS)
+	for i in range(gem_pos.size() - 1, -1, -1):
+		gem_pos[i] = _ep_pull(gem_pos[i], dt)
+		if gem_pos[i].distance_to(player_pos) < EP_PICK_R:
+			gem_pos.remove_at(i)
+			gem_val.remove_at(i)
+			gem_age.remove_at(i)
+	for list: Array in [pills, absorb_items]:
+		for i in range(list.size() - 1, -1, -1):
+			list[i]["pos"] = _ep_pull(list[i]["pos"], dt)
+			if (list[i]["pos"] as Vector2).distance_to(player_pos) < EP_PICK_R:
+				list.remove_at(i)
+	for i in range(chests.size() - 1, -1, -1):
+		chests[i] = _ep_pull(chests[i], dt)
+		if chests[i].distance_to(player_pos) < EP_PICK_R:
+			chests.remove_at(i)
+	_update_effects(dt)
+	queue_redraw()
+
+
+## 掉落飞向主角：越远飞得越快，全图的东西两秒内都能到
+func _ep_pull(p: Vector2, dt: float) -> Vector2:
+	return p.move_toward(player_pos, maxf(700.0, p.distance_to(player_pos) * 3.0) * dt)
+
+
+## 首领宝箱 + 光柱
+func _draw_ep_loot() -> void:
+	if not ep_on or ep_loot_pos == Vector2.INF:
+		return
+	var grow := clampf(ep_t / 0.6, 0.0, 1.0)
+	var pulse := 0.5 + 0.5 * sin(anim_clock * 4.0)
+	var at := ep_loot_pos
+	for layer in [[34.0, 0.10], [18.0, 0.20], [6.0, 0.55]]:
+		var hw: float = float(layer[0]) * (0.9 + 0.1 * pulse)
+		var top := 420.0 * grow
+		draw_polygon(PackedVector2Array([at + Vector2(-hw, 6), at + Vector2(hw, 6), at + Vector2(hw * 0.6, -top), at + Vector2(-hw * 0.6, -top)]),
+			PackedColorArray([Color(ep_loot_color, layer[1]), Color(ep_loot_color, layer[1]), Color(ep_loot_color, 0.0), Color(ep_loot_color, 0.0)]))
+	draw_circle(at, 30.0 + 4.0 * pulse, Color(ep_loot_color, 0.22))
+	if pickup_art.has("chest"):
+		_draw_pickup("chest", at, 56.0)
+	else:
+		draw_rect(Rect2(at + Vector2(-16, -12), Vector2(32, 24)), Color("#8a5a1f"))
+		draw_rect(Rect2(at + Vector2(-16, -12), Vector2(32, 24)), GOLD, false, 2.0)
+
+
 func step(dt: float) -> void:
 	anim_clock += dt
 	anim_ovr_t = maxf(0.0, anim_ovr_t - dt)
@@ -1226,35 +1374,225 @@ func trigger_hitstop(dur: float) -> void:
 	hitstop_t = maxf(hitstop_t, dur)
 
 
+# =====================================================================
+# 连斩「拼刀」：档位增益 / 敌人狂暴 / 大招充能 / 挨打扣连斩 / 断连（数值全在 data 的 tuning.streak）
+# =====================================================================
+
+func streak_cfg() -> Dictionary:
+	return Data.tuning["streak"]
+
+
+func streak_tier_count() -> int:
+	return (streak_cfg()["tiers"] as Array).size()
+
+
+## 第 tier 档（1 起）的某项数值；0 档（没到第一档）一律为 0
+func streak_val(tier: int, key: String) -> float:
+	if tier <= 0:
+		return 0.0
+	return float(((streak_cfg()["tiers"] as Array)[mini(tier, streak_tier_count()) - 1] as Dictionary)[key])
+
+
+func streak_title(tier: int) -> String:
+	if tier <= 0:
+		return ""
+	return str(((streak_cfg()["tiers"] as Array)[mini(tier, streak_tier_count()) - 1] as Dictionary)["title"])
+
+
+func streak_color(tier: int) -> Color:
+	if tier <= 0:
+		return Color("#dfd4ba")
+	return Color(str(((streak_cfg()["tiers"] as Array)[mini(tier, streak_tier_count()) - 1] as Dictionary)["color"]))
+
+
+## 第 tier 档的连斩门槛 = 基础门槛 × 怪物数量倍率
+func streak_need(tier: int) -> int:
+	return roundi(streak_val(tier, "kills") * float(difficulty["count"]))
+
+
+func streak_tier_for(n: int) -> int:
+	var t := 0
+	for i in range(1, streak_tier_count() + 1):
+		if n >= streak_need(i):
+			t = i
+	return t
+
+
+## 当前档位下，多久没有击杀就断连
+func streak_window() -> float:
+	return streak_val(kill_streak_tier, "window") if kill_streak_tier > 0 else float(streak_cfg()["window"])
+
+
 func kill_streak_speed_bonus() -> float:
-	return [0.0, 0.05, 0.08, 0.10, 0.12][clampi(kill_streak_tier, 0, 4)]
+	return streak_val(kill_streak_tier, "speed")
 
 
 func kill_streak_pickup_bonus() -> float:
-	return [0.0, 0.0, 0.20, 0.35, 0.50][clampi(kill_streak_tier, 0, 4)]
+	return streak_val(kill_streak_tier, "pickup")
 
 
-func kill_streak_crit_bonus() -> float:
-	return [0.0, 0.0, 0.0, 0.05, 0.08][clampi(kill_streak_tier, 0, 4)]
+## 连击率 / 暴击率 / 暴击伤害 / 冷却速度的连斩加成（绝对值，加在各自的上限和曲线收益之后）
+func streak_stat_bonus() -> float:
+	return streak_val(kill_streak_tier, "stat")
+
+
+## 实际拾取范围（含连斩加成）
+func pickup_range() -> float:
+	return st("pickup_range") * (1.0 + kill_streak_pickup_bonus())
+
+
+## 敌人当前按哪一档狂暴（0 = 不狂暴）：现在的档位和断连后的余怒取高的
+func streak_frenzy_tier() -> int:
+	var t := kill_streak_tier if streak_val(kill_streak_tier, "enemy_speed") > 0.0 else 0
+	if streak_linger_t > 0.0:
+		t = maxi(t, streak_linger_tier)
+	return t
+
+
+## 敌人狂暴数值：enemy_speed / enemy_dmg / enemy_spawn / enemy_taken
+func streak_frenzy(key: String) -> float:
+	return streak_val(streak_frenzy_tier(), key)
+
+
+## 当前档位充一个大招要多少击杀（× 怪物数量倍率）；0 = 不在充能模式
+func streak_charge_need() -> int:
+	return roundi(streak_val(kill_streak_tier, "charge_kills") * float(difficulty["count"]))
 
 
 func _note_kill_streak(e: Enemy) -> void:
+	var charging := streak_charge_need() > 0          # 只有「进了充能档之后的击杀」才算进度
 	kill_streak += 1
-	kill_streak_t = 3.5
 	if kill_streak > max_kill_streak:
 		max_kill_streak = kill_streak
-	var new_tier := 4 if kill_streak >= 300 else (3 if kill_streak >= 150 else (2 if kill_streak >= 80 else (1 if kill_streak >= 30 else 0)))
+	var new_tier := streak_tier_for(kill_streak)
 	if new_tier > kill_streak_tier:
 		kill_streak_tier = new_tier
-		var labels := ["", "30 斩 · 势如破竹！", "80 斩 · 所向披靡！", "150 斩 · 杀意沸腾！", "300 斩 · 万人敌！"]
-		var cols := [Color.WHITE, Color("#ffe89c"), Color("#ffb347"), Color("#ff5a3c"), Color("#ff2d55")]
-		add_fx("text", player_pos + Vector2(0, -96), 1.35, {"text": labels[new_tier], "size": 24 + new_tier * 3, "color": cols[new_tier]})
-		Sfx.play("hit_crit", 0.06 * float(new_tier), -3.0)
+		_streak_tier_up(new_tier)
+	kill_streak_t = streak_window()
+	if charging:
+		streak_charge = mini(streak_charge + 1, streak_charge_need())
+		_streak_try_charge()
 	if (e.is_boss or e.is_elite) and effects.size() < MAX_EFFECTS - 8:
 		for k in 5:
 			var ang := rng.randf() * TAU
 			var dist := rng.randf_range(10.0, 34.0)
 			add_fx("splat", e.pos + Vector2.from_angle(ang) * dist, 0.38, {"r": rng.randf_range(5.0, 11.0), "color": Color(0.08, 0.07, 0.07, 0.85)})
+
+
+func _tick_streak(dt: float) -> void:
+	streak_linger_t = maxf(0.0, streak_linger_t - dt)
+	if not streak_banner.is_empty():
+		streak_banner["t"] = float(streak_banner["t"]) + dt
+		if float(streak_banner["t"]) >= float(streak_banner["life"]):
+			streak_banner = {}
+	if kill_streak_t > 0.0:
+		kill_streak_t = maxf(0.0, kill_streak_t - dt)
+		if kill_streak_t <= 0.0:
+			_streak_break()
+	_streak_try_charge()                       # 进度已满、只是在等间隔或等大招空位时，到点补上
+
+
+## 超时断连：连斩 / 增益 / 充能进度清零；已经充好的大招和提高后的持有上限保留；敌人狂暴再留一会儿
+func _streak_break() -> void:
+	var lost := kill_streak
+	if streak_val(kill_streak_tier, "enemy_speed") > 0.0:
+		streak_linger_tier = maxi(kill_streak_tier, streak_linger_tier if streak_linger_t > 0.0 else 0)
+		streak_linger_t = float(streak_cfg()["linger"])
+	kill_streak = 0
+	kill_streak_t = 0.0
+	kill_streak_tier = 0
+	streak_charge = 0
+	if lost >= streak_need(1):
+		var sub := "%d 连斩" % lost
+		if streak_linger_t > 0.0:
+			sub += "　·　敌军余怒未消"
+		_streak_notice("连斩中断", sub, Color("#b8ae98"), 1.6)
+		Sfx.play("vuln_break", 0.03, -2.0)
+
+
+## 挨打扣连斩。lost_hp = 这一下实际掉的血；boss_skill = 被 Boss 技能命中。
+## 格挡 / 闪避 / 无敌 / 护盾吸收根本走不到这里；掉血太少（< 最大气血 2%）不扣
+func _streak_hurt(lost_hp: float, boss_skill: bool) -> void:
+	if kill_streak <= 0:
+		return
+	var cfg := streak_cfg()
+	var max_hp := maxf(1.0, st("max_hp"))
+	if lost_hp < max_hp * float(cfg["hurt_ignore_below"]):
+		return
+	var heavy := boss_skill or lost_hp >= max_hp * float(cfg["hurt_heavy_at"])
+	var pct := float(cfg["hurt_heavy_pct" if heavy else "hurt_pct"])
+	var least := float(cfg["hurt_min"])
+	if (cfg["melee_schools"] as Array).has(school_id):     # 近战职业扣减减半（百分比和保底都减半）
+		pct *= float(cfg["melee_mult"])
+		least *= float(cfg["melee_mult"])
+	var cut := mini(kill_streak, maxi(roundi(least), roundi(float(kill_streak) * pct)))
+	kill_streak -= cut
+	add_fx("text", player_pos + Vector2(0, -62), 0.9, {"text": "连斩 -%d" % cut, "size": 24, "color": Color("#ff9a6a")})
+	var new_tier := streak_tier_for(kill_streak)
+	var dropped := new_tier < kill_streak_tier
+	kill_streak_tier = mini(kill_streak_tier, new_tier)    # 掉档：增益和敌人狂暴马上一起降
+	if kill_streak <= 0:                                   # 扣光了：按中断处理（掉档在前，所以不留余怒）
+		kill_streak_t = 0.0
+		streak_charge = 0
+		_streak_notice("连斩中断", "", Color("#b8ae98"), 1.3)
+		return
+	kill_streak_t = minf(kill_streak_t, streak_window())
+	if dropped:
+		_streak_notice("档位跌落", streak_title(new_tier) if new_tier > 0 else "增益尽失", Color("#ff9a6a"), 1.3)
+		Sfx.play("vuln_break", 0.03, -2.0)
+
+
+## 进档：大字 + 音效 + 短顿帧（高档再震屏）
+func _streak_tier_up(tier: int) -> void:
+	var frenzy := streak_val(tier, "enemy_speed") > 0.0
+	var big := streak_val(tier, "stat") > 0.0              # 300 档起用大号演出
+	var parts: Array[String] = []
+	if frenzy:
+		parts.append("敌军移速 / 伤害 / 刷新 +%d%%，敌军受伤 +%d%%"% [roundi(streak_val(tier, "enemy_speed") * 100.0), roundi(streak_val(tier, "enemy_taken") * 100.0)])
+	if big:
+		parts.append("连击 / 暴击 / 爆伤 / 冷却 +%d%%" % roundi(streak_val(tier, "stat") * 100.0))
+	else:
+		var sp := "移速 +%d%%" % roundi(streak_val(tier, "speed") * 100.0)
+		if streak_val(tier, "pickup") > 0.0:
+			sp += "　拾取范围 +%d%%" % roundi(streak_val(tier, "pickup") * 100.0)
+		parts.append(sp)
+	if streak_val(tier, "charge_kills") > 0.0:
+		streak_cap_unlocked = true
+		parts.append("大招充能开启")
+	_streak_notice("%d 连斩 · %s" % [streak_need(tier), streak_title(tier)], "　|　".join(parts), streak_color(tier), 2.2 if big else 1.4, big)
+	if frenzy:
+		Sfx.play("boss_warn")
+		Sfx.play("burst_break", 0.02, -1.0)
+		shake = maxf(shake, 9.0)
+		trigger_hitstop(0.09)
+		add_fx("ring", player_pos, 0.7, {"r0": 30.0, "r1": 520.0, "color": streak_color(tier)})
+	elif big:
+		Sfx.play("burst_break")
+		shake = maxf(shake, 5.0)
+		trigger_hitstop(0.06)
+		add_fx("ring", player_pos, 0.55, {"r0": 24.0, "r1": 320.0, "color": streak_color(tier)})
+	else:
+		Sfx.play("hit_crit", 0.06 * float(tier), -3.0)
+		trigger_hitstop(0.025)
+
+
+func _streak_notice(text: String, sub: String, color: Color, life: float, big: bool = false) -> void:
+	streak_banner = {"text": text, "sub": sub, "color": color, "t": 0.0, "life": life, "big": big}
+
+
+## 充能进度满、离上次充能够久、大招还没持满 → 得一个大招
+func _streak_try_charge() -> void:
+	var need := streak_charge_need()
+	if need <= 0 or streak_charge < need:
+		return
+	if time - streak_charge_at < float(streak_cfg()["charge_gap"]) or burst_left() >= burst_cap():
+		return
+	burst_charged += 1
+	streak_charge = 0
+	streak_charge_at = time
+	Sfx.play("level_up")
+	add_fx("text", player_pos + Vector2(0, -80), 1.4, {"text": "大招充能 +1", "size": 28, "color": JADE})
+	add_fx("ring", player_pos, 0.5, {"r0": 14.0, "r1": 120.0, "color": JADE})
 
 
 func _update_player(dt: float) -> void:
@@ -1273,11 +1611,7 @@ func _update_player(dt: float) -> void:
 		gourd_fury_t = maxf(0.0, gourd_fury_t - dt)
 		if gourd_fury_t <= 0.0:
 			recalc()
-	if kill_streak_t > 0.0:
-		kill_streak_t = maxf(0.0, kill_streak_t - dt)
-		if kill_streak_t <= 0.0:
-			kill_streak = 0
-			kill_streak_tier = 0
+	_tick_streak(dt)
 	if sword_ult_t > 0.0:
 		sword_ult_t = maxf(0.0, sword_ult_t - dt)
 	if qiyu_buff_t > 0.0:
@@ -1451,10 +1785,20 @@ func burst_max() -> int:
 	return n
 
 
-func burst_left() -> int:
+## 现在最多能持有几次：进过连斩充能档之后，上限至少提到 ult_cap（3）
+func burst_cap() -> int:
+	return maxi(burst_max(), int(streak_cfg()["ult_cap"])) if streak_cap_unlocked else burst_max()
+
+
+## 本局自带次数还剩几次（不含连斩充能得来的）
+func burst_base_left() -> int:
 	if st("t_zhenbian") > 0.0 and dugu_true():             # 天赋「真·九变」：觉醒后真气爆发改为冷却型（每 30 秒一次）
 		return 1 if zhenbian_cd <= 0.0 else 0
 	return maxi(0, burst_max() - burst_used)
+
+
+func burst_left() -> int:
+	return mini(burst_base_left() + burst_charged, burst_cap())
 
 
 ## 所有「加内力」的来源都走这里（拳掌无敌期间一律无效）
@@ -1504,10 +1848,13 @@ func _burst() -> void:
 		sk_b.on_burst()
 	var f := burst_power()
 	Sfx.play("burst_ult")
-	burst_used += 1
-	if st("t_zhenbian") > 0.0 and dugu_true():
-		zhenbian_cd = 30.0
-		burst_used = maxi(0, burst_used - 1)
+	if burst_base_left() <= 0 and burst_charged > 0:      # 先用自带次数，用完了才扣连斩充能的
+		burst_charged -= 1
+	else:
+		burst_used += 1
+		if st("t_zhenbian") > 0.0 and dugu_true():
+			zhenbian_cd = 30.0
+			burst_used = maxi(0, burst_used - 1)
 	ult_keep = neili * 0.5 if (school_id == "fist" and st("t_jinshen") > 0.0) else 0.0      # 无敌金身：只消耗一半内力（无敌结束后返还）
 	neili = 0.0                                   # 消耗全部内力
 	if dugu_true():
@@ -1640,6 +1987,7 @@ func _spawn(dt: float) -> void:
 		rate = rate * 0.60 if ym_phase2 else 0.0   # 大 Boss 现身后不再刷小怪（雁门关二阶段全军合围除外）
 	elif _boss_alive():
 		rate *= 0.5
+	rate *= 1.0 + streak_frenzy("enemy_spawn")      # 连斩狂暴：刷新更快
 	spawn_acc += rate * dt
 	while spawn_acc >= 1.0:
 		spawn_acc -= 1.0
@@ -1886,6 +2234,8 @@ func _spawn_boss(id: String, final: bool) -> void:
 func _rebuild_grid() -> void:
 	grid.clear()
 	for e in enemies:
+		if e.warded:
+			continue                    # 「镇坛」护体的守卫不进索引：范围招式、弹体都碰不到它
 		var k := _key(e.pos)
 		if grid.has(k):
 			var cell: Array[Enemy] = grid[k]
@@ -1928,7 +2278,7 @@ func nearest_enemy(max_dist: float) -> Enemy:
 	var lim := max_dist * max_dist
 	var bd := INF
 	for e in enemies:
-		if not e.alive or e.is_prop:
+		if not e.alive or e.is_prop or e.warded:
 			continue
 		var d2 := player_pos.distance_squared_to(e.pos)
 		if d2 >= lim:
@@ -1946,7 +2296,7 @@ func nearest_n(max_dist: float, n: int) -> Array[Enemy]:
 	var dists: Array[float] = []
 	var lim := max_dist * max_dist
 	for e in enemies:
-		if not e.alive or e.is_prop:
+		if not e.alive or e.is_prop or e.warded:
 			continue
 		var d2 := player_pos.distance_squared_to(e.pos)
 		if d2 >= lim:
@@ -1976,12 +2326,15 @@ func any_enemy_within(center: Vector2, r: float) -> bool:
 # =====================================================================
 
 func _update_enemies(dt: float) -> void:
+	var frenzy_dmg := 1.0 + streak_frenzy("enemy_dmg")      # 连斩狂暴
+	var frenzy_spd := 1.0 + streak_frenzy("enemy_speed")
 	for e in enemies:
 		if not e.alive:
 			continue
 		e.flash = maxf(0.0, e.flash - dt)
 		if e.is_prop:
 			continue
+		e.frenzy_atk = frenzy_dmg
 		e.slow_t = maxf(0.0, e.slow_t - dt)
 		e.gate_t = maxf(0.0, e.gate_t - dt)
 		e.weak_fx = maxf(0.0, e.weak_fx - dt)
@@ -1992,9 +2345,9 @@ func _update_enemies(dt: float) -> void:
 			e.poison_t -= dt
 			e.poison_acc += dt
 			if e.poison_acc >= 0.5:
-				var pd := e.poison_dps * e.poison_acc
+				var pd := e.poison_dps * e.poison_acc * (1.0 + streak_frenzy("enemy_taken"))
 				e.poison_acc = 0.0
-				e.hp -= pd
+				e.hp -= _cap_take(e, pd)
 				e.flash = 0.05
 				skill_dmg["jinshe"] = float(skill_dmg.get("jinshe", 0.0)) + pd
 				if effects.size() < MAX_EFFECTS / 2:
@@ -2008,9 +2361,9 @@ func _update_enemies(dt: float) -> void:
 			e.bleed_t -= dt
 			e.bleed_acc += dt
 			if e.bleed_acc >= 0.5:
-				var bdm := e.bleed_dps * e.bleed_acc
+				var bdm := e.bleed_dps * e.bleed_acc * (1.0 + streak_frenzy("enemy_taken"))
 				e.bleed_acc = 0.0
-				e.hp -= bdm
+				e.hp -= _cap_take(e, bdm)
 				e.flash = 0.05
 				skill_dmg["bleed"] = float(skill_dmg.get("bleed", 0.0)) + bdm
 				if effects.size() < MAX_EFFECTS / 2:
@@ -2032,7 +2385,7 @@ func _update_enemies(dt: float) -> void:
 				e.guard_regen = maxf(0.0, e.guard_regen - dt)
 		var to := player_pos - e.pos
 		var d := to.length()
-		if d > RELOCATE_DIST and not e.is_boss:
+		if d > RELOCATE_DIST and not e.is_boss and not e.qiyu_guard:
 			e.pos = _ring_pos() if map_layout == null else map_layout.spawn_point(_ring_pos(), player_pos)
 			continue
 		var dir := to / d if d > 0.001 else Vector2.ZERO
@@ -2051,11 +2404,14 @@ func _update_enemies(dt: float) -> void:
 			if td > 18.0:
 				dir = to_taunt / td
 		var vel := Vector2.ZERO
+		var walking := e.cast_id == ""           # 狂暴只加走路速度：招式里的冲刺距离要和红线预警一致
 		var staggered := e.stagger_t > 0.0 and not e.is_boss
 		if e.stagger_t > 0.0:
 			e.stagger_t -= dt
 		if e.stun > 0.0:
 			e.stun -= dt
+		elif e.qiyu_guard:
+			vel = _qiyu_guard_move(e, dt, to.normalized()) * (e.slow_mult if e.slow_t > 0.0 else 1.0)
 		elif e.is_boss:
 			vel = _boss_ai(e, dt, dir)
 		elif e.behavior != "":
@@ -2070,6 +2426,8 @@ func _update_enemies(dt: float) -> void:
 			else:
 				vel = dir * spd
 			vel += _separation(e) * 90.0
+		if walking:
+			vel *= frenzy_spd
 		if staggered:                               # 受击硬直：这一瞬间站住不动（击退照常）
 			vel = Vector2.ZERO
 		e.pos += (vel + e.knock) * dt
@@ -2077,6 +2435,8 @@ func _update_enemies(dt: float) -> void:
 			e.pos = map_art.push_out(e.pos, e.radius * 0.8)
 		if map_layout != null and not e.is_prop:
 			e.pos = map_layout.clamp_inside(e.pos, e.radius * 0.6)
+		if e.qiyu_guard:                             # 守坛怪：走路、击退、被挤开都出不了坛周围
+			e.pos = e.home + (e.pos - e.home).limit_length(float(qiyu_cfg()["guard_leash"]))
 		e.knock *= maxf(0.0, 1.0 - 7.0 * dt)
 		if e.melee_t > 0.0:
 			e.melee_t -= dt
@@ -2085,7 +2445,7 @@ func _update_enemies(dt: float) -> void:
 				e.melee_t = MELEE_ANIM
 			if e.is_boss and not e.is_final:
 				mini_hit_player = true
-			_hurt(e.damage * e.atk_mul() * (e.gate_dmg if e.gate_t > 0.0 else 1.0))
+			_hurt(e.damage * e.atk_mul() * (e.gate_dmg if e.gate_t > 0.0 else 1.0), false, e.is_boss and BossAI.is_dashing(e))
 			if e.touch_slow > 0.0:
 				player_slow_t = maxf(player_slow_t, e.touch_slow)
 				add_fx("ring", player_pos, 0.35, {"r0": 6.0, "r1": 20.0, "color": Color("#9ad8ff"), "vfx": "fx_minion_frost", "size": 64.0})
@@ -2139,9 +2499,11 @@ func _boss_radial(e: Enemy, n: int) -> void:
 		projs.append(p)
 
 
-func _hurt(amount: float, true_dmg: bool = false) -> void:
+## boss_skill：这一下是 Boss 的招式打中的（连斩扣得更多）
+func _hurt(amount: float, true_dmg: bool = false, boss_skill: bool = false) -> void:
 	if god:
 		return
+	var was_invuln := invuln > 0.0                 # 无敌期间挨到的（个别场地招式不看无敌帧）不扣连斩
 	var dmg := amount
 	if not true_dmg:
 		# 闪避（游蛇巧步）与免伤（铁布衫）
@@ -2197,9 +2559,12 @@ func _hurt(amount: float, true_dmg: bool = false) -> void:
 			dmg -= absorbed
 	if dmg <= 0.0:
 		return
+	_qiyu_on_hurt()                                # 参悟残碑时挨打：进度倒退
 	if school_id == "blade":                       # 刀客：挨打更凶，每损失 1% 气血涨刀魂（单次有上限）
 		add_soul(minf(Data.T("blade_soul_hp_cap"), Data.T("blade_soul_hp") * dmg / maxf(1.0, st("max_hp")) * 100.0))
 	hp -= dmg
+	if not was_invuln:
+		_streak_hurt(dmg, boss_skill)
 	add_shake(10.0 if true_dmg else 8.0)
 	Sfx.play("player_hurt")
 	add_fx("text", player_pos + Vector2(0, -24), 0.85 if true_dmg else 0.7, {
@@ -2231,9 +2596,28 @@ func _hurt(amount: float, true_dmg: bool = false) -> void:
 		player_died.emit()
 
 
+## 守卫头目每秒掉血有上限（cap_rate）：返回这次实际能扣多少
+func _cap_take(e: Enemy, amount: float) -> float:
+	if e.cap_rate <= 0.0:
+		return amount
+	var take := minf(amount, e.cap_budget)
+	e.cap_budget -= take
+	return take
+
+
 func damage_enemy(e: Enemy, amount: float, knock_vec: Vector2, crit: bool = false) -> void:
-	if not e.alive:
+	if not e.alive or e.warded:
 		return
+	if not e.is_prop:
+		amount *= 1.0 + streak_frenzy("enemy_taken")      # 连斩狂暴：敌人也更不经打
+	if e.cap_rate > 0.0:
+		amount = _cap_take(e, amount)
+		if amount < 1.0:                       # 这一瞬间掉血已到上限：只闪一下，不飘「0」
+			e.hp -= amount
+			e.flash = 0.08
+			if e.hp <= 0.0:
+				_kill(e)
+			return
 	e.hp -= amount
 	e.flash = 0.08
 	e.knock += knock_vec * (0.1 if e.is_boss else (0.4 if e.is_elite else 1.0))
@@ -2310,7 +2694,8 @@ func _kill(e: Enemy) -> void:
 		_maybe_drop_absorb(e.pos)
 	var dk := _enemy_art_key(e) + "_death"
 	if enemy_art != null and enemy_art.has(dk) and effects.size() < MAX_EFFECTS:      # 有死亡动作素材（Boss / 小 Boss）：倒地动画
-		add_fx("corpse", e.pos, 1.5 if e.is_boss else 1.0, {"art": dk, "flip": player_pos.x < e.pos.x, "fh": enemy_art.height_of(dk)})
+		var life := 18.0 if e.is_final else (1.5 if e.is_boss else 1.0)       # 守关首领倒下后一直躺到收尾结束
+		add_fx("corpse", e.pos, life, {"art": dk, "flip": player_pos.x < e.pos.x, "fh": enemy_art.height_of(dk), "play": 0.9 if e.is_final else life * 0.6})
 	elif vfx.has("death_puff") and effects.size() < MAX_EFFECTS:
 		add_fx("splat", e.pos, 0.35, {"r": e.radius * 1.4, "color": e.color, "vfx": "death_puff", "size": e.radius * 4.0})
 	else:
@@ -2335,11 +2720,12 @@ func _kill(e: Enemy) -> void:
 		_drop_pill(e.pos + Vector2(-26, 10), "large")
 		if _is_last_mini(e.type_id):
 			open_dugu_gate()                  # 斩末名小 Boss：九变「剑心破劫」
-	if e.is_final:
+	if e.is_final and not (over and not won):         # 主角已经倒下就不再改判胜利（同一帧同归于尽）
 		boss_deadline = -1.0
 		over = true
 		won = true
 		shake = 14.0
+		ep_boss_pos = e.pos
 		victory.emit()
 
 
@@ -2365,13 +2751,17 @@ func _compact_enemies() -> void:
 
 
 func stun_enemy(e: Enemy, t: float, chain: bool = false) -> void:
-	var f := 0.2 if e.is_boss else (0.4 if e.is_elite else 1.0)
+	if e.warded:
+		return
+	var f :=0.2 if e.is_boss else (0.4 if e.is_elite else 1.0)
 	e.stun = maxf(e.stun, t * f)
 	if chain:
 		e.chain = true
 
 
 func slow_enemy(e: Enemy, mult: float, t: float) -> void:
+	if e.warded:
+		return
 	e.slow_mult = mult
 	e.slow_t = maxf(e.slow_t, t)
 
@@ -2382,6 +2772,8 @@ func slow_enemy(e: Enemy, mult: float, t: float) -> void:
 
 ## 统一结算一次命中：标签加成 × 内力加成 × 暴击。返回最终伤害。
 func hit_enemy(e: Enemy, base: float, tags: Array, knock_vec: Vector2, sid: String, force_crit: bool = false) -> float:
+	if e.warded:
+		return 0.0                          # 「镇坛」护体：免疫一切伤害和附带效果
 	var m := 1.0
 	for tg in tags:
 		m += float(tag_bonus.get(tg, 0.0))
@@ -2472,6 +2864,7 @@ func hit_enemy(e: Enemy, base: float, tags: Array, knock_vec: Vector2, sid: Stri
 		if spear_combo >= 10 and st("t_chengsheng") > 0.0:                   # 乘胜：连击 ≥10 暴击率 +8%/16%
 			crit_p += 0.08 * st("t_chengsheng")
 	crit_p += bagua_crit                                                       # 景门
+	crit_p += streak_stat_bonus()                                              # 连斩档位
 	if (e.stun > 0.0 or e.slow_t > 0.0) and st("t_kongchang") > 0.0:       # 控场易伤：攻击被定身 / 减速的敌人，暴击率 +15%/级
 		crit_p += 0.15 * st("t_kongchang")
 	# 破绽联动：被定身 / 减速的敌人，特定标签的招式有额外效果
@@ -2495,7 +2888,7 @@ func hit_enemy(e: Enemy, base: float, tags: Array, knock_vec: Vector2, sid: Stri
 	if u_force:
 		u_crit_t = 0.0
 	if crit:
-		m *= st("crit_mult") + (float(sk.mods["crit_dmg"]) if sk != null else 0.0)
+		m *= st("crit_mult") + (float(sk.mods["crit_dmg"]) if sk != null else 0.0) + streak_stat_bonus()
 	var emp := (_emp_ctx == 1) if _emp_ctx >= 0 else (sk != null and sk.empowered)
 	if emp:
 		m *= maxf(0.2, 1.0 + st("emp_power"))
@@ -2507,8 +2900,8 @@ func hit_enemy(e: Enemy, base: float, tags: Array, knock_vec: Vector2, sid: Stri
 	if fist_ult_t > 0.0 and school_id == "fist":
 		ult_dmg += amount
 	if fist_ult_t > 0.0 and school_id == "fist" and sk != null:          # 拳掌无敌：额外造成伤害量 30% 的真伤（无视防御 / 罡气 / 护盾）
-		var tdmg := amount * (Data.T("fist_ult_true") + 0.05 * st("t_zhenshang"))
-		e.hp -= tdmg
+		var tdmg := amount * (Data.T("fist_ult_true") + 0.05 * st("t_zhenshang")) * (1.0 + (0.0 if e.is_prop else streak_frenzy("enemy_taken")))
+		e.hp -= _cap_take(e, tdmg)
 		add_fx("text", e.pos + Vector2(rng.randf_range(-10, 10), -e.radius - 12), 0.7, {"text": str(int(tdmg)), "size": 17, "color": Color("#5fe8d0")})
 		if e.hp <= 0.0 and e.alive:
 			_kill(e)
@@ -2731,7 +3124,7 @@ func _nearest_on_screen(pos: Vector2, exclude: Dictionary) -> Enemy:
 	var best: Enemy = null
 	var bd := INF
 	for e in enemies:
-		if not e.alive or e.is_prop or exclude.has(e.uid) or not _vis(e.pos, 0.0):
+		if not e.alive or e.is_prop or e.warded or exclude.has(e.uid) or not _vis(e.pos, 0.0):
 			continue
 		var d2 := pos.distance_squared_to(e.pos)
 		if d2 < bd:
@@ -2744,7 +3137,7 @@ func _nearest_from(pos: Vector2, max_dist: float, exclude: Dictionary) -> Enemy:
 	var best: Enemy = null
 	var bd := max_dist * max_dist
 	for e in enemies:
-		if not e.alive or e.is_prop or exclude.has(e.uid):
+		if not e.alive or e.is_prop or e.warded or exclude.has(e.uid):
 			continue
 		var d2 := pos.distance_squared_to(e.pos)
 		if d2 < bd:
@@ -2791,7 +3184,7 @@ func _update_projectiles(dt: float) -> void:
 				if invuln <= 0.0 and p.pos.distance_to(player_pos) < p.radius + PLAYER_RADIUS:
 					if p.from_mini:
 						mini_hit_player = true
-					_hurt(p.damage)
+					_hurt(p.damage, false, p.from_boss_skill)
 					keep = false
 			else:
 				for e in _query(p.pos, p.radius):
@@ -2993,7 +3386,7 @@ func _update_pills(dt: float) -> void:
 			continue
 		if vacuum_t > 0.0:
 			pl["pos"] = (pl["pos"] as Vector2) + (player_pos - (pl["pos"] as Vector2)).normalized() * VACUUM_SPEED * dt
-		elif d < st("pickup_range") * 0.7:
+		elif d < pickup_range() * 0.7:
 			pl["pos"] = (pl["pos"] as Vector2) + (player_pos - (pl["pos"] as Vector2)).normalized() * 300.0 * dt
 		i += 1
 
@@ -3036,7 +3429,7 @@ func _drop_gem(at: Vector2, value: int) -> void:
 
 
 func _update_gems(dt: float) -> void:
-	var pull := st("pickup_range")
+	var pull := pickup_range()
 	var i := 0
 	while i < gem_pos.size():
 		var d := gem_pos[i].distance_to(player_pos)
@@ -3662,7 +4055,7 @@ func _spear_shadow(sk: SkillBase, from: Enemy) -> void:
 
 ## 枪尖命中：露出破绽 + 飘字
 func spear_tip_hit(e: Enemy) -> void:
-	if e.is_prop or not e.alive:
+	if e.is_prop or e.warded or not e.alive:
 		return
 	apply_vuln(e, 0.12)
 	var dx := int(st("t_dianxue"))                                       # 点穴：枪尖命中后追击一枪
@@ -3835,6 +4228,8 @@ func _draw() -> void:
 			0: _draw_enemy(it[2])
 			1: map_art.draw_prop(self, it[2])
 			2: _draw_player()
+	_draw_ep_loot()
+	_draw_qiyu_wards()                 # 画在角色之后：金圈和字不被立绘盖住
 	for p in projs:
 		if _vis(p.pos):
 			_draw_proj(p)
@@ -4006,6 +4401,8 @@ func _draw_enemy(e: Enemy) -> void:
 	var c := Color.WHITE if e.flash > 0.0 else e.color
 	var r := e.radius
 	draw_circle(e.pos + Vector2(0, r * 0.8), r * 0.8, Color(0, 0, 0, 0.10))
+	if streak_frenzy_tier() > 0:
+		draw_arc(e.pos, r + 3.0, 0.0, TAU, 22, Color(1.0, 0.1, 0.12, 0.85), 2.5)
 	if e.is_boss and e.boss_state == "windup":
 		draw_line(e.pos, e.pos + e.charge_dir * 260.0, Color(VERMILION, 0.3), r * 1.6)
 	draw_circle(e.pos, r, c)
@@ -4039,11 +4436,34 @@ func _draw_enemy(e: Enemy) -> void:
 		draw_arc(e.pos, r + 2.0, 0.0, TAU, 20, Color("#5aa7d8", 0.8), 2.0)
 
 
+static func _make_rage_texture() -> Texture2D:
+	var g := Gradient.new()
+	g.colors = PackedColorArray([Color(1.0, 0.08, 0.08, 0.35), Color(1.0, 0.05, 0.1, 0.62), Color(1.0, 0.0, 0.1, 0.0)])
+	g.offsets = PackedFloat32Array([0.0, 0.6, 1.0])
+	var t := GradientTexture2D.new()
+	t.gradient = g
+	t.fill = GradientTexture2D.FILL_RADIAL
+	t.fill_from = Vector2(0.5, 0.5)
+	t.fill_to = Vector2(1.0, 0.5)
+	t.width = 64
+	t.height = 64
+	return t
+
+
+## 连斩狂暴：脚下一团红光
+func _draw_rage_glow(feet: Vector2, h: float, uid: int) -> void:
+	var k := 0.8 + 0.2 * sin(time * 10.0 + float(uid % 7))
+	var rw := h * 0.72 * k
+	draw_texture_rect(_rage_tex, Rect2(feet.x - rw, feet.y - 2.0 - rw * 0.42, rw * 2.0, rw * 0.84), false)
+	rage_draw_count += 1
+
+
 ## 有立绘的怪物：脚底影子 + 立绘（朝向玩家）+ 受击 / 减速的着色 + 精英圈 / 罡气圈 / 眩晕星
 func _draw_enemy_sprite(e: Enemy, key: String) -> void:
 	var h := enemy_art.height_of(key)
 	var feet := e.pos + Vector2(0, h * 0.42)
 	var flip := player_pos.x < e.pos.x
+	var frenzy := streak_frenzy_tier() > 0
 	if _lite and not e.is_boss and not e.is_elite:      # 同屏很多怪：快速画法（影子贴图 + 翻转好的图集，一次绘制）
 		var tf := e.tint
 		if e.flash > 0.0:
@@ -4052,8 +4472,12 @@ func _draw_enemy_sprite(e: Enemy, key: String) -> void:
 			tf = Color(0.72, 0.88, 1.0)
 		elif e.stun > 0.0:
 			tf = Color(0.85, 0.85, 0.85)
+		elif frenzy:
+			tf = tf * FRENZY_TINT
 		var rw := h * 0.46
 		draw_texture_rect(_sh_tex, Rect2(feet.x - rw, feet.y - 1.0 - rw * 0.3, rw * 2.0, rw * 0.6), false)
+		if frenzy:
+			_draw_rage_glow(feet, h, e.uid)
 		var act0 := _enemy_action(e, key)
 		if not act0.is_empty():
 			enemy_art.draw_frame(self, str(act0[0]), int(act0[1]), feet, flip, tf, 0.0, 1.0, true)
@@ -4071,6 +4495,8 @@ func _draw_enemy_sprite(e: Enemy, key: String) -> void:
 		sq = 0.86
 		lean = (0.12 if flip else -0.12)           # 挨打后仰
 	Depth.shadow(self, feet + Vector2(0, -1), h * 0.7, bob)
+	if frenzy:
+		_draw_rage_glow(feet, h, e.uid)
 	if e.is_boss and e.boss_state == "windup":
 		draw_line(e.pos, e.pos + e.charge_dir * 260.0, Color(VERMILION, 0.3), e.radius * 1.6)
 	var tint := e.tint
@@ -4080,6 +4506,8 @@ func _draw_enemy_sprite(e: Enemy, key: String) -> void:
 		tint = Color(0.72, 0.88, 1.0)
 	elif e.stun > 0.0:
 		tint = Color(0.85, 0.85, 0.85)
+	elif frenzy:
+		tint = tint * FRENZY_TINT
 	var act := _enemy_action(e, key)
 	if not act.is_empty():
 		enemy_art.draw_frame(self, str(act[0]), int(act[1]), feet - Vector2(0, bob * 0.3), flip, tint, 0.0, 1.0 if e.flash <= 0.0 else sq)
@@ -4334,7 +4762,7 @@ func _draw_effects() -> void:
 					draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			"corpse":
 				var cn := enemy_art.frame_count(str(fx["art"]))
-				var cf := mini(cn - 1, int(clampf(t / (life * 0.6), 0.0, 1.0) * float(cn)))      # 前 60% 的时间播完倒地，之后停在最后一帧并渐隐
+				var cf := mini(cn - 1, int(clampf(t / float(fx.get("play", life * 0.6)), 0.0, 1.0) * float(cn)))      # 播完倒地后停在最后一帧，末尾渐隐
 				var cfade := 1.0 if t < life * 0.7 else clampf((life - t) / (life * 0.3), 0.0, 1.0)
 				var cfeet: Vector2 = at + Vector2(0, float(fx["fh"]) * 0.42)
 				enemy_art.draw_frame(self, str(fx["art"]), cf, cfeet, bool(fx["flip"]), Color(1, 1, 1, cfade), 0.0, 1.0, true)
@@ -4398,6 +4826,8 @@ func _draw_effects() -> void:
 
 ## 破绽：受到的伤害额外 +v，持续 t 秒；spread 时顺带让附近一名敌人也露出破绽（万法皆破）
 func apply_vuln(e: Enemy, v: float, spread: bool = false) -> void:
+	if e.warded:
+		return
 	if skills.has("dugu"):                        # 天赋「万法」：无迹九变剑的破绽更痛
 		v *= 1.0 + st("dugu_vuln")
 	if e.is_boss:                                 # Boss 只吃破绽效果的一半（承伤加成、攻击削弱都减半）
@@ -4626,7 +5056,7 @@ func baodao_done() -> void:
 
 ## 撕裂：每层每秒造成「触发这一击」伤害的一定比例，持续数秒；层数上限 5
 func apply_bleed(e: Enemy, stacks: int, hit_dmg: float) -> void:
-	if e.is_prop or not e.alive or stacks <= 0:
+	if e.is_prop or e.warded or not e.alive or stacks <= 0:
 		return
 	var per := hit_dmg * Data.T("bleed_pct") * (1.0 + st("bleed_pow"))
 	var cap := int(Data.T("bleed_max"))
@@ -4662,6 +5092,8 @@ func bleed_burst(e: Enemy, partial: bool = false) -> void:
 
 
 func poison_enemy(e: Enemy, dps: float, sid: String) -> void:
+	if e.warded:
+		return
 	var sk: SkillBase = skills.get(sid)
 	var mult := 2.0 if (sk != null and sk.empowered) else 1.0
 	e.poison_dps = minf(dps * 6.0 * mult, e.poison_dps + dps * mult)
@@ -5017,7 +5449,10 @@ func _update_hzones(dt: float) -> void:
 func hurt_dot(amount: float) -> void:
 	if god or over or invuln > 0.3:
 		return
-	hp -= maxf(0.5, amount - st("armor") * 0.25)
+	var lost := maxf(0.5, amount - st("armor") * 0.25)
+	hp -= lost
+	if invuln <= 0.0:
+		_streak_hurt(lost, false)
 	add_fx("text", player_pos + Vector2(rng.randf_range(-10, 10), -24), 0.5, {"text": "-%d" % int(amount), "size": 16, "color": Color("#a0e060")})
 	add_fx("ring", player_pos + Vector2(0, -8), 0.45, {"r0": 6.0, "r1": 20.0, "color": Color("#a0e060"), "vfx": "fx_poison_hit", "size": 60.0})
 	if hp <= 0.0 and not over:
@@ -5352,7 +5787,7 @@ func _tick_dojo(_dt: float) -> void:
 func _tick_qiyu(dt: float) -> void:
 	if dojo_mode or over or boss_deadline > 0.0:
 		if not qiyu.is_empty():
-			qiyu.clear()
+			_dismiss_qiyu()
 		return
 	if qiyu.is_empty():
 		if time >= qiyu_next_t:
@@ -5360,7 +5795,7 @@ func _tick_qiyu(dt: float) -> void:
 		return
 	qiyu["life"] = float(qiyu["life"]) - dt
 	if float(qiyu["life"]) <= 0.0:
-		qiyu.clear()
+		_dismiss_qiyu()
 		qiyu_next_t = time + rng.randf_range(145.0, 175.0)
 		return
 	var pos: Vector2 = qiyu["pos"]
@@ -5369,8 +5804,13 @@ func _tick_qiyu(dt: float) -> void:
 	var g: Enemy = qiyu.get("guard")
 	var guard_alive := g != null and is_instance_valid(g) and g.alive
 	var in_ring := player_pos.distance_to(pos) <= r
+	if guard_alive and g.cap_rate > 0.0:
+		g.cap_budget = minf(g.cap_rate * 0.5, g.cap_budget + g.cap_rate * dt)
 	if kind == "stele":
 		if in_ring:
+			if not bool(qiyu["ambushed"]):
+				qiyu["ambushed"] = true
+				_spawn_qiyu_ambush(pos)
 			qiyu["prog"] = float(qiyu["prog"]) + dt
 			if float(qiyu["prog"]) >= float(qiyu["need"]):
 				_complete_qiyu()
@@ -5378,16 +5818,141 @@ func _tick_qiyu(dt: float) -> void:
 		if in_ring:
 			_complete_qiyu()
 	elif kind == "chest" or kind == "dragon":
+		if in_ring:
+			_lift_qiyu_ward()
 		if not guard_alive and in_ring:
 			_complete_qiyu()
 
 
-func _spawn_qiyu() -> void:
-	var roll := rng.randf()
-	var kind := "dragon" if roll < 0.08 else ("spring" if roll < 0.25 else ("chest" if roll < 0.60 else "stele"))
+## 奇遇数值都在 game_data.json 的 tuning.qiyu
+func qiyu_cfg() -> Dictionary:
+	return Data.tuning["qiyu"]
+
+
+## 抽哪种奇遇：roll ∈ [0, 1)，按 spawn_odds 里的顺序累加
+func qiyu_kind_for(roll: float) -> String:
+	var odds: Dictionary = qiyu_cfg()["spawn_odds"]
+	var acc := 0.0
+	for k in ["dragon", "spring", "chest"]:
+		acc += float(odds[k])
+		if roll < acc:
+			return k
+	return "stele"
+
+
+## 守卫头目血量：guard_hp 表按局内时间线性插值（表外取两端）× 本局怪物血量倍率；龙脉聚气坛再乘一个系数
+func qiyu_guard_hp(kind: String, at_time: float) -> float:
+	var tbl: Array = qiyu_cfg()["guard_hp"]
+	var hp_v := float(tbl[0][1])
+	for i in tbl.size():
+		var t1 := float(tbl[i][0])
+		var v1 := float(tbl[i][1])
+		if at_time >= t1:
+			hp_v = v1
+		elif i > 0:
+			var t0 := float(tbl[i - 1][0])
+			hp_v = lerpf(float(tbl[i - 1][1]), v1, clampf((at_time - t0) / maxf(0.1, t1 - t0), 0.0, 1.0))
+			break
+		else:
+			break
+	if kind == "dragon":
+		hp_v *= float(qiyu_cfg()["dragon_hp_mult"])
+	return hp_v * float(difficulty["hp"])
+
+
+## 生成一只守坛怪：不追出坛周围，主角进圈前「镇坛」护体
+func _spawn_qiyu_guard(center: Vector2, offset: Vector2) -> Enemy:
+	var g := _spawn_enemy(_elite_type(), center + offset)
+	if g.pos.distance_to(center) > float(qiyu_cfg()["guard_leash"]):
+		g.pos = center
+	g.qiyu_guard = true
+	g.warded = true
+	g.home = center
+	g.post = g.pos
+	g.behavior = ""
+	g.mskill = ""
+	g.skill_gap = 0.8
+	g.speed = float(qiyu_cfg()["guard_speed"]) * float(difficulty["speed"])      # 不看抽到哪种怪：铁甲底子走得太慢，守不住坛
+	return g
+
+
+## 守坛怪的行动：主角进入出手范围才动手（够不着就放冷箭，有红线预警），否则回到自己的位置
+func _qiyu_guard_move(e: Enemy, dt: float, dir: Vector2) -> Vector2:
+	var d := player_pos.distance_to(e.pos)
+	if e.cast_id != "":
+		return BossAI.minion(self, e, dt, dir, d)
+	e.skill_gap -= dt
+	if stealth_t > 0.0 or player_pos.distance_to(e.home) > float(qiyu_cfg()["guard_aggro"]):
+		var back := e.post - e.pos
+		return back.normalized() * e.speed if back.length() > 6.0 else Vector2.ZERO
+	if e.cap_rate > 0.0 and d > float(qiyu_cfg()["guard_shot_min"]) and e.skill_gap <= 0.0:
+		BossAI._start(self, e, "arrow", dir)
+		return Vector2.ZERO
+	return dir * e.speed
+
+
+## 主角踏进奇遇圈：整组守卫的护体消散（之后退出圈也不会再护体）
+func _lift_qiyu_ward() -> void:
+	if not bool(qiyu.get("warded", false)):
+		return
+	qiyu["warded"] = false
+	for g: Enemy in qiyu["guards"]:
+		if g.alive:
+			g.warded = false
+			add_fx("ring", g.pos, 0.45, {"r0": g.radius, "r1": g.radius * 3.0, "color": Color("#ffd866")})
+	add_fx("text", (qiyu["pos"] as Vector2) + Vector2(0, -66), 1.4, {"text": "镇坛护体消散！", "size": 22, "color": Color("#ffd866")})
+	Sfx.play("armor_break", 0.05, -4.0)
+
+
+## 奇遇过期 / 大敌现身：守坛怪跟着一起消失（不掉东西）
+func _dismiss_qiyu() -> void:
+	for g: Enemy in qiyu.get("guards", []):
+		if g.alive:
+			g.alive = false
+			add_fx("ring", g.pos, 0.4, {"r0": g.radius, "r1": g.radius * 2.4, "color": Color(qiyu["color"], 0.8)})
+	qiyu.clear()
+
+
+## 武学残碑开始参悟：四周刷一圈伏兵（数量随时间和怪物数量倍率增加）
+func qiyu_ambush_count(at_time: float) -> int:
+	var c := qiyu_cfg()
+	var n := (float(c["ambush_base"]) + float(c["ambush_per_min"]) * at_time / 60.0) * float(difficulty["count"])
+	return mini(int(c["ambush_max"]), int(round(n)))
+
+
+func _spawn_qiyu_ambush(center: Vector2) -> void:
+	var n := qiyu_ambush_count(time)
+	var c := qiyu_cfg()
+	var a0 := rng.randf() * TAU
+	for i in n:
+		if enemies.size() >= max_enemies:
+			break
+		var a := a0 + TAU * float(i) / float(n) + rng.randf_range(-0.15, 0.15)
+		_spawn_enemy(_pick_type(), center + Vector2.from_angle(a) * rng.randf_range(float(c["ambush_min_dist"]), float(c["ambush_max_dist"])))
+	add_fx("text", center + Vector2(0, -92), 1.8, {"text": "伏兵四起！", "size": 28, "color": VERMILION})
+	Sfx.play("boss_warn")
+
+
+## 参悟中挨打：进度倒退（不清零）
+func _qiyu_on_hurt() -> void:
+	if qiyu.is_empty() or str(qiyu["kind"]) != "stele" or float(qiyu["prog"]) <= 0.0:
+		return
+	if player_pos.distance_to(qiyu["pos"]) > float(qiyu["radius"]) or time - float(qiyu["hit_t"]) < float(qiyu_cfg()["stele_rollback_gap"]):
+		return
+	qiyu["hit_t"] = time
+	qiyu["prog"] = maxf(0.0, float(qiyu["prog"]) - float(qiyu_cfg()["stele_rollback"]))
+	add_fx("text", player_pos + Vector2(0, -56), 0.8, {"text": "参悟受扰！", "size": 20, "color": Color("#70e8d8")})
+
+
+## kind 留空 = 随机抽（测试可指定）
+func _spawn_qiyu(kind: String = "") -> void:
+	if kind == "":
+		kind = qiyu_kind_for(rng.randf())
 	var ang := rng.randf() * TAU
 	var dist := rng.randf_range(500.0, 740.0)
 	var pos := player_pos + Vector2.from_angle(ang) * dist
+	if map_layout != null:
+		pos = map_layout.spawn_point(pos, player_pos)           # 坛一定在地图里面
 	var info := {
 		"stele":  {"name": "武学残碑", "hint": "圈内参悟 5 秒", "radius": 105.0, "color": Color("#70e8d8")},
 		"chest":  {"name": "劫镖玄铁箱", "hint": "击败守卫开启", "radius": 80.0, "color": Color("#ffd866")},
@@ -5395,17 +5960,30 @@ func _spawn_qiyu() -> void:
 		"dragon": {"name": "★ 龙脉聚气坛", "hint": "破卫触坛 · 奥义+1", "radius": 88.0, "color": Color("#d880ff")},
 	}[kind] as Dictionary
 	var g: Enemy = null
+	var guards: Array = []
 	if kind == "chest" or kind == "dragon":
-		g = _spawn_enemy(_elite_type(), pos + Vector2(26.0, 0.0))
-		if g != null:
-			g.is_elite = true
-			g.radius *= 1.25
-			g.max_hp *= (2.4 if kind == "dragon" else 1.8)
-			g.hp = g.max_hp
+		var c := qiyu_cfg()
+		g = _spawn_qiyu_guard(pos, Vector2(26.0, 0.0))
+		g.is_elite = true
+		g.radius *= 1.25
+		g.defense = 0.0
+		g.max_hp = qiyu_guard_hp(kind, time)
+		g.hp = g.max_hp
+		g.cap_rate = g.max_hp / float(c["guard_min_kill_s"]) if float(c["guard_min_kill_s"]) > 0.0 else 0.0
+		g.cap_budget = g.cap_rate * 0.5
+		guards.append(g)
+		if kind == "dragon":
+			var mn := rng.randi_range(int(c["minions"][0]), int(c["minions"][1]))
+			for i in mn:
+				var m := _spawn_qiyu_guard(pos, Vector2.from_angle(TAU * float(i) / float(mn) + PI * 0.5) * 70.0)
+				m.max_hp *= float(c["minion_hp_mult"])
+				m.hp = m.max_hp
+				guards.append(m)
 	qiyu = {
 		"kind": kind, "pos": pos, "life": 58.0, "prog": 0.0, "need": 5.0,
 		"radius": float(info["radius"]), "name": str(info["name"]),
-		"hint": str(info["hint"]), "color": info["color"], "guard": g,
+		"hint": str(info["hint"]), "color": info["color"], "guard": g, "guards": guards,
+		"warded": not guards.is_empty(), "ambushed": false, "hit_t": -99.0,
 	}
 	Sfx.play("boss_warn" if kind == "dragon" else "ui_confirm", 0.08, -4.0)
 	add_fx("text", player_pos + Vector2(0, -104), 2.0, {
@@ -5418,6 +5996,10 @@ func _complete_qiyu() -> void:
 	var kind := str(qiyu["kind"])
 	var pos: Vector2 = qiyu["pos"]
 	var col: Color = qiyu["color"]
+	for m: Enemy in qiyu.get("guards", []):
+		if m.alive:                      # 坛已开：没打掉的小弟不再守坛，照常追人
+			m.qiyu_guard = false
+			m.warded = false
 	qiyu.clear()
 	qiyu_next_t = time + rng.randf_range(150.0, 180.0)
 	Sfx.play("level_up" if kind == "dragon" else "pickup_heal", 0.04, -2.0)
@@ -5455,6 +6037,28 @@ func _complete_qiyu() -> void:
 			add_fx("text", player_pos + Vector2(0, -96), 2.4, {"text": "★ 龙脉聚气！奥义/真气爆发 +1 · 内力回满！", "size": 30, "color": Color("#ffe066")})
 
 
+## 守坛怪的「镇坛」护体：金色光圈 + 头顶字样
+func _draw_qiyu_wards() -> void:
+	if not bool(qiyu.get("warded", false)):
+		return
+	var pulse := 0.5 + 0.5 * sin(time * 6.0)
+	var tfont: Font = ThemeDB.fallback_font
+	for g: Enemy in qiyu["guards"]:
+		if not g.alive or not _vis(g.pos, 80.0):
+			continue
+		var c := g.pos + Vector2(0, -g.radius * 0.5)
+		var rr := g.radius * 1.9 + 3.0 * pulse
+		draw_circle(c, rr, Color(1.0, 0.82, 0.30, 0.14 + 0.08 * pulse))
+		draw_arc(c, rr, 0.0, TAU, 32, Color("#ffd866", 0.92), 2.6)
+		draw_arc(c, rr + 4.0, time * 1.6, time * 1.6 + 1.8, 14, Color("#fff2cc", 0.8), 2.0)
+		if g.cap_rate > 0.0:
+			var top := g.pos + Vector2(0, -g.radius * 3.0 - 8.0)
+			Depth.upright(self, top)
+			draw_string_outline(tfont, top + Vector2(-40.0, 0.0), "镇坛", HORIZONTAL_ALIGNMENT_CENTER, 80.0, 15, 4, Color(0.05, 0.03, 0.02, 0.95))
+			draw_string(tfont, top + Vector2(-40.0, 0.0), "镇坛", HORIZONTAL_ALIGNMENT_CENTER, 80.0, 15, Color("#ffd866"))
+			Depth.flat(self)
+
+
 func _draw_qiyu() -> void:
 	if qiyu.is_empty():
 		return
@@ -5477,7 +6081,8 @@ func _draw_qiyu() -> void:
 	Depth.upright(self, pos + Vector2(0, -r * 0.4))
 	draw_string_outline(tfont, pos + Vector2(-90.0, -18.0), str(qiyu["name"]), HORIZONTAL_ALIGNMENT_CENTER, 180.0, 18, 4, Color(0.05, 0.03, 0.02, 0.95))
 	draw_string(tfont, pos + Vector2(-90.0, -18.0), str(qiyu["name"]), HORIZONTAL_ALIGNMENT_CENTER, 180.0, 18, col)
-	var sub := ("先击败镇坛守卫" if locked else str(qiyu["hint"])) + " (%ds)" % int(ceilf(float(qiyu["life"])))
+	var lock_txt := "踏入圈内破除护体" if bool(qiyu.get("warded", false)) else "先击败镇坛守卫"
+	var sub := (lock_txt if locked else str(qiyu["hint"])) + " (%ds)" % int(ceilf(float(qiyu["life"])))
 	draw_string_outline(tfont, pos + Vector2(-100.0, 4.0), sub, HORIZONTAL_ALIGNMENT_CENTER, 200.0, 13, 3, Color(0.05, 0.03, 0.02, 0.9))
 	draw_string(tfont, pos + Vector2(-100.0, 4.0), sub, HORIZONTAL_ALIGNMENT_CENTER, 200.0, 13, Color("#fff2cc"))
 	Depth.flat(self)
@@ -6176,7 +6781,7 @@ func _spawn_yanmen_ally(idx: int) -> void:
 		"skills": ally_skills,
 		"anim_t": 0.0,
 	})
-	ult_cutin_triggered.emit(key, cut_title, cut_sub, col)
+	ally_cutin_triggered.emit(key, cut_title, cut_sub, col)
 	banter_emitted.emit(nm, quote, portrait, col)
 	add_fx("ring", pos, 0.75, {"r0": 16.0, "r1": 210.0, "color": col})
 	if final_b != null and debuff_txt != "":

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bbadt368xjiex"
-path="res://.godot/imported/wall_corner.png-c6a4bdd31553ea8063af57a96a9a5a2a.ctex"
+uid="uid://bc3gly2xwwvbq"
+path="res://.godot/imported/bw_ground_camp.jpg-bc207ab1448e992c8fbd8d2df03d5a12.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/maps/guangming/props/wall_corner.png"
-dest_files=["res://.godot/imported/wall_corner.png-c6a4bdd31553ea8063af57a96a9a5a2a.ctex"]
+source_file="res://assets/maps/black_wind/bw_ground_camp.jpg"
+dest_files=["res://.godot/imported/bw_ground_camp.jpg-bc207ab1448e992c8fbd8d2df03d5a12.ctex"]
 
 [params]
 

@@ -35,6 +35,7 @@ var vuln := 0.0          # 破绽：受到的伤害额外 +vuln
 var vuln_t := 0.0
 var atk_down := 0.0       # 破绽附带：攻击力降低（万法皆破）
 var atk_down_t := 0.0
+var frenzy_atk := 1.0       # 连斩狂暴的攻击倍率（GameWorld 每帧写入）
 var poison_dps := 0.0    # 中毒（蜿蜒曲锋剑）：每秒伤害，层数叠加
 var poison_t := 0.0
 var bleed_stacks := 0     # 撕裂（刀客）：层数 / 每秒伤害 / 剩余时间；每层降低目标防御
@@ -48,6 +49,14 @@ var poison_acc := 0.0
 var poison_burst := 0.0  # >0：死亡时毒雾爆开的半径
 var poison_burst_f := 1.0  # 毒雾伤害系数（不强化的毒雾弥漫只有 50%）
 var weak_fx := 0.0       # 「破绽」提示的冷却（避免飘字刷屏）
+
+# 江湖奇遇守坛（劫镖玄铁箱 / 龙脉聚气坛的守卫和小弟）
+var qiyu_guard := false     # 守坛怪：拴在坛周围，不追出去，远处不会被挪走
+var warded := false         # 「镇坛」护体：主角进奇遇圈之前，打不到、打不动
+var home := Vector2.ZERO    # 坛中心
+var post := Vector2.ZERO    # 没人来时站的位置
+var cap_rate := 0.0         # >0：每秒最多掉这么多血（守卫头目用，保证正面打满几秒）
+var cap_budget := 0.0       # 当前还能掉多少血（随时间回补）
 
 # 精英 / Boss
 var is_elite := false
@@ -96,6 +105,6 @@ var bolt_timer := 2.0
 var charge_dir := Vector2.ZERO
 
 
-## 攻击力倍率（被破绽削弱时 < 1）
+## 攻击力倍率（被破绽削弱时变小，连斩狂暴时变大）
 func atk_mul() -> float:
-	return 1.0 - atk_down if atk_down_t > 0.0 else 1.0
+	return (1.0 - atk_down if atk_down_t > 0.0 else 1.0) * frenzy_atk

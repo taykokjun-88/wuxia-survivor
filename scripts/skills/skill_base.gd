@@ -77,16 +77,21 @@ func base_cd() -> float:
 	return Data.lv(def, "cooldown", 1) * Data.T("cd_base_mult")
 
 
-## 冷却下限：缩减合计最多 cd_reduce_cap，且不低于 cd_abs_min 秒
+## 连斩档位给的「冷却速度」：在上限 / 下限都套完之后再除，所以能突破下限
+func streak_cd_speed() -> float:
+	return 1.0 + (w.streak_stat_bonus() if w != null else 0.0)
+
+
+## 冷却下限：缩减合计最多 cd_reduce_cap，且不低于 cd_abs_min 秒（连斩冷却速度可以突破）
 func cd_floor() -> float:
-	return maxf(base_cd() * (1.0 - Data.T("cd_reduce_cap")), Data.T("cd_abs_min"))
+	return maxf(base_cd() * (1.0 - Data.T("cd_reduce_cap")), Data.T("cd_abs_min")) / streak_cd_speed()
 
 
 ## 出手后的最终冷却：招式自身缩减（p 里）× 全局缩减（cd_mult），再套下限。所有招式都走这里
 func final_cd() -> float:
 	if bool(def.get("fixed_cd", false)):              # 无名枪法：招式强化不能缩短；全局缩减可以，但最短 wuming_cd_min 秒（老板定 7 秒）
-		return maxf(p("cooldown") * w.cd_mult(), Data.T("wuming_cd_min"))
-	return maxf(p("cooldown") * w.cd_mult(), cd_floor())
+		return maxf(p("cooldown") * w.cd_mult(), Data.T("wuming_cd_min")) / streak_cd_speed()
+	return maxf(p("cooldown") * w.cd_mult() / streak_cd_speed(), cd_floor())
 
 
 ## 进入冷却：time = 本次冷却时长，floor_t = 本次冷却的下限
@@ -269,6 +274,7 @@ func _after_fire() -> void:
 	var melee := tags().has("近战")
 	if melee:
 		hc += 0.1 * w.st("t_liandan")                       # 通用机制「连段」：近战招式有几率多打一段
+	hc += w.streak_stat_bonus()                             # 连斩档位的连击率（不受招式连击几率上限限制）
 	if hc > 0.0 and w.rng.randf() < hc:
 		echo_t = ECHO_DELAY
 	_generic_talents(melee)

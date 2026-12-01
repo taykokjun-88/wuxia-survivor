@@ -136,7 +136,14 @@ static func _hurt(w: GameWorld, e: Enemy, dmg: float) -> void:
 	if w.invuln <= 0.0:
 		if e.is_boss and not e.is_final:
 			w.mini_hit_player = true
-		w._hurt(dmg * _mult(e))
+		w._hurt(dmg * _mult(e), false, e.is_boss)
+
+
+## Boss 是否正在用「冲过来撞人」的招式（伤害走接触判定，也算被招式命中）
+static func is_dashing(e: Enemy) -> bool:
+	if e.cast_id != "charge" and e.cast_id != "rush" and e.cast_id != "eagle_snake" and e.cast_id != "snow_palm":
+		return false
+	return e.cast_t >= float(_d(e.cast_id)["warn"])
 
 
 static func _near_segment(p: Vector2, a: Vector2, b: Vector2, r: float) -> bool:
@@ -178,10 +185,11 @@ static func _knock(w: GameWorld, from: Vector2, power: float) -> void:
 	w.player_knock = (v.normalized() if v.length() > 0.01 else Vector2.RIGHT) * power
 
 
-static func _shot(w: GameWorld, pos: Vector2, ang: float, spd: float, dmg: float, radius: float, kind: String, life: float = 3.5, cuttable: bool = false, is_mini: bool = false) -> void:
+static func _shot(w: GameWorld, pos: Vector2, ang: float, spd: float, dmg: float, radius: float, kind: String, life: float = 3.5, cuttable: bool = false, is_mini: bool = false, boss_skill: bool = true) -> void:
 	var p := Projectile.new()
 	p.hostile = true
 	p.from_mini = is_mini
+	p.from_boss_skill = boss_skill
 	p.cuttable = cuttable
 	p.kind = kind
 	p.pos = pos
@@ -435,7 +443,7 @@ static func minion(w: GameWorld, e: Enemy, dt: float, dir: Vector2, d: float) ->
 		elif e.cast_id == "arrow":
 			if e.cast_stage == 0:
 				e.cast_stage = 1
-				_shot(w, e.pos, e.cast_dir.angle(), float(sd["speed"]), float(sd["dmg"]) * maxf(1.0, e.damage / 6.0) * e.atk_mul(), 7.0, "emei" if e.art_key == "emei" else "arrow", 2.5, true)
+				_shot(w, e.pos, e.cast_dir.angle(), float(sd["speed"]), float(sd["dmg"]) * maxf(1.0, e.damage / 6.0) * e.atk_mul(), 7.0, "emei" if e.art_key == "emei" else "arrow", 2.5, true, false, false)
 			if u > 0.25:
 				_end(e, 1.8, 2.8)
 		else:

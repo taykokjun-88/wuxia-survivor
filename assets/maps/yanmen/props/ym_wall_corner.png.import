@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cy0y1jrtvxrmt"
-path="res://.godot/imported/chevaux.png-2f6bd9d1002379dc8bca4e7590af199a.ctex"
+uid="uid://b7vqn2erqcy36"
+path="res://.godot/imported/ym_wall_corner.png-eae409b7d56b5914b39a6ce0494756db.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/maps/guangming/props/chevaux.png"
-dest_files=["res://.godot/imported/chevaux.png-2f6bd9d1002379dc8bca4e7590af199a.ctex"]
+source_file="res://assets/maps/yanmen/props/ym_wall_corner.png"
+dest_files=["res://.godot/imported/ym_wall_corner.png-eae409b7d56b5914b39a6ce0494756db.ctex"]
 
 [params]
 

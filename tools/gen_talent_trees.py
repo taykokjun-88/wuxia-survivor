@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
-"""生成 data/talent_trees.json（按流派的 RO 式天赋树）。目前只有武者（fist）；设计见 docs/talent_fist_draft.md 第三版。
-改天赋内容 → 改这里 → 运行 python3 tools/gen_talent_trees.py → python3 tools/sync_talents.py"""
-import json, pathlib
+"""【已停用，2026-12-01，任务 T036 / T038】不要运行。
+
+data/talent_trees.json 是天赋树唯一的数据源。后来的平衡调整和改名都直接改在 json 里，
+本脚本没有跟着改，跑一次会把它们冲回旧值，所以运行即退出。内容只作历史参考。
+
+改天赋内容 → 直接改 data/talent_trees.json → 运行 python3 tools/sync_talents.py 同步后端 → 跑测试。"""
+import json, pathlib, sys
+sys.exit("gen_talent_trees.py 已停用：直接改 data/talent_trees.json，再运行 python3 tools/sync_talents.py")
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 GATES = [0, 3, 6, 9, 15, 21, 25, 36]       # 第 1~8 层所需的「本系其余节点已投入点数」（你定的：3 / 6 / 9 / 15 / 21 / 25 / 36）
 ONE, FULL = "one", "full"

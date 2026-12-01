@@ -13,6 +13,7 @@ signal chars_back_requested
 signal create_back_requested
 signal auth_submitted(mode: String, nick: String, pin: String, code: String)
 signal end_continue_requested
+signal epilogue_skip_requested
 signal board_open_requested
 signal board_kind_requested(kind: String)
 signal feedback_open_requested
@@ -132,6 +133,12 @@ var _dlg_body: Label = null
 var _dlg_full := ""
 var _dlg_shown := 0.0
 var _banter_panel: PanelContainer = null
+## 局内对话框的位置（画布固定 1280×720）：左下角；宽不超过屏幕 35%（448），右缘还要让开屏幕下方居中的职业气条（从 x=442 起）
+const BANTER_X := 12.0
+const BANTER_W := 424.0
+const BANTER_TEXT_W := 320.0
+const BANTER_BOTTOM := 48.0             # 离屏幕底：让开最下面一行轻功 / 爆发提示
+const BANTER_BOTTOM_TOUCH := 214.0      # 触屏：整个放到左下虚拟摇杆的上方
 var _banter_q: Array = []
 var _banter_t := 0.0
 var _boss_intro_layer: Control = null
@@ -147,6 +154,7 @@ var sel_starter := "chain_fist"
 var sel_qg := "dash"
 var sel_xinfa := ""
 var diff := {"count": 100, "hp": 100, "speed": 100}     # 难度（百分比，100 ~ 300，步长 10）
+var streak_draw_count := 0    # 连斩大字完整画出来的次数（测试用：画图代码中途报错时这里不会涨）
 
 
 func setup(w: GameWorld) -> void:
@@ -2963,26 +2971,34 @@ func _show_next_banter() -> void:
 	var pc := PanelContainer.new()
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var st := StyleBoxFlat.new()
-	st.bg_color = Color(0.05, 0.04, 0.03, 0.94)
-	st.border_color = Color("#f0c654")
-	st.border_width_left = 6
+	st.bg_color = Color(0.05, 0.04, 0.03, 0.78)          # 半透明：压在左下角也看得见脚下的战场
+	st.border_color = Color("#f0c654", 0.9)
+	st.border_width_left = 5
 	st.border_width_top = 2
 	st.border_width_right = 2
 	st.border_width_bottom = 2
 	st.set_corner_radius_all(8)
-	st.content_margin_left = 14
-	st.content_margin_right = 18
-	st.content_margin_top = 10
-	st.content_margin_bottom = 10
-	st.shadow_color = Color(0, 0, 0, 0.55)
-	st.shadow_size = 10
+	st.content_margin_left = 10
+	st.content_margin_right = 12
+	st.content_margin_top = 8
+	st.content_margin_bottom = 8
+	st.shadow_color = Color(0, 0, 0, 0.45)
+	st.shadow_size = 8
 	pc.add_theme_stylebox_override("panel", st)
-	pc.position = Vector2(250, 94)
-	pc.custom_minimum_size = Vector2(780, 84)
+	# 左下角，底边固定、行数多了向上长；不挡中央战斗、顶部首领血条和右下按钮
+	var bottom := BANTER_BOTTOM_TOUCH if touch_mode else BANTER_BOTTOM
+	pc.anchor_top = 1.0
+	pc.anchor_bottom = 1.0
+	pc.offset_left = BANTER_X
+	pc.offset_right = BANTER_X + BANTER_W
+	pc.offset_top = -bottom
+	pc.offset_bottom = -bottom
+	pc.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	pc.custom_minimum_size = Vector2(BANTER_W, 76)
 
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", 14)
+	row.add_theme_constant_override("separation", 10)
 	pc.add_child(row)
 
 	var ppath := str(item.get("portrait", ""))
@@ -2996,16 +3012,17 @@ func _show_next_banter() -> void:
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if ptex.get_width() > 160 else CanvasItem.TEXTURE_FILTER_NEAREST
-		tr.custom_minimum_size = Vector2(68, 68)
+		tr.custom_minimum_size = Vector2(56, 56)
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pbox.add_child(tr)
+		pbox.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		row.add_child(pbox)
 
 	var col_v := VBoxContainer.new()
 	col_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col_v.add_theme_constant_override("separation", 4)
 	var spk_txt := str(item.get("speaker", ""))
-	var spk := _label("【剧情】" + (spk_txt if spk_txt != "" else "江湖传闻"), 16, Color("#ffe47a"))
+	var spk := _label("【剧情】" + (spk_txt if spk_txt != "" else "江湖传闻"), 15, Color("#ffe47a"))
 	spk.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	spk.add_theme_constant_override("outline_size", 3)
 	spk.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.92))
@@ -3013,9 +3030,9 @@ func _show_next_banter() -> void:
 	col_v.add_child(spk)
 	var line := Label.new()
 	line.text = str(item.get("text", ""))
-	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	line.custom_minimum_size = Vector2(650, 0)
-	line.add_theme_font_size_override("font_size", 20)
+	line.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY         # 中文整句没有空格，按任意字断行
+	line.custom_minimum_size = Vector2(BANTER_TEXT_W, 0)
+	line.add_theme_font_size_override("font_size", 17)
 	line.add_theme_color_override("font_color", item.get("color", Color("#fff9e8")))
 	line.add_theme_constant_override("outline_size", 3)
 	line.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.92))
@@ -3092,6 +3109,7 @@ func show_boss_intro(boss_name: String, subtitle: String, portrait_path: String,
 	var txt_col := VBoxContainer.new()
 	txt_col.alignment = BoxContainer.ALIGNMENT_CENTER
 	txt_col.add_theme_constant_override("separation", 8)
+	txt_col.custom_minimum_size = Vector2(420, 0)
 	txt_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hbox.add_child(txt_col)
 
@@ -3103,18 +3121,14 @@ func show_boss_intro(boss_name: String, subtitle: String, portrait_path: String,
 	name_l.add_theme_constant_override("outline_size", 8)
 	name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	txt_col.add_child(name_l)
-	if quote != "":
-		var ql := Label.new()
-		ql.text = "「%s」" % quote
-		ql.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-		ql.custom_minimum_size = Vector2(680, 0)
-		ql.add_theme_font_size_override("font_size", 20)
-		ql.add_theme_color_override("font_color", Color("#f5dcc0"))
-		ql.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		txt_col.add_child(ql)
 	var sk := _label("按空格 / 回车跳过", 14, Color("#c8b090"))
 	sk.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	txt_col.add_child(sk)
+
+	# 首领的登场台词走左下角对话框（横幅只放 1 秒左右，台词留在对话框里看得完）。顶掉还没放完的旧对话
+	if quote != "":
+		clear_banter()
+		push_banter(boss_name, quote, portrait_path, Color("#ffd88a"))
 
 
 func hide_boss_intro() -> void:
@@ -3957,6 +3971,64 @@ func _stats_pill(k: String, v: String, vcol: Color) -> PanelContainer:
 	return pc
 
 
+## 不是招式的伤害来源（机关、友军、传说词条等）在结算 / 暂停页伤害构成里显示的名字。新加伤害来源时在这里登记
+const DAMAGE_SOURCE_NAMES := {
+	"bleed": "流血/血爆",
+	"poju": "破境余波",
+	"qinggong": "轻功冲撞",
+	"thorns": "反震",
+	"reflect": "护盾反弹",
+	"qihai": "气海翻涌",
+	"rudin": "入定归元",
+	"brazier": "火盆（机关）",
+	"tongren_chain": "银链爆裂",
+	"ally_array": "友军·飞针",
+	"ally_tank": "友军·铁骑",
+	"ally_support": "友军·支援",
+	"ally_exec": "友军·斩首",
+	"u_fist1": "词条·金刚震脉",
+	"u_blood": "词条·沉海血浪",
+	"u_ring": "词条·追云枪气",
+	"u_thunder": "词条·引雷",
+	"u_burn": "词条·焚岳灼烧",
+}
+## 自悟奥义的短名（伤害构成的名字栏放不下全称）
+const ULT_SHORT_NAMES := {"fist": "震岳无极", "blade": "血月斩天", "spear": "龙啸千军", "sword": "千锋齐啸"}
+
+
+## 伤害来源的中文名：招式用招式名；奥义按职业、是否已自悟；没登记的一律归到「其他伤害」，不显示英文 id
+static func damage_source_name(w: GameWorld, sid: String) -> String:
+	if sid == "ult":
+		if w.ult_unlocked() and ULT_SHORT_NAMES.has(w.school_id):
+			return "奥义·" + str(ULT_SHORT_NAMES[w.school_id])
+		return "真气爆发"
+	if DAMAGE_SOURCE_NAMES.has(sid):
+		return str(DAMAGE_SOURCE_NAMES[sid])
+	return str(Data.skills.get(sid, {}).get("name", "其他伤害"))
+
+
+## 伤害来源的图标：招式用招式图标，轻功冲撞用当前轻功的图标，其余（机关 / 友军 / 词条等）用通用图标
+static func damage_source_icon(w: GameWorld, sid: String) -> Texture2D:
+	var ic := Data.icon("qinggong", w.qinggong_id) if sid == "qinggong" else Data.icon("skills", sid)
+	return ic if ic != null else _generic_damage_icon()
+
+
+static var _generic_icon: Texture2D = null
+
+
+## 通用伤害图标：描金菱形（代码画出来的，不用素材文件）
+static func _generic_damage_icon() -> Texture2D:
+	if _generic_icon == null:
+		var img := Image.create_empty(48, 48, false, Image.FORMAT_RGBA8)
+		for y in 48:
+			for x in 48:
+				var d := absf(float(x) - 23.5) + absf(float(y) - 23.5)
+				if d <= 21.0:
+					img.set_pixel(x, y, Color("#e8c468") if d > 16.0 or d < 6.0 else Color("#3a2a18"))
+		_generic_icon = ImageTexture.create_from_image(img)
+	return _generic_icon
+
+
 func _populate_stats_chart(w: GameWorld) -> void:
 	if stats_chart_panel == null:
 		return
@@ -4052,13 +4124,13 @@ func _populate_stats_chart(w: GameWorld) -> void:
 			var dmg: float = rows[i][1]
 			var pct := 100.0 * dmg / tot
 			var sdps := int(roundf(dmg / dur))
-			var nm := "流血/血爆" if sid == "bleed" else ("破境余波" if sid == "poju" else str(Data.skills.get(sid, {}).get("name", sid)))
+			var nm := damage_source_name(w, sid)
 			var row := HBoxContainer.new()
 			row.alignment = BoxContainer.ALIGNMENT_CENTER
 			row.add_theme_constant_override("separation", 8)
 
 			# 招式小图标
-			var ic := Data.icon("skills", sid)
+			var ic := damage_source_icon(w, sid)
 			var tr := TextureRect.new()
 			tr.custom_minimum_size = Vector2(24, 24)
 			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -4190,6 +4262,47 @@ func hide_overlay() -> void:
 	end_bg.visible = false
 	if pause_box:
 		pause_box.visible = false
+
+
+## 胜利收尾：屏幕中上方大字「XX 已破 / 论武胜」；几秒后下方出「结算」按钮
+var _ep_layer: Control = null
+var _ep_hint: Button = null
+
+
+func show_epilogue(title: String) -> void:
+	hide_epilogue()
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ep_layer = root
+	add_child(root)
+	var big := _label(title, 72, Color("#ffe89c"))
+	big.add_theme_font_override("font", Data.font_bold if Data.font_bold != null else ThemeDB.fallback_font)
+	big.add_theme_color_override("font_outline_color", Color("#5c160e"))
+	big.add_theme_constant_override("outline_size", 12)
+	big.position = Vector2(0, 150)
+	big.size = Vector2(1280, 100)
+	big.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(big)
+	big.modulate.a = 0.0
+	big.create_tween().tween_property(big, "modulate:a", 1.0, 0.5)
+	_ep_hint = _button("点击 结算" if touch_mode else "按 确认 / 点击 结算", Vector2(300, 50), 21)
+	_ep_hint.position = Vector2(690, 500) if touch_mode else Vector2(490, 590)     # 触屏：让开左半屏的摇杆区和右下的按钮
+	_ep_hint.visible = false
+	_ep_hint.pressed.connect(func() -> void: epilogue_skip_requested.emit())
+	root.add_child(_ep_hint)
+
+
+func show_epilogue_hint() -> void:
+	if _ep_hint != null and is_instance_valid(_ep_hint):
+		_ep_hint.visible = true
+
+
+func hide_epilogue() -> void:
+	if _ep_layer != null and is_instance_valid(_ep_layer):
+		_ep_layer.queue_free()
+	_ep_layer = null
+	_ep_hint = null
 
 
 func show_choices(choices: Array, title: String, rerolls: int = -1) -> void:
@@ -4869,23 +4982,11 @@ func _draw_hud() -> void:
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#dfd4ba"))
 		canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	# 计时 / 击杀 / 动态连斩条
+	# 计时 / 击杀 / 动态连斩面板
 	canvas.draw_string(font, Vector2(vw * 0.5 - 60, 40), _fmt_time(w.time), HORIZONTAL_ALIGNMENT_CENTER, 120, 32, ink)
 	canvas.draw_string(font, Vector2(vw - 160, 36), "击杀 %d" % w.kills, HORIZONTAL_ALIGNMENT_RIGHT, 144, 20, ink)
-	if w.kill_streak >= 15 and w.kill_streak_t > 0.0:
-		var kt := clampi(w.kill_streak_tier, 0, 4)
-		var kcol: Color = [Color("#dfd4ba"), Color("#ffe89c"), Color("#ffb347"), Color("#ff5a3c"), Color("#ff2d55")][kt]
-		var ktag: String = ["连斩中", "势如破竹", "所向披靡", "杀意沸腾", "万人敌！"][kt]
-		var kx := vw - 176.0
-		var ky := 228.0
-		var kw := 164.0
-		var kh := 44.0
-		canvas.draw_rect(Rect2(kx, ky, kw, kh), Color(0.08, 0.06, 0.06, 0.86))
-		canvas.draw_rect(Rect2(kx, ky, kw, kh), Color(kcol, 0.90), false, 1.8)
-		canvas.draw_string(bold, Vector2(kx + 8.0, ky + 20.0), "%d 连斩" % w.kill_streak, HORIZONTAL_ALIGNMENT_LEFT, 90.0, 17, kcol)
-		canvas.draw_string(font, Vector2(kx + 76.0, ky + 19.0), ktag, HORIZONTAL_ALIGNMENT_RIGHT, 80.0, 12, Color("#fff2cc"))
-		var kfrac := clampf(w.kill_streak_t / 3.5, 0.0, 1.0)
-		canvas.draw_rect(Rect2(kx + 6.0, ky + kh - 9.0, (kw - 12.0) * kfrac, 4.0), kcol)
+	_draw_frenzy_edge(w)
+	_draw_streak_panel(w, Vector2(vw - 176.0, 228.0), 164.0)
 	# 武林奇遇屏幕边缘方向指引箭头
 	if not w.qiyu.is_empty():
 		var qpos: Vector2 = w.qiyu["pos"]
@@ -5083,13 +5184,138 @@ func _draw_hud() -> void:
 		var c := Vector2(112 + i * 20, canvas.size.y - 22)
 		canvas.draw_circle(c, 7.0, Color("#3aa6a0") if i < w.dash_charges else Color(0.3, 0.3, 0.3, 0.4))
 	var ult_lbl := "奥义爆发" if w.ult_unlocked() else "真气爆发"
-	var burst_txt := ("%s　剩余 %d / %d 次" if touch_mode else "%s [E]　剩余 %d / %d 次") % [ult_lbl, w.burst_left(), w.burst_max()]
+	var burst_txt := ("%s　剩余 %d / %d 次" if touch_mode else "%s [E]　剩余 %d / %d 次") % [ult_lbl, w.burst_left(), w.burst_cap()]
 	if w.school_id == "fist" and w.fist_ult_t > 0.0:
-		burst_txt = "拳掌无敌　%.1f 秒（真伤 +30%%，内力不恢复）　剩余 %d / %d 次" % [w.fist_ult_t, w.burst_left(), w.burst_max()]
+		burst_txt = "拳掌无敌　%.1f 秒（真伤 +30%%，内力不恢复）　剩余 %d / %d 次" % [w.fist_ult_t, w.burst_left(), w.burst_cap()]
 	elif w.burst_left() > 0:
 		burst_txt += ("　（消耗全部内力，拳掌无敌 6 秒，天赋可延长）" if w.school_id == "fist" else "　（消耗全部内力，当前威力 %d%%）" % int(w.burst_power() * 100.0)) if w.can_burst() else "　（内力太少）"
 	canvas.draw_string(font, Vector2(112 + charges * 20 + 12, canvas.size.y - 16), burst_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 16,
 		Color("#a0521d") if w.can_burst() else Color("#444444"))
+	_draw_streak_banner(w, maxf(canvas.size.y * 0.27, by + 52.0))      # 排在 Boss 血条下面，不挡血条
+
+
+## 敌人狂暴时屏幕四边泛红光
+func _draw_frenzy_edge(w: GameWorld) -> void:
+	var ft := w.streak_frenzy_tier()
+	if ft <= 0:
+		return
+	var pulse := 0.5 + 0.5 * sin(w.time * 5.0)
+	var sz := canvas.size
+	for i in 6:
+		var a := (0.11 - 0.017 * float(i)) * (0.7 + 0.3 * pulse)
+		var d := 7.0 * float(i)
+		var col := Color(0.92, 0.06, 0.10, a)
+		canvas.draw_rect(Rect2(d, 18.0 + d, sz.x - d * 2.0, 7.0), col)
+		canvas.draw_rect(Rect2(d, sz.y - d - 7.0, sz.x - d * 2.0, 7.0), col)
+		canvas.draw_rect(Rect2(d, 25.0 + d, 7.0, sz.y - 32.0 - d * 2.0), col)
+		canvas.draw_rect(Rect2(sz.x - d - 7.0, 25.0 + d, 7.0, sz.y - 32.0 - d * 2.0), col)
+
+
+## 连斩面板要显示的文字行：[文字, 字号, 颜色, 进度条比例（<0 = 没有条）]
+func streak_panel_rows(w: GameWorld) -> Array:
+	var rows: Array = []
+	var ft := w.streak_frenzy_tier()
+	if w.kill_streak < 15 and ft <= 0:
+		return rows
+	var tier := w.kill_streak_tier
+	var col := w.streak_color(tier)
+	if w.kill_streak > 0:
+		rows.append(["%d 连斩" % w.kill_streak, 19, col, clampf(w.kill_streak_t / maxf(0.1, w.streak_window()), 0.0, 1.0)])
+		rows.append([w.streak_title(tier) if tier > 0 else "连斩中", 13, Color("#fff2cc"), -1.0])
+		if tier < w.streak_tier_count():
+			var lo := w.streak_need(tier) if tier > 0 else 0
+			var hi := w.streak_need(tier + 1)
+			rows.append(["距「%s」还差 %d" % [w.streak_title(tier + 1), hi - w.kill_streak], 12, Color("#cfc6ae"), clampf(float(w.kill_streak - lo) / maxf(1.0, float(hi - lo)), 0.0, 1.0)])
+		else:
+			rows.append(["已至最高档", 12, Color("#cfc6ae"), -1.0])
+	var bonus := w.streak_stat_bonus()
+	if bonus > 0.0:
+		rows.append(["连击 暴击 爆伤 冷却 +%d%%" % roundi(bonus * 100.0), 11, Color("#ffd866"), -1.0])
+	var need := w.streak_charge_need()
+	if need > 0:
+		var gap_left := float(w.streak_cfg()["charge_gap"]) - (w.time - w.streak_charge_at)
+		var ctxt := "大招充能 %d / %d" % [w.streak_charge, need]
+		if w.burst_left() >= w.burst_cap():
+			ctxt = "大招已持满 %d / %d" % [w.burst_left(), w.burst_cap()]
+		elif w.streak_charge >= need and gap_left > 0.0:
+			ctxt = "充能已满　%d 秒后到手" % int(ceilf(gap_left))
+		rows.append([ctxt, 12, Color("#7ff5e0"), clampf(float(w.streak_charge) / float(need), 0.0, 1.0)])
+	if ft > 0:
+		var lingering := w.streak_linger_t > 0.0 and w.streak_val(w.kill_streak_tier, "enemy_speed") <= 0.0
+		var ftxt := "敌军余怒 %.1f 秒" % w.streak_linger_t if lingering else "敌军狂暴 +%d%%" % roundi(w.streak_frenzy("enemy_speed") * 100.0)
+		rows.append([ftxt, 13, Color("#ff5a5a"), -1.0])
+	return rows
+
+
+func _draw_streak_panel(w: GameWorld, pos: Vector2, width: float) -> void:
+	var rows := streak_panel_rows(w)
+	if rows.is_empty():
+		return
+	var bold := Data.font_bold
+	var col := w.streak_color(maxi(w.kill_streak_tier, w.streak_frenzy_tier()))
+	var h := 8.0
+	for row: Array in rows:
+		h += float(row[1]) + 6.0 + (7.0 if float(row[3]) >= 0.0 else 0.0)
+	var rect := Rect2(pos, Vector2(width, h))
+	canvas.draw_rect(rect, Color(0.08, 0.06, 0.06, 0.86))
+	if w.streak_frenzy_tier() > 0:
+		canvas.draw_rect(rect.grow(2.0 + sin(w.time * 9.0)), Color(0.95, 0.12, 0.16, 0.55), false, 2.0)
+	canvas.draw_rect(rect, Color(col, 0.90), false, 1.8)
+	var y := pos.y + 4.0
+	for row: Array in rows:
+		var fs := int(row[1])
+		y += float(fs) + 3.0
+		canvas.draw_string(bold, Vector2(pos.x + 4.0, y), str(row[0]), HORIZONTAL_ALIGNMENT_CENTER, width - 8.0, fs, row[2])
+		y += 3.0
+		if float(row[3]) >= 0.0:
+			canvas.draw_rect(Rect2(pos.x + 8.0, y + 1.0, width - 16.0, 4.0), Color(1, 1, 1, 0.14))
+			canvas.draw_rect(Rect2(pos.x + 8.0, y + 1.0, (width - 16.0) * float(row[3]), 4.0), row[2])
+			y += 7.0
+
+
+## 进档 / 掉档 / 中断的大字：墨色横幅从中间拉开，大字砸下来，高档再扫过几道刀光
+func _draw_streak_banner(w: GameWorld, cy: float) -> void:
+	var b := w.streak_banner
+	if b.is_empty() or w.over:             # 结束后世界不再走时间，大字会停在画面上
+		return
+	var t := float(b["t"])
+	var life := float(b["life"])
+	var big := bool(b["big"])
+	var col: Color = b["color"]
+	var fade := clampf((life - t) / 0.35, 0.0, 1.0)
+	var open := ease(clampf(t / 0.18, 0.0, 1.0), 0.35)
+	var cx := canvas.size.x * 0.5
+	var half_w := (400.0 if big else 250.0) * open
+	var half_h := 40.0 if big else 28.0
+	var band := PackedVector2Array([
+		Vector2(cx - half_w - 46.0, cy), Vector2(cx - half_w * 0.72, cy - half_h), Vector2(cx + half_w * 0.86, cy - half_h * 0.82),
+		Vector2(cx + half_w + 46.0, cy), Vector2(cx + half_w * 0.72, cy + half_h), Vector2(cx - half_w * 0.86, cy + half_h * 0.82)])
+	if half_w > 4.0:
+		canvas.draw_colored_polygon(band, Color(0.05, 0.03, 0.04, 0.72 * fade))
+		canvas.draw_line(band[1], band[2], Color(col, 0.95 * fade), 2.5)
+		canvas.draw_line(band[5], band[4], Color(col, 0.95 * fade), 2.5)
+	if big:
+		for i in 3:
+			var p := clampf((t - 0.05 * float(i)) / 0.28, 0.0, 1.0)
+			if p <= 0.0 or p >= 1.0:
+				continue
+			var x := cx - 460.0 + 920.0 * p
+			var dy := -18.0 + 18.0 * float(i)
+			canvas.draw_line(Vector2(x - 150.0, cy + dy + 34.0), Vector2(x + 60.0, cy + dy - 26.0), Color(1.0, 0.96, 0.82, (1.0 - p) * fade), 5.0 - float(i))
+	var bold := Data.font_bold
+	var fs := 42 if big else 28
+	var pop := 1.0 + 0.7 * (1.0 - ease(clampf(t / 0.2, 0.0, 1.0), 0.3))
+	canvas.draw_set_transform(Vector2(cx, cy), 0.0, Vector2(pop, pop))
+	var base := Vector2(-450.0, float(fs) * 0.36)
+	canvas.draw_string_outline(bold, base, str(b["text"]), HORIZONTAL_ALIGNMENT_CENTER, 900.0, fs, 9, Color(0.04, 0.02, 0.02, fade))
+	canvas.draw_string(bold, base, str(b["text"]), HORIZONTAL_ALIGNMENT_CENTER, 900.0, fs, Color(col.lightened(0.15), fade))
+	canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var sub := str(b["sub"])
+	if sub != "":
+		var sp := Vector2(cx - 450.0, cy + half_h + 20.0)
+		canvas.draw_string_outline(bold, sp, sub, HORIZONTAL_ALIGNMENT_CENTER, 900.0, 16, 5, Color(0.04, 0.02, 0.02, 0.92 * fade))
+		canvas.draw_string(bold, sp, sub, HORIZONTAL_ALIGNMENT_CENTER, 900.0, 16, Color(1.0, 0.95, 0.80, fade))
+	streak_draw_count += 1
 
 
 func _shi_extra_h() -> float:

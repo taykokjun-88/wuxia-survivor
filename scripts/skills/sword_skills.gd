@@ -358,12 +358,12 @@ class Dugu extends SkillBase:
 	## 真形态的冷却下限：自己单独一套（dugu_true_cd_reduce_cap / dugu_true_cd_min），不套 cd_abs_min
 	func true_cd_floor() -> float:
 		var base := Data.T("dugu_true_cd") * Data.T("cd_base_mult")
-		return maxf(base * (1.0 - Data.T("dugu_true_cd_reduce_cap")), Data.T("dugu_true_cd_min"))
+		return maxf(base * (1.0 - Data.T("dugu_true_cd_reduce_cap")), Data.T("dugu_true_cd_min")) / streak_cd_speed()
 
 	## 真形态出手后的最终冷却
 	func true_cd() -> float:
 		var base := Data.T("dugu_true_cd") * Data.T("cd_base_mult")
-		return maxf(base * w.cd_mult() * maxf(0.35, 1.0 - float(mods["cooldown"])), true_cd_floor())
+		return maxf(base * w.cd_mult() * maxf(0.35, 1.0 - float(mods["cooldown"])) / streak_cd_speed(), true_cd_floor())
 
 	func tick(dt: float) -> void:
 		refresh()
@@ -453,7 +453,11 @@ class Dugu extends SkillBase:
 	## 真形态的扇形角度（弧度）：没有范围加成 = 0（单体）；加成到上限 = dugu_true_arc_deg 度
 	## 范围上限暂时写死在 dugu_true_range_cap（1.0 = +100%）；T043 的上限表定下来后以它为准
 	func true_arc() -> float:
-		return deg_to_rad(Data.T("dugu_true_arc_deg")) * clampf(float(mods["range"]) / Data.T("dugu_true_range_cap"), 0.0, 1.0)
+		var base_deg := Data.T("dugu_true_arc_base")
+		var max_deg := Data.T("dugu_true_arc_deg")
+		var r_eff := float(mods["range"]) + float(w.shi_total()) * Data.T("dugu_shi_range_per_lv")
+		var frac := clampf(r_eff / Data.T("dugu_true_range_cap"), 0.0, 1.0)
+		return deg_to_rad(lerpf(base_deg, max_deg, frac))
 
 	## 连击段数对应的伤害倍率（只写在 game_data.json 的 dugu_combo_mult）；单击 = 1
 	func combo_dmg_mult(hits: int) -> float:
@@ -632,7 +636,7 @@ class Dugu extends SkillBase:
 			combo_total = 9
 		elif w.rng.randf() < Data.T("dugu_combo4") * cm:
 			combo_total = 4
-		elif w.rng.randf() < Data.T("dugu_combo2") * cm:
+		elif w.rng.randf() < Data.T("dugu_combo2") * cm + w.streak_stat_bonus() / ((1.0 - Data.T("dugu_combo9") * cm) * (1.0 - Data.T("dugu_combo4") * cm)):    # 连斩连击率：出连击的总几率正好 +这么多
 			combo_total = 2
 		else:
 			combo_total = 1

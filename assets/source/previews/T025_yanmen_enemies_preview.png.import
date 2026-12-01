@@ -2,22 +2,22 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ckrdgvml77pjl"
-path="res://.godot/imported/wall_seg.png-3244d5032edb98ec77c64d22da341629.ctex"
+uid="uid://dodvk3t1pttju"
+path="res://.godot/imported/T025_yanmen_enemies_preview.png-685b7f79c9ad8c61a33ceea5e5b6404c.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/maps/guangming/props/wall_seg.png"
-dest_files=["res://.godot/imported/wall_seg.png-3244d5032edb98ec77c64d22da341629.ctex"]
+source_file="res://assets/source/previews/T025_yanmen_enemies_preview.png"
+dest_files=["res://.godot/imported/T025_yanmen_enemies_preview.png-685b7f79c9ad8c61a33ceea5e5b6404c.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=0
 compress/high_quality=false
-compress/lossy_quality=0.85
+compress/lossy_quality=0.7
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0

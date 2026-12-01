@@ -1,15 +1,27 @@
 {
- "wall_seg": {
-  "file": "wall_seg.png",
-  "w": 89,
-  "h": 77,
-  "block": true
+ "gm_wall_h": {
+  "file": "gm_wall_h.png",
+  "w": 128,
+  "h": 96,
+  "block": true,
+  "bw": 64,
+  "bh": 23
  },
- "wall_corner": {
-  "file": "wall_corner.png",
-  "w": 126,
-  "h": 116,
-  "block": true
+ "gm_wall_v": {
+  "file": "gm_wall_v.png",
+  "w": 64,
+  "h": 128,
+  "block": true,
+  "bw": 22,
+  "bh": 126
+ },
+ "gm_wall_corner": {
+  "file": "gm_wall_corner.png",
+  "w": 96,
+  "h": 96,
+  "block": true,
+  "bw": 40,
+  "bh": 28
  },
  "column_fallen": {
   "file": "column_fallen.png",
@@ -29,11 +41,13 @@
   "h": 96,
   "block": true
  },
- "chevaux": {
-  "file": "chevaux.png",
-  "w": 124,
-  "h": 116,
-  "block": true
+ "gm_chevaux_h": {
+  "file": "gm_chevaux_h.png",
+  "w": 116,
+  "h": 72,
+  "block": true,
+  "bw": 58,
+  "bh": 28
  },
  "cauldron": {
   "file": "cauldron.png",
