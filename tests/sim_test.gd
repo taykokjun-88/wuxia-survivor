@@ -1573,6 +1573,8 @@ func _cooldown_rule_test() -> void:
 		var sk: SkillBase = w.skills[id]
 		var base := float(Data.skills[id]["cooldown"]) * 1.3
 		var lo := maxf(base * 0.5, 0.35)
+		if bool(Data.skills[id].get("fixed_cd", false)):      # 无名枪法：缩减叠满最短 10 秒（老板定）
+			lo = Data.T("wuming_cd_min")
 		# 没有任何缩减
 		for k in ["cd_reduce", "speed_cd", "ji_sword"]:
 			w.stats[k] = 0.0
