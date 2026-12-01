@@ -13,6 +13,7 @@ signal chars_back_requested
 signal create_back_requested
 signal auth_submitted(mode: String, nick: String, pin: String, code: String)
 signal end_continue_requested
+signal epilogue_skip_requested
 signal board_open_requested
 signal board_kind_requested(kind: String)
 signal feedback_open_requested
@@ -4260,6 +4261,47 @@ func hide_overlay() -> void:
 	end_bg.visible = false
 	if pause_box:
 		pause_box.visible = false
+
+
+## 胜利收尾：屏幕中上方大字「XX 已破 / 论武胜」；几秒后下方出「结算」按钮
+var _ep_layer: Control = null
+var _ep_hint: Button = null
+
+
+func show_epilogue(title: String) -> void:
+	hide_epilogue()
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ep_layer = root
+	add_child(root)
+	var big := _label(title, 72, Color("#ffe89c"))
+	big.add_theme_font_override("font", Data.font_bold if Data.font_bold != null else ThemeDB.fallback_font)
+	big.add_theme_color_override("font_outline_color", Color("#5c160e"))
+	big.add_theme_constant_override("outline_size", 12)
+	big.position = Vector2(0, 150)
+	big.size = Vector2(1280, 100)
+	big.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(big)
+	big.modulate.a = 0.0
+	big.create_tween().tween_property(big, "modulate:a", 1.0, 0.5)
+	_ep_hint = _button("点击 结算" if touch_mode else "按 确认 / 点击 结算", Vector2(300, 50), 21)
+	_ep_hint.position = Vector2(490, 590)
+	_ep_hint.visible = false
+	_ep_hint.pressed.connect(func() -> void: epilogue_skip_requested.emit())
+	root.add_child(_ep_hint)
+
+
+func show_epilogue_hint() -> void:
+	if _ep_hint != null and is_instance_valid(_ep_hint):
+		_ep_hint.visible = true
+
+
+func hide_epilogue() -> void:
+	if _ep_layer != null and is_instance_valid(_ep_layer):
+		_ep_layer.queue_free()
+	_ep_layer = null
+	_ep_hint = null
 
 
 func show_choices(choices: Array, title: String, rerolls: int = -1) -> void:
