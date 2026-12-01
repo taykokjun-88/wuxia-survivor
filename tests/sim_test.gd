@@ -4601,7 +4601,7 @@ func _spear_test() -> void:
 	_check(absf(wm.p("cooldown") - 13.0) < 1e-6, "无名枪法：基础冷却 13 秒，招式强化不能缩短（%.2f）" % wm.p("cooldown"))
 	var old_cdr: float = w3.stats.get("cd_reduce", 0.0)
 	w3.stats["cd_reduce"] = 5.0
-	_check(absf(wm.final_cd() - 13.0) < 1e-6, "无名枪法：全局冷却缩减也不生效，固定 13 秒（%.2f）" % wm.final_cd())
+	_check(absf(wm.final_cd() - 10.0) < 1e-6, "无名枪法：全局冷却缩减叠满也最短 10 秒（%.2f）" % wm.final_cd())
 	w3.stats["cd_reduce"] = old_cdr
 	var dirs := wm.available_dirs()
 	_check(not dirs.has("damage") and not dirs.has("range") and not dirs.has("targets") and dirs.has("crit") and dirs.has("crit_dmg") and dirs.has("hits") and dirs.has("pierce_def") and not dirs.has("stun") and dirs.has("vuln"), "无名枪法：强化方向 = 连击 / 暴击 / 暴击伤害 / 贯穿 / 破绽（%s）" % str(dirs))
