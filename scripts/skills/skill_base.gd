@@ -84,7 +84,7 @@ func cd_floor() -> float:
 
 ## 出手后的最终冷却：招式自身缩减（p 里）× 全局缩减（cd_mult），再套下限。所有招式都走这里
 func final_cd() -> float:
-	if bool(def.get("fixed_cd", false)):              # 无名枪法：招式强化不能缩短；全局缩减可以，但最短 wuming_cd_min 秒（老板定 10 秒）
+	if bool(def.get("fixed_cd", false)):              # 无名枪法：招式强化不能缩短；全局缩减可以，但最短 wuming_cd_min 秒（老板定 7 秒）
 		return maxf(p("cooldown") * w.cd_mult(), Data.T("wuming_cd_min"))
 	return maxf(p("cooldown") * w.cd_mult(), cd_floor())
 
