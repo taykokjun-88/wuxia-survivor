@@ -49,6 +49,7 @@ func _ready() -> void:
 		_absorb_test()
 		_starter_trait_test()
 		_cd_sweep_test()
+		_cooldown_rule_test()
 		_difficulty_test()
 		_difficulty_reward_test()
 		_sword_test()
@@ -141,6 +142,8 @@ func _ready() -> void:
 		_shake_test()
 	if only == "cutin":
 		await _ult_cutin_test()
+	if only == "cooldown":
+		_cooldown_rule_test()
 	print("\nRESULT: %s" % ("FAIL (%d)" % failures if failures > 0 else "OK"))
 	get_tree().quit(1 if failures > 0 else 0)
 
@@ -1487,7 +1490,7 @@ func _dugu_test() -> void:
 ## T037：九变「剑心破劫」双门槛、真形态剑气斩不击退、攻速下限
 func _dugu_gate_test() -> void:
 	print("\n=== 无迹九变剑：剑心破劫 / 不击退 / 攻速下限 ===")
-	_check(int(Data.T("shi_chest_gain")) == 1 and is_equal_approx(Data.T("dugu_true_cd_min"), 0.45) and is_zero_approx(Data.T("dugu_true_knock")), "秘籍 +1 层 / 攻速下限 0.45 秒 / 剑气斩击退 0")
+	_check(int(Data.T("shi_chest_gain")) == 1 and is_equal_approx(Data.T("dugu_true_cd_min"), 0.30) and is_zero_approx(Data.T("dugu_true_knock")), "秘籍 +1 层 / 攻速下限 0.30 秒 / 剑气斩击退 0")
 	# 层数够了但没破劫：停在万法皆破
 	var w := _new_world(72, "dugu")
 	_check(is_equal_approx(w.dugu_gate_time(), 525.0), "黑风寨破劫兜底 = 末名小 Boss 8:00 + 45 秒（%.0f）" % w.dugu_gate_time())
@@ -1545,11 +1548,70 @@ func _dugu_gate_test() -> void:
 	dk._pulse("分锋变", 1.0)
 	_check(foe.hp < foe.max_hp and foe.knock.is_zero_approx(), "真形态剑气斩命中但不击退（击退 %s）" % str(foe.knock))
 	dk.mods["cooldown"] = 0.9
+	wk.stats["cd_reduce"] = 5.0                      # 全局缩减也叠满
 	dk.cd = 0.0
 	dk.tick(DT)
-	_check(is_equal_approx(dk.cd, Data.T("dugu_true_cd_min")), "攻速下限：冷却叠满后出手间隔仍为 0.45 秒（%.3f）" % dk.cd)
+	_check(is_equal_approx(dk.cd, dk.true_cd_floor()) and dk.cd >= Data.T("dugu_true_cd_min") - 1e-6, "攻速下限：冷却叠满后出手间隔停在真形态下限（%.3f）" % dk.cd)
+	_check(is_equal_approx(dk.true_cd_floor(), 0.30), "真形态下限 0.30 秒，不受 0.35 秒绝对下限约束（%.3f）" % dk.true_cd_floor())
 	_free_world(wk)
 	print("  剑心破劫 / 不击退 / 攻速下限  OK")
+
+
+## T042：全招式基础冷却 ×1.3，缩减合计最多 50%，且不低于 0.35 秒（九变真形态单独 0.30 秒）
+func _cooldown_rule_test() -> void:
+	print("\n=== 招式冷却：基础 ×1.3 / 缩减上限 / 绝对下限 ===")
+	_check(is_equal_approx(Data.T("cd_base_mult"), 1.3) and is_equal_approx(Data.T("cd_reduce_cap"), 0.5) and is_equal_approx(Data.T("cd_abs_min"), 0.35), "冷却参数：×1.3 / 上限 50% / 下限 0.35 秒")
+	for id in Data.skills:
+		var w := _new_world(140)
+		w.skills.clear()
+		w.add_skill(id)
+		var sk: SkillBase = w.skills[id]
+		var base := float(Data.skills[id]["cooldown"]) * 1.3
+		var lo := maxf(base * 0.5, 0.35)
+		# 没有任何缩减
+		for k in ["cd_reduce", "speed_cd", "ji_sword"]:
+			w.stats[k] = 0.0
+		sk.mods["cooldown"] = 0.0
+		_check(is_equal_approx(sk.final_cd(), base), "%s：无缩减时冷却 = 基础 ×1.3（%.3f / %.3f）" % [id, sk.final_cd(), base])
+		# 全局、招式自身、专属强化（低血减半）全部叠满
+		w.stats["cd_reduce"] = 5.0
+		w.stats["ji_sword"] = 1.0
+		sk.mods["cooldown"] = 0.9
+		w.enhance_id = id
+		w.enhance_level = 3
+		w.hp = w.st("max_hp") * 0.1
+		_check(is_equal_approx(sk.final_cd(), lo), "%s：缩减叠满时停在下限（%.3f / %.3f）" % [id, sk.final_cd(), lo])
+		_free_world(w)
+	# 出手后「缩短剩余冷却」的效果减不过下限
+	var ws := _new_world(141, "yangjia_spear")
+	var y: SkillBase = ws.skills["yangjia_spear"]
+	y.start_cd(2.0, 1.0)
+	y.shorten_cd(0.1)
+	_check(is_equal_approx(y.cd, 1.0), "缩短剩余冷却：停在下限（%.3f）" % y.cd)
+	y.start_cd(1.0, 1.0)
+	ws.huima_t = 10.0
+	for i in 50:
+		y.tick(DT)
+	_check(y.cd > 0.1, "回马连环：冷却已在下限时不再加速（剩 %.3f）" % y.cd)
+	y.start_cd(2.0, 1.0)
+	for i in 30:
+		y.tick(DT)
+	_check(absf(y.cd - 1.0) < 0.01, "回马连环：下限之上照常快一倍（剩 %.3f）" % y.cd)
+	y.reset_cd()
+	_check(y.cd == 0.0 and y.cd_hold == 0.0, "重置类效果直接清零")
+	_free_world(ws)
+	# 九变真形态
+	var wd := _new_world(142, "dugu")
+	var dg: SwordSkills.Dugu = wd.skills["dugu"]
+	for k in ["cd_reduce", "speed_cd", "ji_sword"]:
+		wd.stats[k] = 0.0
+	dg.mods["cooldown"] = 0.0
+	_check(is_equal_approx(dg.true_cd(), 0.95 * 1.3), "真形态：无缩减时出手间隔 = 0.95 ×1.3（%.3f）" % dg.true_cd())
+	wd.stats["cd_reduce"] = 5.0
+	dg.mods["cooldown"] = 0.9
+	_check(is_equal_approx(dg.true_cd(), 0.30), "真形态：缩减叠满停在 0.30 秒（%.3f）" % dg.true_cd())
+	_free_world(wd)
+	print("  ×1.3 / 下限 / 缩短与重置 / 真形态  OK")
 
 
 func _check(cond: bool, msg: String) -> void:
@@ -3635,7 +3697,7 @@ func _talent_skill_test() -> void:
 	w3.skills.clear()
 	Build.apply_to(w3, {}, {"fl_g_1": 3, "fl_g_2": 3, "fl_c_1": 2}, {}, "fist")
 	w3.add_skill("eight_waste")
-	var cd_base := float(Data.skills["eight_waste"]["cooldown"])
+	var cd_base := float(Data.skills["eight_waste"]["cooldown"]) * Data.T("cd_base_mult")
 	_check(absf((w3.skills["eight_waste"] as SkillBase).p("cooldown") - cd_base * 0.8) < 1e-6, "四野回响 2 级：冷却 −20%")
 	_free_world(w3)
 	print("  初始 1 个掌印 / 天赋加弹数 / 升级加弹数 / 八荒 8 个 · 长冷却 / 贯穿与冷却天赋  OK")
@@ -3957,7 +4019,7 @@ func _neili_test() -> void:
 		_populate(w2, 40)
 		w2.neili = w2.st("max_neili")
 		var before := w2.empower_count
-		for i in int(maxf(12.0, float(Data.skills[id]["cooldown"]) * 2.5 + 4.0) / DT):      # 冷却长的招式要给足出手次数
+		for i in int(maxf(12.0, float(Data.skills[id]["cooldown"]) * Data.T("cd_base_mult") * 2.5 + 4.0) / DT):      # 冷却长的招式要给足出手次数
 			TestBot.drive(w2, 75.0 if sk.tags().has("近战") else 240.0)
 			w2.step(DT)
 			if id == "taiji" and i % 90 == 0:
@@ -4528,7 +4590,7 @@ func _spear_test() -> void:
 	wm.casts = 25
 	_check(wm.lvl() == 3 and absf(wm.p("damage") - base_dmg * 1.4) < 0.5, "无名枪法：每 10 下升一级，每级 +20%%（Lv3 = ×1.4）")
 	wm.add_upgrade("cooldown", 3)
-	_check(absf(wm.p("cooldown") - 10.0) < 1e-6, "无名枪法：冷却固定 10 秒，不能缩短")
+	_check(absf(wm.p("cooldown") - 13.0) < 1e-6, "无名枪法：基础冷却 13 秒，招式强化不能缩短（%.2f）" % wm.p("cooldown"))
 	var dirs := wm.available_dirs()
 	_check(not dirs.has("damage") and not dirs.has("range") and not dirs.has("targets") and dirs.has("crit") and dirs.has("crit_dmg") and dirs.has("hits") and dirs.has("pierce_def") and not dirs.has("stun") and dirs.has("vuln"), "无名枪法：强化方向 = 连击 / 暴击 / 暴击伤害 / 贯穿 / 破绽（%s）" % str(dirs))
 	_check(absf(wm.ignore_def() - 0.5) < 1e-9, "无名枪法：无视 50%% 防御")

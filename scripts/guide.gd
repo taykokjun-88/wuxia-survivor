@@ -318,7 +318,7 @@ static func skill_text(id: String) -> String:
 	if d.has("damage"):
 		facts.append("基础伤害 %d" % int(Data.lv(d, "damage", 1)))
 	if d.has("cooldown"):
-		facts.append("冷却 %.1f 秒" % Data.lv(d, "cooldown", 1))
+		facts.append("冷却 %.1f 秒" % (Data.lv(d, "cooldown", 1) * Data.T("cd_base_mult")))
 	if d.has("count"):
 		facts.append("%s %d" % ["数量", int(Data.lv(d, "count", 1))])
 	if d.has("pierce") and float(Data.lv(d, "pierce", 1)) > 1.0:

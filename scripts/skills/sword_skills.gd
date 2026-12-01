@@ -344,7 +344,7 @@ class Dugu extends SkillBase:
 			wb_cd = Data.T("dugu_wb_gap")
 			wb_count += 1
 			w.add_neili(Data.T("dugu_wb_neili") + w.st("dugu_wb"))
-			cd = maxf(0.0, cd * (1.0 - Data.T("dugu_wb_cut") - 0.05 * w.st("dugu_wb")))
+			shorten_cd(maxf(0.0, cd * (1.0 - Data.T("dugu_wb_cut") - 0.05 * w.st("dugu_wb"))))
 			w.add_fx("text", w.player_pos + Vector2(0, -44), 0.6, {"text": "破兵微步", "size": 16, "color": Color("#bfe8ff")})
 			var pb := int(w.st("t_pobing"))                      # 破兵微步·强：2 秒移速 + 命中的敌人易伤
 			if pb > 0:
@@ -356,6 +356,16 @@ class Dugu extends SkillBase:
 	func _cut_in(center: Vector2, radius: float) -> void:
 		if w.dugu_can_cut():
 			w.cut_hostile_projs(center, radius)
+
+	## 真形态的冷却下限：自己单独一套（dugu_true_cd_reduce_cap / dugu_true_cd_min），不套 cd_abs_min
+	func true_cd_floor() -> float:
+		var base := Data.T("dugu_true_cd") * Data.T("cd_base_mult")
+		return maxf(base * (1.0 - Data.T("dugu_true_cd_reduce_cap")), Data.T("dugu_true_cd_min"))
+
+	## 真形态出手后的最终冷却
+	func true_cd() -> float:
+		var base := Data.T("dugu_true_cd") * Data.T("cd_base_mult")
+		return maxf(base * w.cd_mult() * maxf(0.35, 1.0 - float(mods["cooldown"])), true_cd_floor())
 
 	func tick(dt: float) -> void:
 		refresh()
@@ -375,11 +385,11 @@ class Dugu extends SkillBase:
 					combo_t = 0.09
 					_pulse(_shi_label(), 1.0)
 				return
+			cd_hold = maxf(0.0, cd_hold - dt)
 			cd -= dt
 			if cd <= 0.0:
 				if _begin_true():
-					cd = maxf(Data.T("dugu_true_cd_min"), Data.T("dugu_true_cd") * w.cd_mult() * maxf(0.35, 1.0 - float(mods["cooldown"])))    # 攻速下限：冷却叠再多也不低于 dugu_true_cd_min
-					cd_total = cd
+					start_cd(true_cd(), true_cd_floor())
 				else:
 					cd = 0.1
 					cd_total = 0.0

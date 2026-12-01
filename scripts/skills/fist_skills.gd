@@ -371,7 +371,7 @@ class Taiji extends SkillBase:
 		if emp:
 			w.pay_empower(empower_cost())
 		else:
-			guard_cd = p("cooldown") * w.cd_mult()
+			guard_cd = final_cd()
 			guard_total = guard_cd
 		var absorbed := amount * minf(0.9, p("absorb") + 0.05 * w.st("t_xieli"))      # 卸力归元：化解比例 +5%/级
 		var r := p("radius") * (ev(1.5, 1.7, 1.9) if enhanced() else 1.0)

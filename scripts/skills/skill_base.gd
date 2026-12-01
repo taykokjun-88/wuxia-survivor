@@ -14,6 +14,7 @@ var def: Dictionary = {}
 var level := 1                   # = 1 + 已升级次数
 var cd := 0.3
 var cd_total := 0.0              # 本次冷却的总时长（HUD 的冷却转圈用；0 = 没有在冷却）
+var cd_hold := 0.0               # 本次出手后至少还要等多久（冷却下限的剩余时间）：「缩短剩余冷却」的效果减不过它
 var w: GameWorld
 var upgrades: Array[Dictionary] = []   # [{dir, tier}]
 var mods: Dictionary = {
@@ -58,7 +59,8 @@ func p(key: String) -> float:
 		if echoing:
 			v *= ECHO_MULT
 	elif key == "cooldown":
-		if not bool(def.get("fixed_cd", false)):          # 无名枪法：冷却固定，不能缩短
+		v *= Data.T("cd_base_mult")                       # 全部招式的基础冷却统一在这里乘
+		if not bool(def.get("fixed_cd", false)):          # 无名枪法：招式自身的强化不能缩短冷却
 			v *= maxf(0.35, 1.0 - float(mods["cooldown"]))
 	var m: Dictionary = def["map"]
 	if (m["range"] as Array).has(key):
@@ -68,6 +70,40 @@ func p(key: String) -> float:
 	if str(m["targets"]) == key:
 		v += float(mods["targets"])
 	return v
+
+
+## 基础冷却（已含全局 ×cd_base_mult，不含任何缩减）
+func base_cd() -> float:
+	return Data.lv(def, "cooldown", 1) * Data.T("cd_base_mult")
+
+
+## 冷却下限：缩减合计最多 cd_reduce_cap，且不低于 cd_abs_min 秒
+func cd_floor() -> float:
+	return maxf(base_cd() * (1.0 - Data.T("cd_reduce_cap")), Data.T("cd_abs_min"))
+
+
+## 出手后的最终冷却：招式自身缩减（p 里）× 全局缩减（cd_mult），再套下限。所有招式都走这里
+func final_cd() -> float:
+	return maxf(p("cooldown") * w.cd_mult(), cd_floor())
+
+
+## 进入冷却：time = 本次冷却时长，floor_t = 本次冷却的下限
+func start_cd(time: float, floor_t: float) -> void:
+	cd = time
+	cd_total = time
+	cd_hold = floor_t
+
+
+## 把剩余冷却缩短到 target（破兵微步、金刚震地、气海翻涌等），但不能快过冷却下限
+func shorten_cd(target: float) -> void:
+	cd = maxf(target, minf(cd, cd_hold))
+
+
+## 直接重置冷却（无名之名、九变归一这类「重置」效果，不受下限约束）
+func reset_cd() -> void:
+	cd = 0.0
+	cd_total = 0.0
+	cd_hold = 0.0
 
 
 ## 催动消耗的内力（运功升级可降低，最多 −70%）
@@ -190,7 +226,10 @@ func tick(dt: float) -> void:
 			echoing = true
 			fire()
 			echoing = false
-	cd -= dt * (2.0 if (w.huima_t > 0.0 and id == "yangjia_spear") else 1.0)       # 回马连环·极：游龙突后杨家枪法冷却 −50%
+	cd_hold = maxf(0.0, cd_hold - dt)
+	cd -= dt
+	if w.huima_t > 0.0 and id == "yangjia_spear":      # 回马连环·极：游龙突后杨家枪法冷却走得快一倍（不快过冷却下限）
+		shorten_cd(cd - dt)
 	if cd <= 0.0:
 		empowered = w.can_empower(empower_cost())
 		var yuan: bool = w.yuanman_ready and str(def.get("school", "")) == "fist"     # 天赋「盈而圆满」：这一次出手免费催动 + 必暴击
@@ -205,8 +244,7 @@ func tick(dt: float) -> void:
 				w.force_crit_t = 0.3
 			elif empowered:
 				w.pay_empower(empower_cost())
-			cd = p("cooldown") * w.cd_mult()
-			cd_total = cd
+			start_cd(final_cd(), cd_floor())
 			_after_fire()
 			w.fist_after_cast(self)
 			if bd:
