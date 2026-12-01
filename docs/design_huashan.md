@@ -30,7 +30,7 @@
 
 ## 三、需要的美术清单（先写成给 Gemini 的提示词，等你确认设计后出）
 - 关卡：横幅 1、地面瓦片 4（无缝）、物件约 14、4 位宗师 + 神秘武者立绘各 1（详见 `docs/redraw/redraw_23_huashan.md`）。
-- 宗师设定定稿与招式改名方案：见 [`docs/stage6_huashan_masters.md`](stage6_huashan_masters.md)（已给出「朔风卷沙刀」「千钧定海棍」的主选与备选改名方案，待老板拍板）。
+- 宗师设定定稿与招式定名：见 [`docs/stage6_huashan_masters.md`](stage6_huashan_masters.md)（老板 2026-11-30 已拍板定稿：西 · 厉寒沙「铁索裂沙刀」、中 · 沈千钧「镇岳玄铁棍」，全仓已同步落地）。
 - 宗师立绘与行走精灵提示词：见 [`docs/stage6_huashan_art_prompts.md`](stage6_huashan_art_prompts.md)（可直接交美术开工）。
 - 音乐：`assets/bgm/huashan.ogg` 已就位。
 
