@@ -26,5 +26,105 @@
   "file": "wall.png",
   "w": 256,
   "h": 232
+ },
+ "ym_wall_h": {
+  "file": "ym_wall_h.png",
+  "w": 128,
+  "h": 96,
+  "block": true,
+  "bw": 64,
+  "bh": 24
+ },
+ "ym_wall_v": {
+  "file": "ym_wall_v.png",
+  "w": 64,
+  "h": 128,
+  "block": true,
+  "bw": 22,
+  "bh": 126
+ },
+ "ym_wall_corner": {
+  "file": "ym_wall_corner.png",
+  "w": 96,
+  "h": 96,
+  "block": true,
+  "bw": 42,
+  "bh": 28
+ },
+ "ym_chevaux_h": {
+  "file": "ym_chevaux_h.png",
+  "w": 128,
+  "h": 80,
+  "block": true,
+  "bw": 62,
+  "bh": 28
+ },
+ "ym_gate_tower": {
+  "file": "ym_gate_tower.png",
+  "w": 256,
+  "h": 192,
+  "block": true,
+  "bw": 110,
+  "bh": 42
+ },
+ "ym_beacon_tower": {
+  "file": "ym_beacon_tower.png",
+  "w": 96,
+  "h": 160,
+  "block": true,
+  "bw": 42,
+  "bh": 34
+ },
+ "ym_liao_tent": {
+  "file": "ym_liao_tent.png",
+  "w": 160,
+  "h": 128,
+  "block": true,
+  "bw": 68,
+  "bh": 36
+ },
+ "ym_siege_tower": {
+  "file": "ym_siege_tower.png",
+  "w": 128,
+  "h": 160,
+  "block": true,
+  "bw": 54,
+  "bh": 36
+ },
+ "ym_catapult": {
+  "file": "ym_catapult.png",
+  "w": 128,
+  "h": 128,
+  "block": true,
+  "bw": 54,
+  "bh": 34
+ },
+ "ym_snow_cliff": {
+  "file": "ym_snow_cliff.png",
+  "w": 128,
+  "h": 128,
+  "block": true,
+  "bw": 56,
+  "bh": 34
+ },
+ "ym_snow_cliff_b": {
+  "file": "ym_snow_cliff_b.png",
+  "w": 128,
+  "h": 128,
+  "block": true,
+  "bw": 56,
+  "bh": 34
+ },
+ "ym_snow_pine": {
+  "file": "ym_snow_pine.png",
+  "w": 96,
+  "h": 128,
+  "block": false
+ },
+ "ym_snowdrift": {
+  "file": "ym_snowdrift.png",
+  "w": 96,
+  "h": 48,
+  "block": false
  }
 }

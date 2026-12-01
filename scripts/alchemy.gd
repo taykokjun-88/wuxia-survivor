@@ -154,14 +154,22 @@ static func roll_herb_drop(map_id: String, tier: String, rng: RandomNumberGenera
 		return {}
 	var common := str(pair[0])
 	var rare := str(pair[1])
+	var extra := str(pair[2]) if pair.size() >= 3 else ""
 	match tier:
 		"elite":
 			if rng.randf() < 0.35:
-				var hid := rare if rng.randf() < 0.25 else common
+				var r := rng.randf()
+				var hid := extra if (extra != "" and r < 0.15) else (rare if r < 0.35 else common)
 				return {hid: 1}
 			return {}
 		"mini":
-			return {common: 1, rare: 1}
+			var out_m := {common: 1, rare: 1}
+			if extra != "" and rng.randf() < 0.5:
+				out_m[extra] = 1
+			return out_m
 		"boss":
-			return {common: 2, rare: 2}
+			var out_b := {common: 2, rare: 2}
+			if extra != "":
+				out_b[extra] = 1
+			return out_b
 	return {}

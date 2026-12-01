@@ -31,7 +31,7 @@ const LIST: Array = [
 	},
 	{
 		"id": "first_harmony", "title": "招心合璧", "cat": "武学",
-		"desc": "在实战中触发任意一次「招式 + 心法」合璧共鸣",
+		"desc": "在实战中触发任意一次「双心法合璧」共鸣",
 		"silver": 200, "herbs": {"jinchuang": 3},
 	},
 	{

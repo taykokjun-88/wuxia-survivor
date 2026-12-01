@@ -145,6 +145,7 @@ var panlong_blocks := 0
 var spear_last_pos := Vector2.ZERO
 var hidden_seen := false           # 隐藏武功卡是否已经出现过
 var block_count := 0
+var _icd_block_heal := -9.0        # 金钟罩格挡回血 1.0s 内置冷却
 var meta_alloc: Dictionary = {}    # 局外属性点（福缘 / 身法影响隐藏武功出现几率）
 var _spear_ctx := false            # 枪影追击中：不再累计连击
 var _spear_aura_t := 0.0
@@ -594,6 +595,7 @@ func start_run(p_starter: String = "chain_fist", p_qinggong: String = "tashue", 
 	spear_last_pos = player_pos
 	hidden_seen = false
 	block_count = 0
+	_icd_block_heal = -9.0
 	_spear_ctx = false
 	_spear_aura_t = 0.0
 	dash_end_t = -99.0
@@ -2953,8 +2955,8 @@ func hit_enemy(e: Enemy, base: float, tags: Array, knock_vec: Vector2, sid: Stri
 			apply_bleed(e, 1, amount)
 		else:
 			apply_bleed(e, int(Data.T("blade_break_stacks")), amount)
-	if school_id == "blade" and sk != null and st("t_xuewu") > 0.0 and hp < st("max_hp") * 0.5 and not e.is_prop:     # 血雾：气血 <50% 时额外叠 1 层撕裂
-		apply_bleed(e, 1, amount)
+	if school_id == "blade" and sk != null and st("t_xuewu") > 0.0 and hp < st("max_hp") * 0.5 and not e.is_prop:     # 血雾：气血 <50% 时额外叠 1/2 层撕裂
+		apply_bleed(e, int(st("t_xuewu")), amount)
 	if e.defense > 0.0:
 		var dfn := e.defense * (1.0 - e.def_down if e.def_down_t > 0.0 else 1.0)
 		if e.bleed_stacks > 0:                          # 撕裂：每层降低目标防御
@@ -3957,6 +3959,9 @@ func block_chance() -> float:
 ## 成功格挡：挥棍划半个圈、稍微震退近身的敌人；棍势 +10；盘龙守势中龙影反击
 func _on_block() -> void:
 	block_count += 1
+	if st("block_heal") > 0.0 and time - _icd_block_heal >= 1.0:
+		_icd_block_heal = time
+		hp = minf(st("max_hp"), hp + st("block_heal") * heal_mult())
 	if u_any and st("u_spear_2") > 0.0:
 		u_guard_buff_t = 3.0                                   # 守魂
 	if school_id != "spear":
