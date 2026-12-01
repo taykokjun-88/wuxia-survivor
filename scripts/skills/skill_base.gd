@@ -84,6 +84,8 @@ func cd_floor() -> float:
 
 ## 出手后的最终冷却：招式自身缩减（p 里）× 全局缩减（cd_mult），再套下限。所有招式都走这里
 func final_cd() -> float:
+	if bool(def.get("fixed_cd", false)):              # 无名枪法：冷却固定，任何缩减都不生效（制作人定）
+		return p("cooldown")
 	return maxf(p("cooldown") * w.cd_mult(), cd_floor())
 
 
