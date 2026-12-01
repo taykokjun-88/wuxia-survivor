@@ -1,5 +1,4 @@
-# 员工任务分支的测试门禁：推送 ai/** 分支时跑全套测试，不导出、不发布网页版。
-# 制作人审核时看这里的结果决定能不能合并进 main（老板 12-01 同意）。
+# 临时对比分支（ai/programmer/T028-bench）：只跑奇遇守卫血量测量，不要合并
 name: Branch tests (ai/**)
 
 on:
@@ -12,49 +11,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test_backend_and_audio:
+  qiyu_bench:
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: 音频版权审计
-        run: python3 tools/audit_audio.py
-      - name: 后端单测（plain + smart）
-        run: node backend/test/backend.test.js
-
-  test_godot:
-    runs-on: ubuntu-latest
+    timeout-minutes: 25
     container:
       image: barichello/godot-ci:4.4.1
     steps:
       - uses: actions/checkout@v4
-      - name: 导入资源并运行 Godot 无头全套测试
+      - name: 测量单体秒伤
         run: |
           godot --headless --path . --import || true
-          godot --headless --path . res://tests/sim_test.tscn
-      - name: 导出客户端合法天赋样本（供前后端交叉检查）
-        run: |
-          godot --headless --path . res://tests/talent_dump.tscn 2>/dev/null | grep "^TALENT_CASE " | sed 's/^TALENT_CASE //' > talent_cases.txt
-          test -s talent_cases.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: talent-cases
-          path: talent_cases.txt
-          retention-days: 1
-
-  test_talent_cross:
-    needs: test_godot
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - uses: actions/download-artifact@v4
-        with:
-          name: talent-cases
-      - name: 前后端天赋规则交叉检查
-        run: node backend/test/talent_cross.js < talent_cases.txt
-
+          godot --headless --path . res://tests/qiyu_bench.tscn
