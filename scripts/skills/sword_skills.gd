@@ -293,10 +293,8 @@ class Dugu extends SkillBase:
 	var wb_hits: Dictionary = {}     # 破兵微步：本次出手已命中的敌人
 	var wb_cd := 0.0
 	var wb_count := 0                # 统计：破兵微步触发次数（测试用）
-	var combo_left := 0
-	var combo_t := 0.0
-	var combo_idx := 0
-	var combo_total := 0
+	var combo_total := 0             # 真形态本次出手的连击段数（1 / 2 / 4 / 9，复剑再 +1）= 斩击线条的道数
+	var combo_mult := 1.0            # 真形态本次出手的伤害倍率（只出一剑，连击体现在倍率上）
 	var sb_left := 0                 # 剑破天下：剩余闪现次数
 	var sb_t := 0.0
 	var sb_idx := 0
@@ -377,14 +375,6 @@ class Dugu extends SkillBase:
 				if sb_t <= 0.0:
 					_sb_step()
 				return
-			if combo_left > 0:                  # 连击：近身范围斩连续出手
-				combo_t -= dt
-				if combo_t <= 0.0:
-					combo_left -= 1
-					combo_idx += 1
-					combo_t = 0.09
-					_pulse(_shi_label(), 1.0)
-				return
 			cd_hold = maxf(0.0, cd_hold - dt)
 			cd -= dt
 			if cd <= 0.0:
@@ -456,8 +446,59 @@ class Dugu extends SkillBase:
 
 	# ---------------- 真·无迹九变剑 ----------------
 
+	## 真形态一剑能伸到多远。「范围」加成不加距离，只加扇形角度（见 true_arc）
 	func pulse_radius() -> float:
-		return (Data.T("dugu_pulse_radius") + 6.0 * L("po_dao")) * (1.0 + float(mods["range"])) * (1.0 + 0.03 * L("po_qiang"))
+		return (Data.T("dugu_pulse_radius") + 6.0 * L("po_dao")) * (1.0 + 0.03 * L("po_qiang"))
+
+	## 真形态的扇形角度（弧度）：没有范围加成 = 0（单体）；加成到上限 = dugu_true_arc_deg 度
+	## 范围上限暂时写死在 dugu_true_range_cap（1.0 = +100%）；T043 的上限表定下来后以它为准
+	func true_arc() -> float:
+		return deg_to_rad(Data.T("dugu_true_arc_deg")) * clampf(float(mods["range"]) / Data.T("dugu_true_range_cap"), 0.0, 1.0)
+
+	## 连击段数对应的伤害倍率（只写在 game_data.json 的 dugu_combo_mult）；单击 = 1
+	func combo_dmg_mult(hits: int) -> float:
+		return float((Data.tuning["dugu_combo_mult"] as Dictionary).get(str(hits), 1.0))
+
+	## 真形态要打的那一名：面向前方扇区里最近的；前方没有就取够得着的任意方向最近的（出剑时转向它）
+	func _true_target(reach: float) -> Enemy:
+		var half := deg_to_rad(Data.T("dugu_true_arc_deg")) * 0.5
+		var front: Enemy = null
+		var near: Enemy = null
+		var front_d := INF
+		var near_d := INF
+		for e in w._query(w.player_pos, reach + 30.0):
+			if not e.alive or e.is_prop:
+				continue
+			var to := e.pos - w.player_pos
+			var d := to.length()
+			if d >= reach + e.radius:
+				continue
+			if d < near_d:
+				near_d = d
+				near = e
+			if d < front_d and absf(w.facing.angle_to(to)) <= half:
+				front_d = d
+				front = e
+		return front if front != null else near
+
+	## 本次出手打到的敌人：主目标一定在内；有扇形角度时再加上扇形里的其他敌人
+	func _true_hits(t: Enemy, aim: Vector2, arc: float, reach: float) -> Array[Enemy]:
+		var out: Array[Enemy] = [t]
+		if arc <= 0.0:
+			return out
+		for e in w._query(w.player_pos, reach + 30.0):
+			if e != t and e.alive and e.pos.distance_to(w.player_pos) < reach + e.radius and absf(aim.angle_to(e.pos - w.player_pos)) <= arc * 0.5:
+				out.append(e)
+		return out
+
+	## 连击的斩击线条：几段连击就在目标身上交叉画几道（二连 2 道、四连 4 道、九连 9 道）
+	func _slash_lines(at: Vector2, count: int, aim_angle: float, body_radius: float, color: Color) -> void:
+		var half_len := body_radius + 46.0
+		for k in count:
+			var shift := float(k) - float(count - 1) * 0.5
+			var dir := Vector2.from_angle(aim_angle + PI * 0.5 + shift * PI / float(count))
+			var mid := at + Vector2.from_angle(aim_angle) * shift * 4.0
+			w.add_fx("ray", mid - dir * half_len, 0.28 + 0.015 * k, {"to": mid + dir * half_len, "width": 9.0, "color": color, "cut": true, "keep": true})
 
 	## 觉醒 / 真气爆发时触发：「真·无迹九变剑·剑破天下」——连续闪现九次，每一次是一个「式」
 	func start_sword_break(delay: float = 0.0, mult: float = 1.0) -> void:
@@ -466,22 +507,51 @@ class Dugu extends SkillBase:
 		sb_t = delay
 		sb_mult = mult
 		sb_seen.clear()
-		combo_left = 0
 		w.sword_break_count += 1
 		w.invuln = maxf(w.invuln, delay + 1.4)
 		w.add_fx("text", w.player_pos + Vector2(0, -96), 1.6, {"text": "真·无迹九变剑 · 剑破天下", "size": 30, "color": GameWorld.VERMILION})
 		w.shake = maxf(w.shake, 6.0)
 
+	## 剑破天下的目标等级：大 Boss 3 > 小 Boss 2 > 精英 1 > 普通怪 0
+	func _sb_rank(e: Enemy) -> int:
+		if e.is_boss:
+			return 3 if e.is_final else 2
+		return 1 if e.is_elite else 0
+
+	## 画面里等级最高的敌人，同级取离自己最近的。首领和精英活着就一直打它；普通怪本轮打过的先跳过
+	func _sb_pick() -> Enemy:
+		var best: Enemy = null
+		var best_rank := -1
+		var best_d := INF
+		for e in w.enemies:
+			if not e.alive or e.is_prop or not w._vis(e.pos, 0.0):
+				continue
+			var rank := _sb_rank(e)
+			if rank == 0 and sb_seen.has(e.uid):
+				continue
+			var d := w.player_pos.distance_squared_to(e.pos)
+			if rank > best_rank or (rank == best_rank and d < best_d):
+				best = e
+				best_rank = rank
+				best_d = d
+		return best
+
 	func _sb_step() -> void:
-		var t := w._nearest_on_screen(w.player_pos, sb_seen)
+		var t := _sb_pick()
 		if t == null:
-			sb_seen.clear()                     # 九个都打过了一轮（敌人少）：再从头找
-			t = w._nearest_on_screen(w.player_pos, {})
+			sb_seen.clear()                     # 普通怪都打过了一轮（敌人少）：再从头找
+			t = _sb_pick()
 		if t == null:
 			sb_left = 0                         # 画面里没有敌人了
 			return
 		sb_seen[t.uid] = true
-		_flash_strike(t, TRUE_NAMES[sb_idx], 1.6 * sb_mult)
+		var finisher := sb_left == 1            # 最后一击必定是九连击
+		var mult := 1.6 * sb_mult * (combo_dmg_mult(9) if finisher else 1.0)
+		_flash_strike(t, TRUE_NAMES[sb_idx], mult, 9 if finisher else 1)
+		if finisher:
+			w.add_fx("text", w.player_pos + Vector2(0, -120), 1.4, {"text": "九变归一·九连击", "size": 58, "color": Color("#ff2d55")})
+			w.add_shake(8.5)
+			w.trigger_hitstop(0.030)
 		sb_idx += 1
 		sb_left -= 1
 		sb_strikes += 1
@@ -489,8 +559,8 @@ class Dugu extends SkillBase:
 		if sb_left == 0:
 			w.play_anim("finish", 0.45)
 
-	## 一次闪现刺击：闪到敌人身旁，必破绽、必暴击，各式同时生效
-	func _flash_strike(t: Enemy, label: String, mult: float) -> void:
+	## 一次闪现刺击：闪到敌人身旁，必破绽、必暴击，各式同时生效；cuts = 目标身上画几道斩击线条
+	func _flash_strike(t: Enemy, label: String, mult: float, cuts: int = 1) -> void:
 		var dir := (t.pos - w.player_pos).normalized()
 		var from := w.player_pos
 		w.player_pos = t.pos - dir * (t.radius + 26.0)
@@ -509,6 +579,7 @@ class Dugu extends SkillBase:
 		var reach := 96.0 * (1.0 + 0.04 * L("po_qiang"))
 		_cut_in(w.player_pos, reach + 60.0)
 		w.fx_slash(w.player_pos, a, reach, 1.0, true)
+		_slash_lines(t.pos, cuts, a, t.radius, _shi_color(label))
 		var dmg := p("damage") * 2.4 * Data.T("dugu_true_mult") * mult
 		var vuln := Data.T("dugu_vuln3") * vuln_scale()
 		var first: Enemy = null
@@ -549,9 +620,10 @@ class Dugu extends SkillBase:
 			var sr := 50.0 + 4.0 * L("po_zhang")
 			w.area_hit_raw(first.pos, sr, dmg * (0.35 + 0.03 * L("po_zhang")), tags(), id, splash_knock, 0.0, false, true)
 
-	## 平时的真·无迹九变剑：近身范围群攻（一圈剑气斩）。必破绽、必暴击；攻速快、有几率 2 / 4 / 9 连击
+	## 平时的真·无迹九变剑：朝面前的敌人出一剑，没有范围加成时单体、有加成时扇形。必破绽、必暴击；
+	## 攻速快；有几率二 / 四 / 九连击（只出一剑，伤害乘倍率）
 	func _begin_true() -> bool:
-		if not w.any_enemy_within(w.player_pos, pulse_radius() + 20.0):
+		if _true_target(pulse_radius()) == null:
 			return false
 		# 连击从高到低依次判定：先判 9 连，没中再判 4 连，还没中再判 2 连；中了高的，低的就不会触发
 		# 各档几率只写在 game_data.json 的 dugu_combo9 / dugu_combo4 / dugu_combo2
@@ -564,16 +636,15 @@ class Dugu extends SkillBase:
 			combo_total = 2
 		else:
 			combo_total = 1
-		if int(w.st("t_fujian")) > 0 and w.rng.randf() < 0.08 * w.st("t_fujian"):        # 复剑：真形态多斩一轮
+		combo_mult = combo_dmg_mult(combo_total)
+		if int(w.st("t_fujian")) > 0 and w.rng.randf() < 0.08 * w.st("t_fujian"):        # 复剑：真形态本次倍率再 +1，斩击线条多一道
 			combo_total += 1
-		combo_idx = 0
-		combo_left = combo_total - 1
-		combo_t = 0.09
+			combo_mult += 1.0
 		wb_hits.clear()
 		w.dugu_combo_log.append(combo_total)
 		var first_label := _shi_label()
 		_combo_banner(first_label)
-		_pulse(first_label, 1.0)
+		_pulse(first_label, combo_mult)
 		return true
 
 	## 各「变」专属主题色
@@ -589,11 +660,10 @@ class Dugu extends SkillBase:
 			"化劲变": return Color("#38f0d0")
 			_: return Color("#ff3355")
 
-	## 连击醒目大字与连击光影爆发：XX变·二连击 / XX变·四连击 / 九变归一·九连击
+	## 连击醒目大字：XX变·二连击 / XX变·四连击 / 九变归一·九连击（斩击线条画在目标身上，见 _slash_lines）
 	func _combo_banner(shi_label: String) -> void:
 		if combo_total < 2:
 			return
-		var R := pulse_radius()
 		var sc := _shi_color(shi_label)
 		var txt := ""
 		var size := 34
@@ -604,125 +674,109 @@ class Dugu extends SkillBase:
 			col = Color("#ff2d55")
 			w.add_shake(8.5)
 			w.trigger_hitstop(0.030)
-			w.add_fx("ring", w.player_pos, 0.55, {"r0": 14.0, "r1": R * 1.75, "color": Color("#ff2d55")})
-			w.add_fx("ring", w.player_pos, 0.45, {"r0": 8.0, "r1": R * 1.30, "color": Color("#ffe066")})
-			for k in 9:
-				var an := TAU * float(k) / 9.0 + w.time
-				w.add_fx("ray", w.player_pos, 0.36, {"to": w.player_pos + Vector2.from_angle(an) * (R * 1.35), "width": 14.0, "color": Color("#ffe066") if k % 2 == 0 else Color("#ff3355")})
 		elif combo_total >= 4:
 			txt = "%s·四连击！" % shi_label
 			size = 44
 			col = sc.lerp(Color("#ff8c42"), 0.35)
 			w.add_shake(3.8)
-			w.add_fx("ring", w.player_pos, 0.48, {"r0": 12.0, "r1": R * 1.45, "color": col})
-			for k in 4:
-				var an := w.facing.angle() + TAU * float(k) / 4.0 + 0.35
-				w.add_fx("ray", w.player_pos, 0.28, {"to": w.player_pos + Vector2.from_angle(an) * (R * 1.15), "width": 12.0, "color": sc})
 		else:
 			txt = "%s·二连击" % shi_label
 			size = 34
 			col = sc.lerp(Color("#ffd866"), 0.30)
-			w.add_fx("ring", w.player_pos, 0.36, {"r0": 16.0, "r1": R * 1.18, "color": col})
-			w.add_fx("slash", w.player_pos, 0.24, {"angle": w.facing.angle() + PI, "arc": 2.1, "r": R * 0.92, "heavy": false, "color": col})
 		w.add_fx("text", w.player_pos + Vector2(0, -78 - mini(combo_total, 9) / 3 * 8), 1.15, {"text": txt, "size": size, "color": col})
 
-	## 九变各异的专属剑光光影特效
-	func _shi_vfx(label: String, R: float) -> Color:
+	## 九变各异的专属剑光：都朝出剑方向画，弧宽跟着扇形角度（单体时是一道窄弧），aim_pos 是主目标位置
+	func _shi_vfx(label: String, R: float, aim: float, arc: float, aim_pos: Vector2) -> Color:
 		var c := _shi_color(label)
-		var base_a := w.facing.angle() + float(combo_idx) * 0.65
+		var va := maxf(arc, 0.45)
+		var at := w.player_pos
+		w.add_fx("ray", at, 0.18, {"to": aim_pos, "width": 10.0, "color": c})        # 出剑的剑线
+		if arc > 0.0:                                                                 # 扇形的两条边
+			for side in [-0.5, 0.5]:
+				w.add_fx("ray", at, 0.18, {"to": at + Vector2.from_angle(aim + arc * float(side)) * R, "width": 5.0, "color": c})
 		match label:
 			"分锋变":
-				# 十字交错双剑弧 + 银青分锋剑芒
-				w.add_fx("slash", w.player_pos, 0.24, {"angle": base_a + 0.65, "arc": 2.4, "r": R * 0.90, "heavy": true, "color": c})
-				w.add_fx("slash", w.player_pos, 0.24, {"angle": base_a - 0.65, "arc": 2.4, "r": R * 0.90, "heavy": true, "color": Color("#e8fbff")})
-				w.add_fx("ray", w.player_pos - Vector2.from_angle(base_a) * (R * 0.7), 0.20, {"to": w.player_pos + Vector2.from_angle(base_a) * (R * 0.95), "width": 12.0, "color": c})
+				# 交错双剑弧：银青分锋
+				w.add_fx("slash", at, 0.24, {"angle": aim + 0.16, "arc": va, "r": R * 1.08, "heavy": true, "color": c})
+				w.add_fx("slash", at, 0.24, {"angle": aim - 0.16, "arc": va, "r": R * 0.92, "heavy": true, "color": Color("#e8fbff")})
 			"贯甲变":
-				# 熔金重压双震环 + 贯甲破锋强光束
-				w.add_fx("ring", w.player_pos, 0.32, {"r0": 14.0, "r1": R * 1.05, "color": c})
-				w.add_fx("ring", w.player_pos, 0.22, {"r0": R * 0.75, "r1": 18.0, "color": Color("#fff0b3")})
-				w.add_fx("ray", w.player_pos, 0.24, {"to": w.player_pos + Vector2.from_angle(base_a) * (R * 1.10), "width": 20.0, "color": c})
+				# 熔金重弧 + 贯甲强光束
+				w.add_fx("slash", at, 0.30, {"angle": aim, "arc": va, "r": R / 0.9, "heavy": true, "color": c})
+				w.add_fx("ray", at, 0.24, {"to": at + Vector2.from_angle(aim) * (R * 1.10), "width": 20.0, "color": c})
 			"掠空变":
-				# 长空满月风刃 + 三道旋风掠影
-				w.add_fx("ring", w.player_pos, 0.30, {"r0": 20.0, "r1": R, "color": c, "vfx": "burst_wind"})
-				w.add_fx("slash", w.player_pos, 0.26, {"angle": base_a, "arc": TAU * 0.92, "r": R * 0.95, "heavy": false, "color": c})
+				# 三层风刃向前推开
 				for k in 3:
-					var an := base_a + TAU * float(k) / 3.0
-					w.add_fx("ray", w.player_pos + Vector2.from_angle(an) * 20.0, 0.22, {"to": w.player_pos + Vector2.from_angle(an + 0.5) * (R * 0.95), "width": 9.0, "color": c})
+					w.add_fx("slash", at, 0.20 + 0.04 * k, {"angle": aim, "arc": va, "r": R * (0.6 + 0.25 * k), "heavy": false, "color": c})
 			"折锋变":
-				# 紫电折光四向剑芒 + 雷光波纹
-				w.add_fx("ring", w.player_pos, 0.28, {"r0": 16.0, "r1": R * 0.96, "color": c})
-				for k in 4:
-					var an := base_a + float(k) * (PI * 0.5) + 0.25
-					var mid := w.player_pos + Vector2.from_angle(an) * (R * 0.55)
-					var tip := mid + Vector2.from_angle(an + 0.75) * (R * 0.55)
-					w.add_fx("ray", w.player_pos, 0.22, {"to": mid, "width": 10.0, "color": c})
-					w.add_fx("ray", mid, 0.22, {"to": tip, "width": 8.0, "color": Color("#eedbff")})
+				# 紫电折线
+				var mid := at.lerp(aim_pos, 0.5) + Vector2.from_angle(aim + PI * 0.5) * 22.0
+				w.add_fx("ray", at, 0.22, {"to": mid, "width": 10.0, "color": c})
+				w.add_fx("ray", mid, 0.22, {"to": aim_pos, "width": 8.0, "color": Color("#eedbff")})
+				w.add_fx("slash", at, 0.24, {"angle": aim, "arc": va, "r": R, "heavy": false, "color": c})
 			"滞步变":
-				# 寒霜冰环 + 六芒霜花晶点
-				w.add_fx("ring", w.player_pos, 0.36, {"r0": 12.0, "r1": R * 1.02, "color": c})
-				for k in 6:
-					var an := base_a + TAU * float(k) / 6.0
-					w.add_fx("ring", w.player_pos + Vector2.from_angle(an) * (R * 0.65), 0.30, {"r0": 4.0, "r1": 22.0, "color": c})
+				# 寒霜弧 + 目标身上的冰环
+				w.add_fx("slash", at, 0.28, {"angle": aim, "arc": va, "r": R, "heavy": false, "color": c})
+				w.add_fx("ring", aim_pos, 0.36, {"r0": 4.0, "r1": 34.0, "color": c})
 			"震浪变":
-				# 赤橙三重同心震浪 + 中心烈光
-				w.add_fx("splat", w.player_pos, 0.26, {"r": R * 0.45, "color": c})
-				w.add_fx("ring", w.player_pos, 0.26, {"r0": 10.0, "r1": R * 0.68, "color": Color("#ffe082")})
-				w.add_fx("ring", w.player_pos, 0.34, {"r0": 18.0, "r1": R * 1.05, "color": c})
-				w.add_fx("ring", w.player_pos, 0.42, {"r0": 26.0, "r1": R * 1.24, "color": Color("#ff3d2e")})
+				# 赤橙重弧 + 落点烈光
+				w.add_fx("slash", at, 0.26, {"angle": aim, "arc": va, "r": R, "heavy": true, "color": c})
+				w.add_fx("splat", aim_pos, 0.26, {"r": 26.0, "color": c})
 			"落矢变":
-				# 翠玉双弧御箭莲华 + 内守光环
-				w.add_fx("slash", w.player_pos, 0.26, {"angle": base_a, "arc": 2.2, "r": R * 0.92, "heavy": true, "color": c})
-				w.add_fx("slash", w.player_pos, 0.26, {"angle": base_a + PI, "arc": 2.2, "r": R * 0.92, "heavy": true, "color": c})
-				w.add_fx("ring", w.player_pos, 0.30, {"r0": R * 0.40, "r1": R * 0.98, "color": Color("#b8ffd6")})
+				# 翠玉双弧御箭
+				w.add_fx("slash", at, 0.26, {"angle": aim, "arc": va, "r": R, "heavy": true, "color": c})
+				w.add_fx("slash", at, 0.26, {"angle": aim, "arc": va, "r": R * 0.7, "heavy": false, "color": Color("#b8ffd6")})
 			"化劲变":
-				# 碧金太极双旋光弧 + 化劲灵环
-				w.add_fx("slash", w.player_pos, 0.28, {"angle": base_a, "arc": 2.8, "r": R * 0.88, "heavy": true, "color": c})
-				w.add_fx("slash", w.player_pos, 0.28, {"angle": base_a + PI, "arc": 2.8, "r": R * 0.72, "heavy": false, "color": Color("#ffd866")})
-				w.add_fx("ring", w.player_pos, 0.30, {"r0": 16.0, "r1": R * 0.96, "color": c})
+				# 碧金双旋光弧
+				w.add_fx("slash", at, 0.28, {"angle": aim - 0.12, "arc": va, "r": R, "heavy": true, "color": c})
+				w.add_fx("slash", at, 0.28, {"angle": aim + 0.12, "arc": va, "r": R * 0.72, "heavy": false, "color": Color("#ffd866")})
 			_:
-				# 总纲变：赤红耀金双环 + 六道放射剑光
-				w.add_fx("ring", w.player_pos, 0.34, {"r0": 16.0, "r1": R * 1.08, "color": c})
-				w.add_fx("ring", w.player_pos, 0.28, {"r0": 8.0, "r1": R * 0.78, "color": Color("#ffe066")})
-				for k in 6:
-					var an := base_a + TAU * float(k) / 6.0
-					w.add_fx("ray", w.player_pos, 0.24, {"to": w.player_pos + Vector2.from_angle(an) * (R * 1.02), "width": 11.0, "color": Color("#ffe066") if k % 2 == 0 else c})
+				# 总纲变：赤红耀金双弧
+				w.add_fx("slash", at, 0.30, {"angle": aim, "arc": va, "r": R / 0.9, "heavy": true, "color": c})
+				w.add_fx("slash", at, 0.24, {"angle": aim, "arc": va, "r": R * 0.75, "heavy": false, "color": Color("#ffe066")})
 		return c
 
 	func _shi_label() -> String:
-		if combo_total >= 9:
-			return TRUE_NAMES[combo_idx % 9]
 		var learned: Array = w.shi.keys()
 		if learned.is_empty():
 			return "分锋变"
 		var pick := str(learned[w.rng.randi() % learned.size()])
 		return w.shi_name(pick) if pick != "zong" else "总纲变"
 
+	## 真形态的一剑：没有范围加成只打主目标，有加成打扇形；mult = 本次连击伤害倍率
 	func _pulse(label: String, mult: float) -> void:
 		var R := pulse_radius()
+		var t := _true_target(R)
+		if t == null:
+			return
+		var to_t := t.pos - w.player_pos
+		var aim := to_t.normalized() if to_t.length() > 0.01 else w.facing
+		var arc := true_arc()
+		w.facing = aim
 		var dmg := p("damage") * 1.7 * Data.T("dugu_true_mult") * mult * (1.0 + 0.03 * L("po_qiang"))
 		var vuln := Data.T("dugu_vuln3") * vuln_scale()
 		w.play_anim("true_thrust", 0.2)
-		Sfx.play_skill("dugu", 1 + combo_idx)
+		Sfx.play_skill("dugu", maxi(1, combo_total))
 		_cut_in(w.player_pos, R * 1.25 + Data.T("dugu_cut_lv") * L("po_arrow"))
-		var vcol := _shi_vfx(label, R)
-		w.fx_slash(w.player_pos, w.facing.angle(), R * 0.8, TAU * 0.9, true)
+		var vcol := _shi_vfx(label, R, aim.angle(), arc, t.pos)
+		_slash_lines(t.pos, maxi(1, combo_total), aim.angle(), t.radius, vcol)
+		w.fx_slash(w.player_pos, aim.angle(), R * 0.8, maxf(arc, 0.45), true)
 		var knock := Data.T("dugu_true_knock")      # 平时的剑气斩不击退（0）：怪能贴身，余波和震浪同样
-		var first: Enemy = null
-		for e in w._query(w.player_pos, R + 30.0):
-			if not e.alive or e.pos.distance_to(w.player_pos) >= R + e.radius:
+		for e in _true_hits(t, aim, arc, R):
+			if not e.alive:
 				continue
 			w.apply_vuln(e, vuln, false)
 			var to := e.pos - w.player_pos
-			w.hit_enemy(e, dmg, tags(), (to.normalized() if to.length() > 0.01 else Vector2.RIGHT) * knock, id, true)
+			w.hit_enemy(e, dmg, tags(), (to.normalized() if to.length() > 0.01 else aim) * knock, id, true)
 			if L("po_suo") > 0 and w.rng.randf() < (0.08 + 0.02 * L("po_suo")) * vuln_scale():
 				w.stun_enemy(e, 0.8)
-			if first == null or to.length() < (first.pos - w.player_pos).length():
-				first = e
-		# 分锋变：每 3 层多一圈余波（更大一圈，35% 伤害）
+		# 分锋变：每 3 层多一段打得更远的余波（35% 伤害），形状跟着本次出剑（单体只补在主目标身上，扇形扫扇形）
 		for i in mini(3, L("po_jian") / 3):
 			var Ri := R * (1.0 + 0.16 * (i + 1))
-			w.area_hit_raw(w.player_pos, Ri, dmg * 0.35, tags(), id, knock, 0.0, false, true)
-			w.add_fx("ring", w.player_pos, 0.35 + 0.05 * i, {"r0": R * 0.6, "r1": Ri, "color": vcol})
-		if first != null:
-			w.add_fx("text", first.pos + Vector2(0, -first.radius - 34), 0.9, {"text": label, "size": 26, "color": vcol})
-			_chain_effects(first, dmg, vuln, knock)
+			for e in _true_hits(t, aim, arc, Ri):
+				if not e.alive:
+					continue
+				var to := e.pos - w.player_pos
+				w.hit_enemy(e, dmg * 0.35, tags(), (to.normalized() if to.length() > 0.01 else aim) * knock, id, true)
+			w.add_fx("slash", w.player_pos, 0.30 + 0.05 * i, {"angle": aim.angle(), "arc": maxf(arc, 0.45), "r": Ri, "heavy": false, "color": vcol})
+		w.add_fx("text", t.pos + Vector2(0, -t.radius - 34), 0.9, {"text": label, "size": 26, "color": vcol})
+		_chain_effects(t, dmg, vuln, knock)

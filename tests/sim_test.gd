@@ -56,6 +56,7 @@ func _ready() -> void:
 		_sword_test()
 		_dugu_test()
 		_dugu_gate_test()
+		_dugu_true_shape_test()
 		_sword_art_test()
 		_sword_talent_test()
 		_blade_test()
@@ -145,6 +146,8 @@ func _ready() -> void:
 		await _ult_cutin_test()
 	if only == "cooldown":
 		_cooldown_rule_test()
+	if only == "truedugu":
+		_dugu_true_shape_test()
 	print("\nRESULT: %s" % ("FAIL (%d)" % failures if failures > 0 else "OK"))
 	if failures > 0 and OS.get_environment("GITHUB_ACTIONS") == "true":
 		# GitHub 错误标注：不用登录看日志，任务页和公开接口上直接能看到失败了哪几条（换行要写成 %0A）
@@ -1391,7 +1394,7 @@ func _dugu_test() -> void:
 	_check(a.vuln_t > 0.0 and b.vuln_t > 0.0, "万法皆破：破绽蔓延到附近敌人")
 	_free_world(w3)
 
-	# ---- 真·无迹九变剑：觉醒触发「剑破天下」九连闪现 → 之后近身范围群攻；真气爆发可再次触发 ----
+	# ---- 真·无迹九变剑：觉醒触发「剑破天下」九连闪现 → 之后贴身出剑（单体 / 扇形）；真气爆发可再次触发 ----
 	var w4 := _new_world(10, "dugu")
 	w4.time = 120.0
 	w4.dugu_gate_passed = true
@@ -1420,7 +1423,7 @@ func _dugu_test() -> void:
 	_check(int(dsk.get("sb_left")) == 0, "九次打完")
 	_check(names.size() >= 8, "九次各是一个「式」（飘字 %d 种）" % names.size())
 	_check(w4.player_pos.distance_to(p0) > 100.0, "闪现到了敌人身边")
-	# 之后：近身范围群攻（不再闪现），连击几率保持，攻速快
+	# 之后：贴身出剑（不再闪现），连击几率保持，攻速快
 	var pos1 := w4.player_pos
 	var dmg0 := float(w4.skill_dmg.get("dugu", 0.0))
 	var log0 := w4.dugu_combo_log.size()
@@ -1439,7 +1442,7 @@ func _dugu_test() -> void:
 					en6.hp = 1e5
 					en6.pos = w4.player_pos + Vector2.from_angle(w4.rng.randf() * TAU) * w4.rng.randf_range(40.0, 130.0)
 	_check(w4.dash_count == dc0, "真形态：轻功仍被封印")
-	_check(w4.player_pos.distance_to(pos1) < 60.0, "之后不再闪现，原地近身群攻（位移 %d）" % int(w4.player_pos.distance_to(pos1)))
+	_check(w4.player_pos.distance_to(pos1) < 60.0, "之后不再闪现，原地贴身出剑（位移 %d）" % int(w4.player_pos.distance_to(pos1)))
 	var log: Array = w4.dugu_combo_log.slice(log0)
 	var c1 := log.count(1)
 	var c2 := log.count(2)
@@ -1449,12 +1452,13 @@ func _dugu_test() -> void:
 	_check(log.size() >= 30, "攻速快：30 秒出手 ≥ 30 次，实际 %d" % log.size())
 	_check(c2 > 0 and c4 > 0, "连击：2 连 / 4 连都应出现")
 	_check(c2 + 6 >= c4 and c4 + 4 >= c9 and c1 > 0, "连击几率依次判定：9 连约 3%% / 4 连约 11%% / 2 连约 24%% / 单击约 62%%（%d / %d / %d / %d）" % [c9, c4, c2, c1])
-	_check(float(w4.skill_dmg.get("dugu", 0.0)) - dmg0 > 100000.0, "近身群攻输出很高，实际 %d" % int(float(w4.skill_dmg.get("dugu", 0.0)) - dmg0))
+	print("  30 秒贴身出剑总伤害 %d" % int(float(w4.skill_dmg.get("dugu", 0.0)) - dmg0))
+	_check(float(w4.skill_dmg.get("dugu", 0.0)) - dmg0 > 3000.0, "贴身出剑持续输出（无范围加成 = 单体），实际 %d" % int(float(w4.skill_dmg.get("dugu", 0.0)) - dmg0))
 	var any_vuln := false
 	for en7 in w4.enemies:
 		if en7.alive and en7.vuln_t > 0.0:
 			any_vuln = true
-	_check(any_vuln, "群攻命中必破绽")
+	_check(any_vuln, "出剑命中必破绽")
 	# 真气爆发再次触发剑破天下
 	w4.neili = w4.st("max_neili")
 	w4.input_ult = true
@@ -1488,8 +1492,165 @@ func _dugu_test() -> void:
 		radii.append(float(ds.call("pulse_radius")))
 		_free_world(wp)
 	_check(float(dmgs[1]) > float(dmgs[0]) * 1.4, "分锋变：真形态每 3 层多一圈余波（伤害 %d → %d）" % [int(dmgs[0]), int(dmgs[1])])
-	_check(float(radii[2]) > float(radii[0]) + 40.0, "贯甲变：真形态斩击范围变大（%d → %d）" % [int(radii[0]), int(radii[2])])
-	_check(float(radii[3]) > float(radii[0]) * 1.2 and float(dmgs[3]) > float(dmgs[0]) * 1.1, "掠空变：真形态斩击范围和伤害提高")
+	_check(float(radii[2]) > float(radii[0]) + 40.0, "贯甲变：真形态出剑距离变远（%d → %d）" % [int(radii[0]), int(radii[2])])
+	_check(float(radii[3]) > float(radii[0]) * 1.2 and float(dmgs[3]) > float(dmgs[0]) * 1.1, "掠空变：真形态出剑距离和伤害提高")
+
+
+## T046 测试用：九变真形态的世界（只学总纲变，没有别的「变」干扰）
+func _true_world(seed_v: int) -> GameWorld:
+	var w := _new_world(seed_v, "dugu")
+	w.time = 120.0
+	w.props_enabled = false
+	w.dugu_gate_passed = true
+	w.shi = {"zong": 27}
+	w.enemies.clear()
+	(w.skills["dugu"] as SwordSkills.Dugu).refresh()
+	return w
+
+
+## T046 测试用：在主角周围 deg 度、dist 远处放一个打不死、不会动的敌人
+func _true_foe(w: GameWorld, deg: float, dist: float) -> Enemy:
+	var e: Enemy = w._spawn_enemy("bandit", w.player_pos + Vector2.from_angle(deg_to_rad(deg)) * dist)
+	e.hp = 1e9
+	e.max_hp = 1e9
+	e.speed = 0.0
+	w._rebuild_grid()
+	return e
+
+
+func _cut_lines(w: GameWorld) -> int:
+	var n := 0
+	for fx in w.effects:
+		if bool(fx.get("cut", false)):
+			n += 1
+	return n
+
+
+## T046：真形态单体 → 扇形、连击改伤害倍率、剑破天下优先打首领且最后一击九连
+func _dugu_true_shape_test() -> void:
+	print("\n=== 九变真形态：单体 / 扇形 / 连击倍率 / 剑破天下目标 ===")
+	var cm: Dictionary = Data.tuning["dugu_combo_mult"]
+	_check(is_equal_approx(float(cm["2"]), 2.0) and is_equal_approx(float(cm["4"]), 3.0) and is_equal_approx(float(cm["9"]), 5.0), "连击倍率：二连 ×2 / 四连 ×3 / 九连 ×5")
+
+	# 没有范围加成：只打正前方最近的一名（背后更近的、旁边的都不中）
+	var w := _true_world(201)
+	var dk: SwordSkills.Dugu = w.skills["dugu"]
+	dk.mods["range"] = 0.0
+	var main_foe := _true_foe(w, 0.0, 80.0)
+	var side := _true_foe(w, 30.0, 110.0)
+	var side2 := _true_foe(w, -45.0, 100.0)
+	var back := _true_foe(w, 180.0, 60.0)
+	w.facing = Vector2.RIGHT
+	_check(is_zero_approx(dk.true_arc()), "没有范围加成：扇形角度 0")
+	dk._pulse("总纲变", 1.0)
+	_check(main_foe.hp < main_foe.max_hp and side.hp >= side.max_hp and side2.hp >= side2.max_hp and back.hp >= back.max_hp, "单体：只命中正前方最近的 1 名")
+	_free_world(w)
+	# 前方没有敌人：转向最近的
+	var wb := _true_world(202)
+	var dkb: SwordSkills.Dugu = wb.skills["dugu"]
+	var only_back := _true_foe(wb, 180.0, 70.0)
+	wb.facing = Vector2.RIGHT
+	dkb._pulse("总纲变", 1.0)
+	_check(only_back.hp < only_back.max_hp and wb.facing.x < -0.9, "前方没人：转身打最近的")
+	_free_world(wb)
+
+	# 范围加成满：扇形 120° 内全中、扇形外和背后不中；出剑距离不变
+	var wf := _true_world(203)
+	var dkf: SwordSkills.Dugu = wf.skills["dugu"]
+	dkf.mods["range"] = 0.0
+	var r0 := dkf.pulse_radius()
+	dkf.mods["range"] = 0.5
+	_check(is_equal_approx(dkf.true_arc(), deg_to_rad(60.0)), "范围 +50%：扇形 60°")
+	dkf.mods["range"] = 2.0
+	_check(is_equal_approx(dkf.true_arc(), deg_to_rad(120.0)), "范围超过上限：扇形仍是 120°")
+	dkf.mods["range"] = 1.0
+	_check(is_equal_approx(dkf.true_arc(), deg_to_rad(120.0)) and is_equal_approx(dkf.pulse_radius(), r0), "范围 +100%%：扇形 120°，出剑距离不变（%d）" % int(r0))
+	var inside: Array[Enemy] = [_true_foe(wf, 0.0, 70.0), _true_foe(wf, 55.0, 110.0), _true_foe(wf, -55.0, 110.0), _true_foe(wf, 20.0, 130.0)]
+	var outside: Array[Enemy] = [_true_foe(wf, 75.0, 100.0), _true_foe(wf, -90.0, 90.0), _true_foe(wf, 180.0, 100.0), _true_foe(wf, 0.0, r0 + 80.0)]
+	wf.facing = Vector2.RIGHT
+	dkf._pulse("总纲变", 1.0)
+	_check(inside.all(func(e: Enemy) -> bool: return e.hp < e.max_hp), "扇形 120°：扇形内全部命中")
+	_check(outside.all(func(e: Enemy) -> bool: return e.hp >= e.max_hp), "扇形 120°：扇形外、背后、够不着的不中")
+	_free_world(wf)
+
+	# 连击：只出一剑，伤害按倍率
+	var wm := _true_world(204)
+	var dkm: SwordSkills.Dugu = wm.skills["dugu"]
+	dkm.mods["range"] = 0.0
+	var dummy := _true_foe(wm, 0.0, 80.0)
+	var dealt: Array[float] = []
+	for mult in [1.0, 2.0, 3.0, 5.0]:
+		dummy.hp = dummy.max_hp
+		dummy.slow_t = 0.0
+		wm.neili = 0.0
+		dkm._pulse("总纲变", float(mult))
+		dealt.append(dummy.max_hp - dummy.hp)
+	_check(dealt[0] > 0.0 and absf(dealt[1] / dealt[0] - 2.0) < 0.01 and absf(dealt[2] / dealt[0] - 3.0) < 0.01 and absf(dealt[3] / dealt[0] - 5.0) < 0.01,
+		"连击伤害 = 单击 ×2 / ×3 / ×5（%s）" % str(dealt))
+	var saved: Array = [Data.tuning["dugu_combo9"], Data.tuning["dugu_combo4"], Data.tuning["dugu_combo2"]]
+	# [九连几率, 四连几率, 二连几率, 复剑级数, 段数, 倍率]；复剑级数 20 = 必定触发
+	for c in [[0.0, 0.0, 0.0, 0, 1, 1.0], [0.0, 0.0, 1.0, 0, 2, 2.0], [0.0, 1.0, 0.0, 0, 4, 3.0], [1.0, 0.0, 0.0, 0, 9, 5.0], [0.0, 0.0, 0.0, 20, 2, 2.0], [0.0, 0.0, 1.0, 20, 3, 3.0], [1.0, 0.0, 0.0, 20, 10, 6.0]]:
+		Data.tuning["dugu_combo9"] = c[0]
+		Data.tuning["dugu_combo4"] = c[1]
+		Data.tuning["dugu_combo2"] = c[2]
+		wm.stats["t_fujian"] = float(c[3])
+		wm.effects.clear()
+		dummy.hp = dummy.max_hp
+		dummy.slow_t = 0.0
+		wm.neili = 0.0
+		var logged := wm.dugu_combo_log.size()
+		_check(dkm._begin_true(), "有目标时出剑")
+		_check(dkm.combo_total == int(c[4]) and is_equal_approx(dkm.combo_mult, float(c[5])) and wm.dugu_combo_log.size() == logged + 1,
+			"连击段数 %d / 倍率 %.0f（实际 %d / %.1f）" % [int(c[4]), float(c[5]), dkm.combo_total, dkm.combo_mult])
+		_check(_cut_lines(wm) == int(c[4]), "斩击线条 %d 道（实际 %d）" % [int(c[4]), _cut_lines(wm)])
+		_check(absf((dummy.max_hp - dummy.hp) / dealt[0] - float(c[5])) < 0.01, "只出一剑，伤害 ×%.0f（实际 ×%.2f）" % [float(c[5]), (dummy.max_hp - dummy.hp) / dealt[0]])
+	Data.tuning["dugu_combo9"] = saved[0]
+	Data.tuning["dugu_combo4"] = saved[1]
+	Data.tuning["dugu_combo2"] = saved[2]
+	dummy.alive = false
+	_check(not dkm._begin_true(), "身边没有敌人时不空挥")
+	_free_world(wm)
+
+	# 剑破天下选目标：大 Boss > 小 Boss > 精英 > 普通怪，同级取最近
+	var ws := _true_world(205)
+	var dks: SwordSkills.Dugu = ws.skills["dugu"]
+	var near_mob := _true_foe(ws, 0.0, 60.0)
+	var far_mob := _true_foe(ws, 90.0, 150.0)
+	var elite := _true_foe(ws, 180.0, 160.0)
+	elite.is_elite = true
+	var mini_far := _true_foe(ws, -90.0, 260.0)
+	mini_far.is_boss = true
+	var mini_near := _true_foe(ws, 45.0, 200.0)
+	mini_near.is_boss = true
+	var big := _true_foe(ws, 0.0, 320.0)
+	big.is_boss = true
+	big.is_final = true
+	var order: Array = [big, mini_near, mini_far, elite, near_mob, far_mob]
+	for i in order.size():
+		var want: Enemy = order[i]
+		_check(dks._sb_pick() == want, "剑破天下目标顺序第 %d 位" % (i + 1))
+		want.alive = false
+	# 整套：大 Boss 在场时九下都打它，最后一下伤害 ×5，大字「九变归一·九连击」
+	for e in order:
+		(e as Enemy).alive = true
+	dks.start_sword_break(0.0, 1.0)
+	var hits: Array[float] = []
+	var lines_last := 0
+	for i in 9:
+		big.hp = big.max_hp
+		big.slow_t = 0.0
+		ws.neili = 0.0
+		ws.effects.clear()
+		ws._rebuild_grid()
+		dks._sb_step()
+		hits.append(big.max_hp - big.hp)
+		lines_last = _cut_lines(ws)
+	_check(dks.sb_left == 0 and hits.all(func(h: float) -> bool: return h > 0.0), "大 Boss 在场：九下全打在大 Boss 身上（%s）" % str(hits))
+	_check(hits.size() == 9 and absf(hits[8] / maxf(1.0, hits[7]) - 5.0) < 0.05, "最后一击九连：伤害 ×5（第 8 下 %d，第 9 下 %d）" % [int(hits[7]), int(hits[8])])
+	_check(lines_last == 9, "最后一击画 9 道斩击线条（实际 %d）" % lines_last)
+	_check(ws.effects.any(func(fx: Dictionary) -> bool: return str(fx.get("text", "")) == "九变归一·九连击"), "最后一击大字「九变归一·九连击」")
+	_free_world(ws)
+	print("  单体 / 扇形 / 连击倍率 / 剑破天下目标  OK")
 
 
 ## T037：九变「剑心破劫」双门槛、真形态剑气斩不击退、攻速下限
