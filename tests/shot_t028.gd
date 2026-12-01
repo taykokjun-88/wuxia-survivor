@@ -75,6 +75,24 @@ func _ready() -> void:
 	w.player_pos = (w.qiyu["pos"] as Vector2) + Vector2(-210, 40)
 	main.hud.clear_banter()
 	await _shot("qiyu_ward")
+	# 胜利收尾
+	_start("black_wind", 620.0)
+	w.enemies.clear()
+	main.hud.clear_banter()
+	var fb: Enemy = w._spawn_enemy("boss", w.player_pos + Vector2(190, -70))
+	fb.is_boss = true
+	fb.is_final = true
+	fb.boss_name = "黑风铁锅王"
+	fb.hp = 1.0
+	w.bosses.append(fb)
+	w._rebuild_grid()
+	w.damage_enemy(fb, 1.0e9, Vector2.ZERO)
+	for i in 200:
+		main._physics_process(DT)
+		if i % 10 == 0:
+			await get_tree().process_frame
+	await _shot("victory_epilogue")
+	main.hud.hide_epilogue()
 	# 结算页伤害构成
 	_start("black_wind", 400.0)
 	w.skill_dmg = {"chain_fist": 91000.0, "ult": 42000.0, "brazier": 9000.0, "qinggong": 7000.0, "u_thunder": 5000.0, "thorns": 3000.0}
@@ -95,9 +113,9 @@ func _start(map_id: String, at_time: float) -> void:
 
 func _shot(name: String) -> void:
 	w.queue_redraw()
-	await _frames(12)
+	await _frames(4)
 	w.queue_redraw()
-	await _frames(2)
+	await _frames(1)
 	await _snap(name)
 
 

@@ -26,9 +26,10 @@ jobs:
         run: |
           godot --headless --path . --import || true
           mkdir -p shots
-          SHOT_DIR="$PWD/shots" timeout 300 xvfb-run -a -s "-screen 0 1280x1280x24" godot --path . --rendering-driver opengl3 --audio-driver Dummy --resolution 1280x720 res://tests/shot_t028.tscn
-          SHOT_DIR="$PWD/shots" timeout 120 xvfb-run -a -s "-screen 0 1280x1280x24" godot --path . --rendering-driver opengl3 --audio-driver Dummy --resolution 720x1280 res://tests/shot_t028.tscn -- portrait
+          SHOT_DIR="$PWD/shots" timeout 420 xvfb-run -a -s "-screen 0 1280x1280x24" godot --path . --rendering-driver opengl3 --audio-driver Dummy --resolution 1280x720 res://tests/shot_t028.tscn > shots/log_landscape.txt 2>&1 || echo "landscape exit $?" >> shots/log_landscape.txt
+          SHOT_DIR="$PWD/shots" timeout 150 xvfb-run -a -s "-screen 0 1280x1280x24" godot --path . --rendering-driver opengl3 --audio-driver Dummy --resolution 720x1280 res://tests/shot_t028.tscn -- portrait > shots/log_portrait.txt 2>&1 || echo "portrait exit $?" >> shots/log_portrait.txt
           ls -l shots
+          tail -n 40 shots/log_landscape.txt
       - uses: actions/upload-artifact@v4
         with:
           name: shots
@@ -51,7 +52,7 @@ jobs:
           git checkout --orphan out
           git rm -rfq .
           mkdir -p shots_t028
-          cp /tmp/shots/*.png shots_t028/
+          cp /tmp/shots/* shots_t028/
           git add shots_t028
           git -c user.name="ci-shots" -c user.email="ci-shots@users.noreply.github.com" commit -qm "T028 截图（临时，不要合并）"
           git push -f origin out:ai/programmer/T028-shots-out
