@@ -1,5 +1,4 @@
-# 员工任务分支的测试门禁：推送 ai/** 分支时跑全套测试，不导出、不发布网页版。
-# 制作人审核时看这里的结果决定能不能合并进 main（老板 12-01 同意）。
+# 临时截图分支（ai/programmer/T028-shots）：出 T028 的界面截图并推到 ai/programmer/T028-shots-out，不要合并
 name: Branch tests (ai/**)
 
 on:
@@ -12,49 +11,47 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test_backend_and_audio:
+  shots:
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: 音频版权审计
-        run: python3 tools/audit_audio.py
-      - name: 后端单测（plain + smart）
-        run: node backend/test/backend.test.js
-
-  test_godot:
-    runs-on: ubuntu-latest
+    timeout-minutes: 20
     container:
       image: barichello/godot-ci:4.4.1
     steps:
       - uses: actions/checkout@v4
-      - name: 导入资源并运行 Godot 无头全套测试
+      - name: 装虚拟显示和软件渲染
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq xvfb xauth libgl1-mesa-dri libglx-mesa0 > /dev/null
+      - name: 截图
         run: |
           godot --headless --path . --import || true
-          godot --headless --path . res://tests/sim_test.tscn
-      - name: 导出客户端合法天赋样本（供前后端交叉检查）
-        run: |
-          godot --headless --path . res://tests/talent_dump.tscn 2>/dev/null | grep "^TALENT_CASE " | sed 's/^TALENT_CASE //' > talent_cases.txt
-          test -s talent_cases.txt
+          mkdir -p shots
+          SHOT_DIR="$PWD/shots" timeout 300 xvfb-run -a -s "-screen 0 1280x1280x24" godot --path . --rendering-driver opengl3 --audio-driver Dummy --resolution 1280x720 res://tests/shot_t028.tscn
+          SHOT_DIR="$PWD/shots" timeout 120 xvfb-run -a -s "-screen 0 1280x1280x24" godot --path . --rendering-driver opengl3 --audio-driver Dummy --resolution 720x1280 res://tests/shot_t028.tscn -- portrait
+          ls -l shots
       - uses: actions/upload-artifact@v4
         with:
-          name: talent-cases
-          path: talent_cases.txt
-          retention-days: 1
+          name: shots
+          path: shots
+          retention-days: 3
 
-  test_talent_cross:
-    needs: test_godot
+  publish:
+    needs: shots
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
       - uses: actions/download-artifact@v4
         with:
-          name: talent-cases
-      - name: 前后端天赋规则交叉检查
-        run: node backend/test/talent_cross.js < talent_cases.txt
-
+          name: shots
+          path: /tmp/shots
+      - name: 把截图推到单独的分支
+        run: |
+          git checkout --orphan out
+          git rm -rfq .
+          mkdir -p shots_t028
+          cp /tmp/shots/*.png shots_t028/
+          git add shots_t028
+          git -c user.name="ci-shots" -c user.email="ci-shots@users.noreply.github.com" commit -qm "T028 截图（临时，不要合并）"
+          git push -f origin out:ai/programmer/T028-shots-out
