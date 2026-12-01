@@ -1,0 +1,10 @@
+    69.67 MiB     73050800 B  export/web/index.pck
+    41.67 MiB     43699190 B  export/web/index.wasm
+     0.30 MiB       317142 B  export/web/index.js
+     0.02 MiB        21443 B  export/web/index.png
+     0.01 MiB        12570 B  export/web/index.html
+     0.01 MiB        11952 B  export/web/index.apple-touch-icon.png
+     0.01 MiB         7298 B  export/web/index.audio.worklet.js
+     0.01 MiB         5702 B  export/web/index.icon.png
+     0.00 MiB         3149 B  export/web/index.audio.position.worklet.js
+   111.70 MiB    117129246 B  合计
