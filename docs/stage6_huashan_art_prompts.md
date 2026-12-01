@@ -1,8 +1,8 @@
 # 《群侠千招》第 6 关「华山之巅」宗师立绘与精灵美术提示词
 
-> 对应任务：`T006`｜撰写：策划「白书生」（`designer`）｜交接对象：美术「墨画师」（`artist`）  
-> 设定依据：[`docs/stage6_huashan_masters.md`](stage6_huashan_masters.md)、[`docs/redraw/redraw_23_huashan.md`](redraw/redraw_23_huashan.md)  
-> 风格基准：与第 4 关少林、第 5 关雁门（`assets/maps/yanmen/`）保持同一系列——**二次元精致 RO 水墨厚涂风**。
+> 对应任务：`T006` / `T023`｜撰写：策划「白书生」（`designer`）｜交接对象：美术「墨画师」（`artist`）  
+> 设定依据：[`docs/stage6_huashan_masters.md`](stage6_huashan_masters.md)（老板 2026-11-30 已定稿招式名：**铁索裂沙刀**、**镇岳玄铁棍**）、[`docs/redraw/redraw_23_huashan.md`](redraw/redraw_23_huashan.md)  
+> 风格基准：与第 4 关少林、第 5 关雁门（`assets/maps/yanmen/`）保持同一系列——**二次元精致复古日系水墨厚涂风**（提示词不含任何现成作品/IP 名）。
 
 ---
 
@@ -66,27 +66,27 @@ Cinematic 16:9 widescreen 2D Chinese wuxia ink-wash anime landscape banner. Moun
 
 ### 1. 纪沧溟行走精灵 → `hs_1_walk.jpg`（`16:9` → `1280×720`）
 ```text
-2D Chinese wuxia ARPG game boss sprite sheet, single horizontal row of 4 composed walking animation frames facing right, evenly spaced, feet aligned on a straight horizontal baseline, isolated on pure solid white #FFFFFF background. "Ji Cangming", an elegant East Sea sword master in a flowing teal-blue scholar martial robe with silver ocean-wave hem embroidery and white inner collar, black hair tied with a pale jade hairpin, holding a slender glowing cyan-steel longsword calmly at his side with a bronze scabbard on his back, poised unhurried stride. Clean crisp hand-painted ink-outline game sprite, RO anime proportions, NO grid lines, NO text, NO shadow.
+2D Chinese wuxia ARPG game boss sprite sheet, single horizontal row of 4 composed walking animation frames facing right, evenly spaced, feet aligned on a straight horizontal baseline, isolated on pure solid white #FFFFFF background. "Ji Cangming", an elegant East Sea sword master in a flowing teal-blue scholar martial robe with silver ocean-wave hem embroidery and white inner collar, black hair tied with a pale jade hairpin, holding a slender glowing cyan-steel longsword calmly at his side with a bronze scabbard on his back, poised unhurried stride. Clean crisp hand-painted ink-outline game sprite, classic 2D stylized anime proportions (approx 1:4.3 head-to-body ratio), NO grid lines, NO text, NO shadow.
 ```
 
 ### 2. 厉寒沙行走精灵 → `hs_2_walk.jpg`（`16:9` → `1280×720`）
 ```text
-2D Chinese wuxia ARPG game boss sprite sheet, single horizontal row of 4 heavy stalking walking animation frames facing right, evenly spaced, feet aligned on a straight horizontal baseline, isolated on pure solid white #FFFFFF background. "Li Hansha", a broad-shouldered one-eyed desert blade master wearing a tattered sand-brown wind cloak over dark iron armor, scar across left eye, dragging a massive notched black-iron heavy broadsword linked by thick iron chains wrapped around his waist and left arm, menacing powerful stride. Clean crisp hand-painted ink-outline game sprite, RO anime proportions, NO grid lines, NO text, NO shadow.
+2D Chinese wuxia ARPG game boss sprite sheet, single horizontal row of 4 heavy stalking walking animation frames facing right, evenly spaced, feet aligned on a straight horizontal baseline, isolated on pure solid white #FFFFFF background. "Li Hansha", a broad-shouldered one-eyed desert blade master wearing a tattered sand-brown wind cloak over dark iron armor, scar across left eye, dragging a massive notched black-iron heavy broadsword linked by thick iron chains wrapped around his waist and left arm, menacing powerful stride. Clean crisp hand-painted ink-outline game sprite, classic 2D stylized anime proportions (approx 1:4.3 head-to-body ratio), NO grid lines, NO text, NO shadow.
 ```
 
 ### 3. 段赤霄行走精灵 → `hs_3_walk.jpg`（`16:9` → `1280×720`）
 ```text
-2D Chinese wuxia ARPG game boss sprite sheet, single horizontal row of 4 sturdy martial marching animation frames facing right, evenly spaced, feet aligned on a straight horizontal baseline, isolated on pure solid white #FFFFFF background. "Duan Chixiao", a large muscular southern fist master wearing a sleeveless crimson-and-gold martial tunic, crimson headband, gold-buckled belt, dark red wrist wraps, and heavy red-bronze knuckle gauntlets on raised clenched fists with faint golden-red heat glow, solid grounded heavy stance. Clean crisp hand-painted ink-outline game sprite, RO anime proportions, NO grid lines, NO text, NO shadow.
+2D Chinese wuxia ARPG game boss sprite sheet, single horizontal row of 4 sturdy martial marching animation frames facing right, evenly spaced, feet aligned on a straight horizontal baseline, isolated on pure solid white #FFFFFF background. "Duan Chixiao", a large muscular southern fist master wearing a sleeveless crimson-and-gold martial tunic, crimson headband, gold-buckled belt, dark red wrist wraps, and heavy red-bronze knuckle gauntlets on raised clenched fists with faint golden-red heat glow, solid grounded heavy stance. Clean crisp hand-painted ink-outline game sprite, classic 2D stylized anime proportions (approx 1:4.3 head-to-body ratio), NO grid lines, NO text, NO shadow.
 ```
 
 ### 4. 赫连霜行走精灵 → `hs_4_walk.jpg`（`16:9` → `1280×720`）
 ```text
-2D Chinese wuxia ARPG game boss sprite sheet, single horizontal row of 4 agile gliding walking animation frames facing right, evenly spaced, feet aligned on a straight horizontal baseline, isolated on pure solid white #FFFFFF background. "Helian Shuang", a slender agile northern spear master with a high silver-ring ponytail, wearing a frost-white and ice-blue fitted martial robe and a thick snowy silver-fox fur shoulder cloak, holding a long cold-iron spear diagonally with an ice-blue tassel and frosted gleaming spearhead, light swift stride. Clean crisp hand-painted ink-outline game sprite, RO anime proportions, NO grid lines, NO text, NO shadow.
+2D Chinese wuxia ARPG game boss sprite sheet, single horizontal row of 4 agile gliding walking animation frames facing right, evenly spaced, feet aligned on a straight horizontal baseline, isolated on pure solid white #FFFFFF background. "Helian Shuang", a slender agile northern spear master with a high silver-ring ponytail, wearing a frost-white and ice-blue fitted martial robe and a thick snowy silver-fox fur shoulder cloak, holding a long cold-iron spear diagonally with an ice-blue tassel and frosted gleaming spearhead, light swift stride. Clean crisp hand-painted ink-outline game sprite, classic 2D stylized anime proportions (approx 1:4.3 head-to-body ratio), NO grid lines, NO text, NO shadow.
 ```
 
 ### 5. 神秘武者行走精灵 → `mystic_walk.jpg`（`16:9` → `1280×720`，可选）
 ```text
-2D Chinese wuxia ARPG game boss sprite sheet, single horizontal row of 4 slow floating-step walking animation frames facing right, evenly spaced, feet aligned on a straight horizontal baseline, isolated on pure solid white #FFFFFF background. A mysterious hooded wuxia grandmaster completely draped in a long flowing dark charcoal-indigo cloak with face hidden in deep hood shadow, hem billowing softly with faint translucent pale-violet aura wisps, unarmed, calm transcendent gait. Clean crisp hand-painted ink-outline game sprite, RO anime proportions, NO grid lines, NO text, NO shadow.
+2D Chinese wuxia ARPG game boss sprite sheet, single horizontal row of 4 slow floating-step walking animation frames facing right, evenly spaced, feet aligned on a straight horizontal baseline, isolated on pure solid white #FFFFFF background. A mysterious hooded wuxia grandmaster completely draped in a long flowing dark charcoal-indigo cloak with face hidden in deep hood shadow, hem billowing softly with faint translucent pale-violet aura wisps, unarmed, calm transcendent gait. Clean crisp hand-painted ink-outline game sprite, classic 2D stylized anime proportions (approx 1:4.3 head-to-body ratio), NO grid lines, NO text, NO shadow.
 ```
 
 ---
