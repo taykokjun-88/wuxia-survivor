@@ -49,7 +49,7 @@ class KuangFeng extends SkillBase:
 			for k in 1 + sl:
 				w.spawn_proj(self, a + (float(k) - float(sl) * 0.5) * 0.28, o)
 			if enhanced():
-				w.hp = minf(w.st("max_hp"), w.hp + ev(1.0, 1.5, 2.0))
+				w.heal_player(ev(0.6, 1.0, 1.4), true)
 		return true
 
 
@@ -206,8 +206,9 @@ class YuNv extends SkillBase:
 			w.cut_hostile_projs(w.player_pos, r * 1.3)
 			w.tal_spd_t = 3.0
 			w.tal_spd_v = 0.2
-		var heal := minf(10.0, n * float(def.get("heal_hit", 1.0)) * (2.0 if empowered else 1.0))
-		w.hp = minf(w.st("max_hp"), w.hp + heal)
+		var cap := 6.0 if empowered else 4.0
+		var heal := minf(cap, n * float(def.get("heal_hit", 0.5)) * (1.5 if empowered else 1.0))
+		w.heal_player(heal, true)
 		return true
 
 

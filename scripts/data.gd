@@ -24,6 +24,7 @@ var difficulty: Dictionary = {}   # 综合难度带来的奖励系数
 var shi: Array = []                # 无迹九变剑的九「式」
 var gear: Dictionary = {}         # 装备：部位 / 稀有度 / 词条池
 var alchemy: Dictionary = {}      # 药铺：草药 / 出征丹 / 药葫芦 / 洗髓仙丹
+var stat_caps: Dictionary = {}    # 角色全属性曲线上限表（43 项加成键）
 var font_bold: Font               # 楷体粗体（"极"等需要突出的字）
 
 
@@ -52,6 +53,7 @@ func _ready() -> void:
 			talent_trees = tp
 	gear = d["gear"]
 	alchemy = d.get("alchemy", {})
+	stat_caps = d.get("stat_caps", {})
 	shi = d.get("shi", [])
 	boss_skills = d.get("boss_skills", {})
 	town = d["town"]
@@ -66,6 +68,21 @@ func _ready() -> void:
 
 func T(key: String) -> float:
 	return float(tuning[key])
+
+
+## 统一递减曲线（单步强化）：增量 = v × (1 - cur / cap)，首次强化 = v，永远小于 cap
+static func curve_step(cur: float, v: float, cap: float) -> float:
+	if cap <= 0.0:
+		return v
+	var remain := maxf(0.0, 1.0 - cur / cap)
+	return v * remain
+
+
+## 统一递减曲线（汇总属性）：actual = cap × (1 - exp(-bonus / cap))
+static func curve_exp(bonus: float, cap: float) -> float:
+	if cap <= 0.0 or bonus <= 0.0:
+		return bonus
+	return cap * (1.0 - exp(-bonus / cap))
 
 
 ## 取按等级分档的数值：数组按 (level-1) 取值，标量直接返回。

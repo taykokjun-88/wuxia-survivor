@@ -188,7 +188,7 @@ class WhirlPalm extends SkillBase:
 		if int(w.st("t_luanhua")) > 0 and n >= 3:           # 乱花漫天：三圈满时追加全屏一圈，并回复 5% 气血
 			w.area_hit(self, w.player_pos, 700.0, p("damage") * 0.6, p("knock") * 2.0)
 			w.add_fx("ring", w.player_pos, 0.5, {"r0": 30.0, "r1": 600.0, "color": GameWorld.INK, "vfx": "burst_wind", "size": 1100.0})
-			w.hp = minf(w.st("max_hp"), w.hp + w.st("max_hp") * 0.05 * w.heal_mult())
+			w.heal_player(w.st("max_hp") * 0.02 * w.heal_mult(), true)
 		return true
 
 
@@ -223,7 +223,9 @@ class VajraFist extends SkillBase:
 		var ratio := 1.0 if empowered else w.neili / max_n
 		var mult := 0.8 + (1.2 + 0.1 * w.st("t_chenyue")) * ratio          # 沉岳蓄势：内力越满伤害越高的上限 +10%/级
 		if enhanced() and ratio >= ev(0.9, 0.8, 0.7):
-			w.add_shield(ev(25.0, 40.0, 55.0))
+			if w.time - w._icd_chunyue_shield >= 4.0:
+				w._icd_chunyue_shield = w.time
+				w.add_shield(ev(15.0, 25.0, 35.0))
 			mult *= 1.3
 		else:
 			w.neili = maxf(0.0, w.neili - p("cost"))

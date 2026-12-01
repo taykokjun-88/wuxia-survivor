@@ -4060,10 +4060,18 @@ func _populate_stats_chart(w: GameWorld) -> void:
 	kpi.add_theme_constant_override("separation", 6)
 	kpi.add_child(_stats_pill("总伤害", _commas(int(tot)), Color("#f0c858")))
 	kpi.add_child(_stats_pill("平均秒伤", "%s/s" % _commas(dps), Color("#6fd8e8")))
-	kpi.add_child(_stats_pill("攻击加成", "+%d%%" % int(roundf(w.st("damage_pct") * 100.0)), Color("#f3ead2")))
-	kpi.add_child(_stats_pill("暴击 / 爆伤", "%d%% ×%.2f" % [int(roundf(w.st("crit_chance") * 100.0)), w.st("crit_mult")], Color("#ff9a68")))
-	kpi.add_child(_stats_pill("破甲 / 冷却", "%d%% / -%d%%" % [int(roundf(w.st("armor_pierce") * 100.0)), int(roundf(w.st("cd_reduce") * 100.0))], Color("#b8e0a8")))
-	kpi.add_child(_stats_pill("防御 / 格挡", "%.1f / %d%%" % [w.st("armor"), int(roundf(w.block_chance() * 100.0))], Color("#a8c8f0")))
+	var _fmt_curve_pct := func(k: String) -> String:
+		var act := int(roundf(w.st(k) * 100.0))
+		var raw := int(roundf(w.st_raw(k) * 100.0))
+		return ("%d%%（堆%d%%）" % [act, raw]) if raw - act >= 2 else ("%d%%" % act)
+	var _fmt_curve_f := func(k: String) -> String:
+		var act := w.st(k)
+		var raw := w.st_raw(k)
+		return ("%.1f（堆%.1f）" % [act, raw]) if raw - act >= 0.4 else ("%.1f" % act)
+	kpi.add_child(_stats_pill("攻击加成", "+" + _fmt_curve_pct.call("damage_pct"), Color("#f3ead2")))
+	kpi.add_child(_stats_pill("暴击 / 爆伤", "%s ×%.2f" % [_fmt_curve_pct.call("crit_chance"), w.st("crit_mult")], Color("#ff9a68")))
+	kpi.add_child(_stats_pill("破甲 / 冷却", "%s / -%s" % [_fmt_curve_pct.call("armor_pierce"), _fmt_curve_pct.call("cd_reduce")], Color("#b8e0a8")))
+	kpi.add_child(_stats_pill("防御 / 格挡", "%s / %d%%" % [_fmt_curve_f.call("armor"), int(roundf(w.block_chance() * 100.0))], Color("#a8c8f0")))
 	root.add_child(kpi)
 
 	# 战局高光战报栏（最高单击 / 最高连斩 / 破罡次数 / 核心构筑）
