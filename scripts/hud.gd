@@ -942,7 +942,9 @@ func _build_loadout() -> void:
 		var avg := (float(diff["count"]) + float(diff["hp"]) + float(diff["speed"])) / 300.0
 		var rew := ""
 		if avg > 1.0:
-			rew = "　经验+%d%% · 修为+%d%% · 掉宝↑" % [int(round((avg - 1.0) * float(Data.difficulty["exp_in_run"]) * 100.0)), int(round((avg - 1.0) * float(Data.difficulty["exp_meta"]) * 100.0))]
+			rew = "　修为+%d%% · 银两↑ · 掉宝↑" % int(round((avg - 1.0) * float(Data.difficulty["exp_meta"]) * 100.0))
+			if float(Data.difficulty["exp_in_run"]) > 0.0:      # 局内经验补贴默认关闭（0），开着才显示
+				rew = "　经验+%d%% · %s" % [int(round((avg - 1.0) * float(Data.difficulty["exp_in_run"]) * 100.0)), rew.substr(1)]
 		sum_lbl.text = "综合 ×%.1f%s" % [avg, rew]
 	for spec in [["count", "怪物数量"], ["hp", "怪物血量"], ["speed", "移动速度"]]:
 		var key: String = spec[0]
@@ -4693,6 +4695,9 @@ func _draw_hud() -> void:
 			var tot := w.shi_total()
 			var stg := w.dugu_stage()
 			var scol := Color("#ff4d6a") if stg >= 3 else (Color("#ffd866") if stg >= 2 else (Color("#70e8ff") if w.dugu_micro() else Color("#b8a888")))
+			var gate_wait := w.dugu_gate_pending()          # 层数够了、还差破劫：金红呼吸光
+			if gate_wait:
+				scol = Color("#ffd866").lerp(Color("#ff4d6a"), 0.5 + 0.5 * sin(w.time * 5.0))
 			for si in 9:
 				var sp := corg + Vector2(165.0 + 26.55 * float(si), 107.5) * ks
 				var lit := tot >= (si + 1) * 3
@@ -4700,6 +4705,10 @@ func _draw_hud() -> void:
 				canvas.draw_circle(sp, 3.0, scol if lit else Color(0.32, 0.28, 0.24, 0.65))
 			var tp := corg + Vector2(392.0, 111.0) * ks
 			canvas.draw_string(bold, tp, "%d/%d" % [tot, w.shi_th(3)], HORIZONTAL_ALIGNMENT_LEFT, 60.0, 11, scol)
+			if gate_wait:       # 提示写在框下沿（和其他流派攻防文字同一行；右侧数字槽太窄放不下）
+				var gp := Vector2(56.0, corg.y + c_frame_h + 11.0)
+				canvas.draw_string_outline(bold, gp, "斩末将破境", HORIZONTAL_ALIGNMENT_LEFT, 120.0, 11, 3, Color(0, 0, 0, 0.85))
+				canvas.draw_string(bold, gp, "斩末将破境", HORIZONTAL_ALIGNMENT_LEFT, 120.0, 11, scol)
 			var sr1 := _rs(Rect2(356.0, 48.0, 138.0, 19.0), corg, ks)
 			var sr2 := _rs(Rect2(356.0, 70.0, 138.0, 19.0), corg, ks)
 			canvas.draw_string(font, sr1.position + Vector2(2.0, sr1.size.y - 1.0), "攻+%d%%" % int(w.st("damage_pct") * 100.0), HORIZONTAL_ALIGNMENT_CENTER, sr1.size.x, 11, Color("#dfd4ba"))
@@ -5092,5 +5101,5 @@ func _shi_extra_h() -> float:
 func _stage_name() -> String:
 	match world.dugu_stage():
 		3: return "真·无迹九变剑"
-		2: return "万法皆破"
+		2: return "斩末将破境" if world.dugu_gate_pending() else "万法皆破"
 	return "破兵微步" if world.dugu_micro() else "初窥门径"

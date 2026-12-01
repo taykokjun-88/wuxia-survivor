@@ -106,6 +106,7 @@ func _measure(school: String, talents: Dictionary, cfg: Dictionary) -> float:
 	for xf in cfg.get("xinfa", []):
 		w.xinfa[str(xf)] = 2
 	if bool(cfg.get("dugu27", false)):
+		w.dugu_gate_passed = true      # 木桩审计直接按已破劫的真形态测
 		var need := w.shi_th(3)
 		var per := int(ceili(float(need) / 4.0))
 		w.shi = {"zong": per, "po_jian": per, "po_dao": per, "po_qiang": maxi(1, need - per * 3)}

@@ -74,7 +74,7 @@ static func comp_of(d: Dictionary) -> float:
 	return sum / 300.0
 
 
-## 难度对修为的倍率：综合难度每 +1.0，修为 +50%（×3 难度 = 修为 ×2）
+## 难度对修为的倍率：综合难度每 +1.0，修为 +60%（difficulty.exp_meta；×3 难度 = 修为 ×2.2）
 static func exp_mult(comp: float) -> float:
 	return 1.0 + (comp - 1.0) * float(Data.difficulty["exp_meta"])
 
