@@ -49,6 +49,14 @@ var poison_burst := 0.0  # >0：死亡时毒雾爆开的半径
 var poison_burst_f := 1.0  # 毒雾伤害系数（不强化的毒雾弥漫只有 50%）
 var weak_fx := 0.0       # 「破绽」提示的冷却（避免飘字刷屏）
 
+# 江湖奇遇守坛（劫镖玄铁箱 / 龙脉聚气坛的守卫和小弟）
+var qiyu_guard := false     # 守坛怪：拴在坛周围，不追出去，远处不会被挪走
+var warded := false         # 「镇坛」护体：主角进奇遇圈之前，打不到、打不动
+var home := Vector2.ZERO    # 坛中心
+var post := Vector2.ZERO    # 没人来时站的位置
+var cap_rate := 0.0         # >0：每秒最多掉这么多血（守卫头目用，保证正面打满几秒）
+var cap_budget := 0.0       # 当前还能掉多少血（随时间回补）
+
 # 精英 / Boss
 var is_elite := false
 var is_boss := false

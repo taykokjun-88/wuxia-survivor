@@ -6,7 +6,8 @@ extends Node
 ##   已配置：有保存的登录 → 自动登录；否则登录 / 注册界面（注册必须有邀请码）
 ##           登录后以云端流派为准（云端没有而本机有，则上传）
 
-enum State { BOOT, AUTH, CHARS, CREATE, TOWN, DIALOG, LOADOUT, PLAY, CHOOSE, PAUSED, END, MODAL }
+enum State { BOOT, AUTH, CHARS, CREATE, TOWN, DIALOG, LOADOUT, PLAY, CHOOSE, PAUSED, END, MODAL, EPILOGUE, FALLING }
+# EPILOGUE：胜利收尾（还能走动，到点或按确认才结算）；FALLING：阵亡 / 超时后的慢动作倒地
 
 var state: State = State.BOOT
 var modal_return: State = State.TOWN
@@ -66,6 +67,8 @@ func _ready() -> void:
 	add_child(ult_cutin)
 	world.ult_cutin_triggered.connect(func(k: String, t: String, s: String, c: Color) -> void:
 		ult_cutin.trigger(k, t, s, c, Settings.ult_cutin_dur()))
+	world.ally_cutin_triggered.connect(func(k: String, t: String, s: String, c: Color) -> void:
+		ult_cutin.trigger(k, t, s, c, Settings.ally_cutin_dur()))
 	hud.end_continue_requested.connect(func() -> void:
 		if state == State.END and not _uploading:
 			_end_to_town())
@@ -101,8 +104,9 @@ func _ready() -> void:
 	hud.enhance_requested.connect(_on_enhance)
 	hud.reforge_requested.connect(_on_reforge)
 	hud.town_quick_action.connect(_on_town_quick_action)
-	world.player_died.connect(_on_end.bind(false))
-	world.victory.connect(_on_end.bind(true))
+	world.player_died.connect(_on_death)
+	world.victory.connect(_on_victory)
+	hud.epilogue_skip_requested.connect(_skip_epilogue)
 	Settings.apply_all()
 	_show_game(false)
 	_boot()
@@ -127,6 +131,15 @@ func _physics_process(dt: float) -> void:
 	if state == State.TOWN:
 		town.input_move = Input.get_vector("move_left", "move_right", "move_up", "move_down")
 		town.step(dt)
+		return
+	if state == State.EPILOGUE:
+		_tick_epilogue(dt)
+		return
+	if state == State.FALLING:
+		_fall_t += dt
+		world.step(dt * float(Data.tuning["ending"]["defeat_slow"]))
+		if _fall_t >= float(Data.tuning["ending"]["defeat_s"]):
+			_on_end(false)
 		return
 	if state != State.PLAY:
 		return
@@ -169,7 +182,7 @@ func _desired_bgm() -> String:
 func _process(dt: float) -> void:
 	Bgm.play(_desired_bgm())
 	var in_cs := cutscene != null and cutscene.is_playing()
-	touch.set_mode("" if in_cs else ("play" if state == State.PLAY else ("town" if state == State.TOWN else "")))
+	touch.set_mode("" if in_cs else ("play" if state == State.PLAY or state == State.EPILOGUE else ("town" if state == State.TOWN else "")))
 	GameHud.touch_mode = touch.is_active() or (touch.touch_seen and not touch.keyboard_seen)
 	if town.visible:
 		cam.position = Vector2(town.player_pos.x, town.player_pos.y * Depth.tilt)
@@ -178,8 +191,10 @@ func _process(dt: float) -> void:
 		return
 	Depth.cam_y = world.player_pos.y
 	cam.position = Vector2(world.player_pos.x, world.player_pos.y * Depth.tilt)
-	if state != State.PLAY:                # 选卡 / 暂停 / 结算时战斗不推进：震屏在这里衰减，否则画面会停在震动状态一直抖
+	if state != State.PLAY and state != State.EPILOGUE and state != State.FALLING:      # 选卡 / 暂停 / 结算时战斗不推进：震屏在这里衰减，否则画面会停在震动状态一直抖
 		world.tick_shake(dt)
+	if ult_cutin.is_playing():             # 特写期间战斗冻结、震屏停在原值：直接清掉，镜头不抖，收起后也不补抖
+		world.shake = 0.0
 	if world.shake > 0.0 and Settings.shake_scale() > 0.0:
 		cam.offset = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * world.shake * Settings.shake_scale()
 	else:
@@ -270,6 +285,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			if event.is_action_pressed("ui_cancel"):
 				state = State.PLAY
 				hud.hide_overlay()
+		State.EPILOGUE:
+			# 键盘确认 / 手柄 A / 鼠标左键提前结算。触屏只认底部那个按钮：点屏幕是在推摇杆走路
+			var click: bool = event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
+				and event.device != InputEvent.DEVICE_ID_EMULATION and not GameHud.touch_mode
+			if click or event.is_action_pressed("ui_accept"):
+				get_viewport().set_input_as_handled()
+				_skip_epilogue()
 		State.CHOOSE:
 			if event is InputEventKey and event.pressed and not event.echo:
 				var idx := int(event.keycode) - int(KEY_1)
@@ -708,8 +730,59 @@ func _end_to_town() -> void:
 	_enter_town()
 
 
+var _fall_t := 0.0
+
+
+## 打赢了：先进几秒收尾再结算（斩杀发生在战斗帧中间，场面清理放到下一帧做）
+func _on_victory() -> void:
+	if state == State.END or state == State.EPILOGUE:
+		return
+	state = State.EPILOGUE
+	hud.hide_choices()
+	hud.hide_boss_intro()
+
+
+## 阵亡 / 超时：慢动作倒地约 2 秒再出结算
+func _on_death() -> void:
+	if state == State.END or state == State.EPILOGUE or state == State.FALLING:
+		return
+	state = State.FALLING
+	_fall_t = 0.0
+	hud.hide_choices()
+	hud.hide_boss_intro()
+
+
+func _tick_epilogue(dt: float) -> void:
+	if ult_cutin.is_playing():
+		return
+	if not world.ep_on:
+		hud.clear_banter()
+		world.begin_victory_epilogue()
+		hud.show_epilogue(world.ep_title)
+	world.input_move = Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	world.epilogue_step(dt)
+	var cfg: Dictionary = Data.tuning["ending"]
+	if world.ep_t >= float(cfg["victory_skip_s"]):
+		hud.show_epilogue_hint()
+	if world.ep_t >= float(cfg["victory_auto_s"]):
+		_finish_epilogue()
+
+
+## 玩家要求提前结算：收尾开始 victory_skip_s 秒之后才认，免得斩杀瞬间连按的键直接跳过
+func _skip_epilogue() -> void:
+	if state == State.EPILOGUE and world.ep_on and world.ep_t >= float(Data.tuning["ending"]["victory_skip_s"]):
+		_finish_epilogue()
+
+
+func _finish_epilogue() -> void:
+	if state != State.EPILOGUE:
+		return
+	_on_end(true)
+
+
 func _on_end(won: bool) -> void:
 	state = State.END
+	hud.hide_epilogue()
 	hud.hide_choices()
 	hud.clear_banter()
 	hud.hide_boss_intro()
@@ -743,8 +816,7 @@ func _on_end(won: bool) -> void:
 			hud.set_end_extra(_herbs_line(world.run_herbs))
 		return
 	_uploading = true
-	hud.set_end_locked(true)
-	hud.set_end_extra("成绩上传中…")
+	hud.set_end_locked(true)            # 结尾提示行会写「成绩上传中，请稍候……」，这里不再另写一行
 	var sent_char := Net.char_id
 	var summary := world.run_summary()
 	var res: Dictionary = await Net.submit_run(summary, sent_char)

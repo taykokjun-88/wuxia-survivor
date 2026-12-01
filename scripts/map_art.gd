@@ -58,6 +58,9 @@ func load_dir(dir: String, weights: Dictionary = {}) -> bool:
 				var f := "%s/props/%s" % [dir, str(js[id]["file"])]
 				if ResourceLoader.exists(f):
 					props[str(id)] = {"tex": load(f), "w": int(js[id]["w"]), "h": int(js[id]["h"])}
+					for bk in ["bw", "bh"]:                    # 碰撞块尺寸跟图走（拼接墙段要整张宽 / 整段高都挡住）
+						if (js[id] as Dictionary).has(bk):
+							props[str(id)][bk] = float(js[id][bk])
 					if bool(js[id].get("block", false)):
 						block_ids[str(id)] = true
 	prop_weights = weights.duplicate()
@@ -231,8 +234,8 @@ func _cell_blockers(cx: int, cy: int) -> Array:
 		var d: Dictionary = props[pr["id"]]
 		var at: Vector2 = pr["pos"]
 		var sc: float = float(pr.get("s", 1.0))
-		var hw: float = float(pr.get("bw", float(d["w"]) * 0.40 * sc))
-		var fh: float = float(pr.get("bh", clampf(float(d["h"]) * 0.30 * sc, 10.0, 28.0)))
+		var hw: float = float(pr.get("bw", float(d["bw"]) * sc if d.has("bw") else float(d["w"]) * 0.40 * sc))
+		var fh: float = float(pr.get("bh", float(d["bh"]) * sc if d.has("bh") else clampf(float(d["h"]) * 0.30 * sc, 10.0, 28.0)))
 		rects.append(Rect2(at.x - hw, at.y - fh, hw * 2.0, fh + 2.0))
 	if layout != null:
 		rects.append_array(_lay_rects.get(key, []))

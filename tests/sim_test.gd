@@ -145,7 +145,18 @@ func _ready() -> void:
 		await _ult_cutin_test()
 	if only == "cooldown":
 		_cooldown_rule_test()
-	print("\nRESULT: %s" % ("FAIL (%d)" % failures if failures > 0 else "OK"))
+	if only == "" or only == "t028":
+		await _t028_ui_test()
+		_check(_t028_ui_done, "T028 界面小修测试应跑到末尾（中途脚本报错会提前退出）")
+		_t028_qiyu_test()
+		_check(_t028_qiyu_done, "T028 奇遇测试应跑到末尾")
+		_t028_range_test()
+		_check(_t028_range_done, "T028 招式范围测试应跑到末尾")
+		_t028_walls_test()
+		_check(_t028_walls_done, "T028 围墙测试应跑到末尾")
+		_t028_ending_test()
+		_check(_t028_ending_done, "T028 收尾测试应跑到末尾")
+	print("\nRESULT:%s" % ("FAIL (%d)" % failures if failures > 0 else "OK"))
 	if failures > 0 and OS.get_environment("GITHUB_ACTIONS") == "true":
 		# GitHub 错误标注：不用登录看日志，任务页和公开接口上直接能看到失败了哪几条（换行要写成 %0A）
 		var all := "RESULT FAIL (%d)\n%s" % [failures, "\n".join(fail_msgs)]
@@ -6460,6 +6471,586 @@ func _reset_state_test() -> void:
 	_free_world(w)
 	print("  跨局状态重置 & 刀客爆血防连环炸  OK")
 
+
+
+## T028 局内小修：伤害构成中文名、上传提示只写一处、友军特写更短、特写期间不抖、对话框在左下
+func _t028_ui_test() -> void:
+	print("\n=== T028 结算页 / 特写 / 对话框 ===")
+	var old_path: String = Save.path
+	var old_url: String = Net.api_url
+	var old_token: String = Net.token
+	var save_file := "user://test_t028_save.json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_file))
+	Save.path = save_file
+	Save.load_data()
+	Net.api_url = ""
+
+	# ① 伤害构成：脚本里写死的每个来源、全部招式、奥义，都有中文名
+	var w0 := _new_world(2801, "chain_fist")
+	var sids: Dictionary = {"ult": true}
+	for id in Data.skills:
+		sids[str(id)] = true
+	var re_stat := RegEx.new()
+	re_stat.compile("skill_dmg\\[\"([a-z0-9_]+)\"\\]")
+	var re_arg := RegEx.new()
+	re_arg.compile(", \"([a-z0-9_]+)\"[,)]")
+	for fn in ["world.gd", "boss_ai.gd", "skills/skill_base.gd", "skills/fist_skills.gd", "skills/sword_skills.gd", "skills/blade_skills.gd", "skills/spear_skills.gd"]:
+		for ln in FileAccess.get_file_as_string("res://scripts/" + fn).split("\n"):
+			for m in re_stat.search_all(ln):
+				sids[m.get_string(1)] = true
+			if ln.contains("hit_enemy(") or ln.contains("area_hit_raw("):
+				for m in re_arg.search_all(ln):
+					sids[m.get_string(1)] = true
+	for need in ["qinggong", "brazier", "bleed", "poju", "jinshe", "tongren_chain", "ally_exec", "u_burn", "u_fist1"]:
+		_check(sids.has(need), "脚本扫描应找到伤害来源 %s" % need)
+	var ascii_only := RegEx.new()
+	ascii_only.compile("^[\\x20-\\x7e]*$")
+	for sid: String in sids:
+		var nm := GameHud.damage_source_name(w0, sid)
+		_check(nm != "其他伤害" and ascii_only.search(nm) == null, "伤害来源 %s 应有中文名（实际「%s」）" % [sid, nm])
+		_check(GameHud.damage_source_icon(w0, sid) != null, "伤害来源 %s 应有图标" % sid)
+	_check(GameHud.damage_source_name(w0, "no_such_source") == "其他伤害", "没登记的来源显示「其他伤害」而不是英文 id")
+	_check(GameHud.damage_source_name(w0, "ult") == "真气爆发", "未自悟时奥义伤害叫「真气爆发」")
+	Save.set_cleared({"black_wind": true})
+	if Entitlements.ult_enabled():                 # 正式版没有自悟奥义，那时仍叫真气爆发
+		_check(GameHud.damage_source_name(w0, "ult") == "奥义·震岳无极", "自悟后按职业显示奥义名（实际「%s」）" % GameHud.damage_source_name(w0, "ult"))
+	Save.set_cleared({})
+	_free_world(w0)
+
+	# ② 上传中：结算页只有一处「成绩上传中」
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	main.set_physics_process(false)
+	main.set_process(false)
+	var w: GameWorld = main.world
+	var h: GameHud = main.hud
+	w.god = true
+	w.start_run("chain_fist", "tashue")
+	w.time = 100.0
+	w.skill_dmg = {"brazier": 500.0, "ult": 400.0, "qinggong": 300.0, "chain_fist": 200.0}
+	var seen: Array = []
+	Net.api_url = "http://mock"
+	Net.token = "t"
+	Net.transport = func(_is_get: bool, _url: String, _body: Dictionary) -> Dictionary:
+		seen.append(h.overlay_body.text)
+		return {"ok": false, "err": "bad_request", "msg": "测试"}
+	await main._on_end(false)
+	_check(seen.size() >= 1 and str(seen[0]).count("成绩上传中") == 1, "上传中只写一行提示（实际 %d 处）" % (str(seen[0]).count("成绩上传中") if not seen.is_empty() else -1))
+	_check(not h.overlay_body.text.contains("成绩上传中"), "上传结束后提示撤掉")
+	await get_tree().process_frame
+	var shown: Array = []
+	for lb in h.stats_chart_panel.find_children("*", "Label", true, false):
+		shown.append((lb as Label).text)
+	for nm in ["火盆（机关）", "真气爆发", "轻功冲撞"]:
+		_check(shown.has(nm), "结算页伤害构成里应有「%s」" % nm)
+	for nm in ["brazier", "ult", "qinggong"]:
+		_check(not shown.has(nm), "结算页不应出现英文 id %s" % nm)
+	Net.transport = Callable()
+	Net.api_url = ""
+	Net.token = old_token
+	h.hide_overlay()
+
+	# ③ 友军特写固定 0.75 秒，玩家奥义按设置档位
+	for trio in [[2, 1.6, 0.75], [1, 0.30, 0.30], [0, 0.0, 0.0]]:
+		Settings.set_val("ult_cutin", trio[0])
+		_check(is_equal_approx(Settings.ult_cutin_dur(), trio[1]) and is_equal_approx(Settings.ally_cutin_dur(), trio[2]),
+			"档位 %d：奥义 %.2f / 友军 %.2f（实际 %.2f / %.2f）" % [trio[0], trio[1], trio[2], Settings.ult_cutin_dur(), Settings.ally_cutin_dur()])
+	Settings.set_val("ult_cutin", 2)
+	var own := [0]
+	var ally := [0]
+	w.ult_cutin_triggered.connect(func(_k: String, _t: String, _s: String, _c: Color) -> void: own[0] += 1)
+	w.ally_cutin_triggered.connect(func(_k: String, _t: String, _s: String, _c: Color) -> void: ally[0] += 1)
+	w.start_run("chain_fist", "tashue", "yanmen")
+	w.time = 100.0
+	var fin: Enemy = w._spawn_enemy("ym_boss", w.player_pos + Vector2(300, 0))
+	fin.is_boss = true
+	fin.is_final = true
+	w.bosses.append(fin)
+	w._trigger_yanmen_phase2(fin)
+	var own0: int = own[0]
+	var ally0: int = ally[0]
+	w._spawn_yanmen_ally(1)
+	_check(ally[0] == ally0 + 1 and own[0] == own0, "友军驰援走友军特写信号（友军 %d / 奥义 %d）" % [ally[0] - ally0, own[0] - own0])
+
+	# ④ 特写期间镜头不抖，收起后不补抖
+	w.start_run("chain_fist", "tashue")
+	main.state = main.State.PLAY
+	main.town.visible = false
+	var cut: UltCutIn = main.ult_cutin
+	cut.set_process(false)
+	w.shake = 14.0
+	cut.start("fist", "奥义测试", "", Color.WHITE, 0.75)
+	main._process(DT)
+	_check(main.cam.offset == Vector2.ZERO and w.shake == 0.0, "特写期间镜头不抖（offset %s，shake %.1f）" % [str(main.cam.offset), w.shake])
+	cut._process(1.0)
+	main._process(DT)
+	_check(not cut.is_playing() and main.cam.offset == Vector2.ZERO, "特写收起后不补抖")
+
+	# ⑤ 对话框：左下角、不超过屏宽 35%、不挡顶部首领血条和右下按钮；触屏时在摇杆上方
+	var long_line := "单局破尽三名头目罡气且毫发无伤！身法已具游蛇之灵，回竹溪村寻茶馆老包可获传「游蛇巧步」！单局破尽三名头目罡气且毫发无伤！"
+	for touch_on in [false, true]:
+		GameHud.touch_mode = touch_on
+		h.clear_banter()
+		h.push_banter("江湖奇遇 · 游蛇无伤", long_line, "res://assets/town/npc/sage.png")
+		for i in 3:
+			await get_tree().process_frame
+		var r: Rect2 = h._banter_panel.get_global_rect()
+		var vs: Vector2 = h.get_viewport().get_visible_rect().size
+		var tag := "触屏" if touch_on else "键鼠"
+		print("  对话框（%s）%s / 画布 %s" % [tag, str(r), str(vs)])
+		_check(r.position.x >= 0.0 and r.end.x <= vs.x * 0.35, "%s：对话框在左侧且宽 ≤ 35%%（%s）" % [tag, str(r)])
+		_check(r.position.y >= 300.0, "%s：对话框在下半屏，不挡首领血条（上沿 %.0f）" % [tag, r.position.y])
+		var floor_y := vs.y - 130.0 - TouchControls.STICK_R if touch_on else vs.y - 40.0
+		_check(r.end.y <= floor_y, "%s：对话框下沿 %.0f 不压住%s" % [tag, r.end.y, "摇杆" if touch_on else "底部提示行"])
+	GameHud.touch_mode = false
+	h.clear_banter()
+	h.push_banter("旧对话", "上一句还没放完")
+	h.show_boss_intro("测试首领", "测试地图 · 守关首领", "", "来者何人！")
+	var in_box := false
+	for lb in h._banter_panel.find_children("*", "Label", true, false):
+		in_box = in_box or (lb as Label).text == "来者何人！"
+	var in_banner := false
+	for lb in h._boss_intro_layer.find_children("*", "Label", true, false):
+		in_banner = in_banner or (lb as Label).text.contains("来者何人")
+	_check(in_box and not in_banner, "首领登场台词在左下对话框，不在中央横幅里")
+	h.hide_boss_intro()
+	h.clear_banter()
+	remove_child(main)
+	main.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_file))
+	Save.path = old_path
+	Save.load_data()
+	Net.api_url = old_url
+	_t028_ui_done = true
+	print("  中文名 / 单行提示 / 友军特写 / 不抖 / 对话框  OK")
+
+
+var _t028_ui_done := false     # CI 不拦 SCRIPT ERROR：测试函数中途报错会静默跳过，所以末尾置位再查
+
+
+## 手动在指定时间生成一个奇遇（清场，别的怪不干扰）
+func _qiyu_world(kind: String, at_time: float = 200.0, seed_v: int = 2810) -> GameWorld:
+	var w := _new_world(seed_v, "chain_fist")
+	w.time = at_time
+	w.enemies.clear()
+	w.qiyu_next_t = 1.0e9
+	w._spawn_qiyu(kind)
+	w._rebuild_grid()
+	return w
+
+
+## T028 江湖奇遇：守卫守坛 + 镇坛护体、血量随时间、残碑伏兵与打断、灵泉概率
+func _t028_qiyu_test() -> void:
+	print("\n=== T028 江湖奇遇 ===")
+	var old_path: String = Save.path
+	var save_file := "user://test_t028_qiyu_save.json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_file))
+	Save.path = save_file
+	Save.load_data()
+	var cfg: Dictionary = Data.tuning["qiyu"]
+	var leash := float(cfg["guard_leash"])
+
+	# ① 进圈前：打不到、不掉血、不被锁定
+	var w := _qiyu_world("chest")
+	var g: Enemy = w.qiyu["guard"]
+	var center: Vector2 = w.qiyu["pos"]
+	_check(g != null and g.warded and g.qiyu_guard and g.is_elite, "宝箱守卫生成时带「镇坛」护体")
+	_check(is_equal_approx(g.max_hp, w.qiyu_guard_hp("chest", 200.0)), "守卫血量按公式（实际 %.0f）" % g.max_hp)
+	var hp0 := g.hp
+	_check(w.hit_enemy(g, 1.0e7, ["范围"], Vector2(900, 0), "chain_fist") == 0.0, "护体时招式伤害为 0")
+	w.damage_enemy(g, 1.0e7, Vector2(900, 0))
+	w.apply_bleed(g, 3, 1000.0)
+	w.poison_enemy(g, 1000.0, "jinshe")
+	w.stun_enemy(g, 5.0)
+	w.slow_enemy(g, 0.3, 5.0)
+	w.apply_vuln(g, 0.5)
+	w.area_hit_raw(g.pos, 200.0, 1.0e7, ["范围"], "ult", 300.0, 2.0)
+	_check(g.alive and g.hp == hp0 and g.bleed_stacks == 0 and g.poison_t <= 0.0 and g.stun <= 0.0 and g.knock == Vector2.ZERO, "护体时不掉血、不流血中毒定身击退")
+	w.player_pos = g.pos + Vector2(100, 0)
+	_check(w.nearest_enemy(400.0) != g and not w.nearest_n(400.0, 5).has(g) and not w.any_enemy_within(g.pos, 10.0), "护体时自动瞄准不选守卫")
+
+	# ② 守卫离不开坛：主角在出手范围内 → 靠过来但出不了圈；放冷箭；击退和远走也拉不走
+	var max_off := 0.0
+	var shot := false
+	for i in int(6.0 / DT):
+		w.player_pos = center + Vector2(250, 0)
+		if i == 60:
+			g.knock = Vector2(6000, 0)
+		w.step(DT)
+		max_off = maxf(max_off, g.pos.distance_to(center))
+		shot = shot or g.cast_id == "arrow"
+	_check(max_off <= leash + 0.5, "守卫离坛最远 %.1f，应 ≤ %.0f" % [max_off, leash])
+	_check(g.pos.distance_to(center + Vector2(250, 0)) < 175.0, "主角在 250 外：守卫朝主角靠过来（还差 %.0f）" % g.pos.distance_to(center + Vector2(250, 0)))
+	_check(shot, "够不着时守卫放冷箭")
+	_check(g.warded and g.hp == hp0, "主角没进圈：护体一直在，血没掉")
+	for i in int(8.0 / DT):
+		w.player_pos = center + Vector2(2400, 0)
+		w.step(DT)
+		max_off = maxf(max_off, g.pos.distance_to(center))
+	_check(g.alive and max_off <= leash + 0.5 and g.pos.distance_to(g.post) < 45.0,"主角走远：守卫回原位，不会被挪到主角身边（离坛 %.0f）" % g.pos.distance_to(center))
+
+	# ③ 进圈破护体；正面猛打至少 5 秒
+	w.player_pos = center
+	w._tick_qiyu(DT)
+	_check(not g.warded and not bool(w.qiyu["warded"]), "主角进圈后护体消散")
+	w.player_pos = center + Vector2(400, 0)
+	w._tick_qiyu(DT)
+	_check(not g.warded, "退出圈外护体不会回来")
+	var frames := 0
+	w.player_pos = center
+	while g.alive and frames < 900:
+		w._tick_qiyu(DT)
+		w.damage_enemy(g, 1.0e9, Vector2.ZERO)
+		frames += 1
+	var kill_s := frames * DT
+	_check(kill_s >= 4.9 and kill_s <= 5.3, "火力再高，守卫也要打约 5 秒（实际 %.2f 秒）" % kill_s)
+	var silver0 := Save.silver()
+	w._tick_qiyu(DT)
+	_check(w.qiyu.is_empty() and Save.silver() == silver0 + 120, "击败守卫后在圈内开箱，奖励不变")
+	_free_world(w)
+
+	# ④ 血量随时间、随怪物血量倍率
+	var wh := _new_world(2811)
+	var h90 := wh.qiyu_guard_hp("chest", 90.0)
+	var h300 := wh.qiyu_guard_hp("chest", 300.0)
+	var h600 := wh.qiyu_guard_hp("chest", 600.0)
+	_check(h90 < h300 and h300 < h600, "守卫血量随时间增加（%.0f / %.0f / %.0f）" % [h90, h300, h600])
+	var tbl: Array = cfg["guard_hp"]
+	var mid := (float(tbl[0][0]) + float(tbl[1][0])) * 0.5
+	_check(is_equal_approx(wh.qiyu_guard_hp("chest", mid), (float(tbl[0][1]) + float(tbl[1][1])) * 0.5), "表内按时间线性插值")
+	_check(is_equal_approx(wh.qiyu_guard_hp("chest", 0.0), float(tbl[0][1])) and is_equal_approx(wh.qiyu_guard_hp("chest", 5000.0), float(tbl[tbl.size() - 1][1])), "表外取两端")
+	_check(is_equal_approx(wh.qiyu_guard_hp("dragon", 300.0), h300 * float(cfg["dragon_hp_mult"])), "龙脉守卫血量 ×%.2f" % float(cfg["dragon_hp_mult"]))
+	wh.difficulty["hp"] = 2.0
+	_check(is_equal_approx(wh.qiyu_guard_hp("chest", 300.0), h300 * 2.0), "守卫血量跟怪物血量倍率走")
+	_free_world(wh)
+
+	# ⑤ 龙脉聚气坛带 2~3 个小弟；开坛后剩下的小弟照常追人
+	for sd in [1, 2, 3, 4]:
+		var wd := _qiyu_world("dragon", 300.0, 2820 + sd)
+		var guards: Array = wd.qiyu["guards"]
+		var lead: Enemy = wd.qiyu["guard"]
+		_check(guards.size() >= 3 and guards.size() <= 4, "龙脉：头目 + 2~3 个小弟（实际共 %d）" % guards.size())
+		for m: Enemy in guards:
+			_check(m.warded and m.qiyu_guard and m.pos.distance_to(wd.qiyu["pos"]) <= leash + 0.5, "龙脉守卫和小弟都守坛、带护体")
+			if m != lead:
+				_check(m.max_hp < lead.max_hp * 0.5 and m.cap_rate == 0.0, "小弟血量远低于头目、没有掉血上限")
+		wd.player_pos = wd.qiyu["pos"]
+		wd._tick_qiyu(DT)
+		lead.cap_rate = 0.0
+		var bonus0 := wd.burst_bonus
+		wd.damage_enemy(lead, 1.0e9, Vector2.ZERO)
+		wd._tick_qiyu(DT)
+		_check(wd.qiyu.is_empty() and wd.burst_bonus == bonus0 + 1, "击败头目触坛：爆发 +1")
+		for m: Enemy in guards:
+			_check(m == lead or (m.alive and not m.qiyu_guard and not m.warded), "开坛后剩下的小弟解除守坛")
+		_free_world(wd)
+
+	# ⑥ 过期：守卫一起消失
+	var we := _qiyu_world("chest")
+	var ge: Enemy = we.qiyu["guard"]
+	we.qiyu["life"] = 0.001
+	we._tick_qiyu(DT)
+	_check(we.qiyu.is_empty() and not ge.alive, "奇遇过期时守卫消失，不会留一个打不动的怪")
+	_free_world(we)
+
+	# ⑦ 武学残碑：开始参悟刷一次伏兵；挨打倒退 1 秒、不低于 0
+	var ws := _qiyu_world("stele", 240.0)
+	var sp: Vector2 = ws.qiyu["pos"]
+	_check((ws.qiyu["guards"] as Array).is_empty() and ws.enemies.is_empty(), "残碑出现时没有守卫、还没刷伏兵")
+	ws.player_pos = sp + Vector2(300, 0)
+	ws._tick_qiyu(DT)
+	_check(ws.enemies.is_empty(), "没进圈不刷伏兵")
+	ws.player_pos = sp
+	ws._tick_qiyu(DT)
+	var amb := ws.enemies.size()
+	_check(amb == ws.qiyu_ambush_count(ws.time) and amb > 0, "开始参悟刷伏兵 %d 个" % amb)
+	var near_ok := true
+	for e in ws.enemies:
+		near_ok = near_ok and e.pos.distance_to(sp) <= float(cfg["ambush_max_dist"]) + 60.0
+	_check(near_ok, "伏兵刷在残碑四周")
+	for i in 119:
+		ws._tick_qiyu(DT)
+	_check(ws.enemies.size() == amb, "伏兵只刷一次")
+	var prog := float(ws.qiyu["prog"])
+	_check(absf(prog - 2.0) < 0.05, "参悟进度随时间走（实际 %.2f）" % prog)
+	ws.god = false
+	ws.hp = ws.st("max_hp")
+	ws._hurt(1.0, true)
+	_check(absf(float(ws.qiyu["prog"]) - (prog - 1.0)) < 0.001, "挨打进度倒退 1 秒（实际 %.2f）" % float(ws.qiyu["prog"]))
+	ws.qiyu["prog"] = 0.4
+	ws._hurt(1.0, true)
+	_check(not ws.qiyu.is_empty() and float(ws.qiyu["prog"]) == 0.0, "进度不会倒成负数，残碑还在")
+	ws.qiyu["prog"] = 3.0
+	ws.player_pos = sp + Vector2(300, 0)
+	ws._hurt(1.0, true)
+	_check(float(ws.qiyu["prog"]) == 3.0, "人在圈外挨打不扣进度")
+	ws.god = true
+	_check(ws.qiyu_ambush_count(90.0) < ws.qiyu_ambush_count(600.0), "伏兵数量随时间增加（%d → %d）" % [ws.qiyu_ambush_count(90.0), ws.qiyu_ambush_count(600.0)])
+	var n100 := ws.qiyu_ambush_count(240.0)
+	ws.difficulty["count"] = 2.5
+	_check(ws.qiyu_ambush_count(240.0) > n100 and ws.qiyu_ambush_count(5000.0) == int(cfg["ambush_max"]), "伏兵跟怪物数量倍率走、有上限")
+	_free_world(ws)
+
+	# ⑧ 出现概率：灵泉 10%，空出来的给残碑
+	var wo := _new_world(2830)
+	var cnt := {"dragon": 0, "spring": 0, "chest": 0, "stele": 0}
+	for i in 1000:
+		cnt[wo.qiyu_kind_for((float(i) + 0.5) / 1000.0)] += 1
+	_check(cnt["dragon"] == 80 and cnt["spring"] == 100 and cnt["chest"] == 350 and cnt["stele"] == 470, "奇遇概率 龙脉 8 / 灵泉 10 / 宝箱 35 / 残碑 47（实际 %s）" % str(cnt))
+	var wsp := _qiyu_world("spring")
+	_check((wsp.qiyu["guards"] as Array).is_empty(), "灵泉没有守卫")
+	wsp.player_pos = wsp.qiyu["pos"]
+	wsp._tick_qiyu(DT)
+	_check(wsp.qiyu.is_empty() and wsp.qiyu_buff_t > 0.0, "灵泉踏入即完成")
+	_free_world(wsp)
+	_free_world(wo)
+
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_file))
+	Save.path = old_path
+	Save.load_data()
+	_t028_qiyu_done = true
+	print("  守坛护体 / 拴坛 / 血量表 / 小弟 / 伏兵与打断 / 概率  OK")
+
+
+var _t028_qiyu_done := false
+
+
+## T028 追加：心法「淬脉刚诀」、合璧「神功合一」的招式范围要真的生效
+func _t028_range_test() -> void:
+	print("\n=== T028 心法招式范围 ===")
+	var w := _new_world(2840, "point_finger")          # 凝霜点指不沾「范围 / 近战」标签，也不在淬脉刚诀的同修名单里
+	var r0 := float(w.skills["point_finger"].mods["range"])
+	w.xinfa["gangqi"] = 1
+	w.recalc()
+	_check(is_equal_approx(float(w.skills["point_finger"].mods["range"]), r0 + 0.03), "淬脉刚诀 +3%% 招式范围生效（%.3f → %.3f）" % [r0, float(w.skills["point_finger"].mods["range"])])
+	w.recalc()
+	_check(is_equal_approx(float(w.skills["point_finger"].mods["range"]), r0 + 0.03), "重复结算不叠加")
+	w.xinfa["puti"] = 1
+	w.recalc()
+	var want := r0 + w.st("skill_range")
+	_check(w.st("skill_range") >= 0.15 - 0.0001 and float(w.skills["point_finger"].mods["range"]) >= want - 0.0001, "合璧「神功合一」再 +12%%（面板 %.3f，招式 %.3f）" % [w.st("skill_range"), float(w.skills["point_finger"].mods["range"])])
+	w.apply_choice({"kind": "new_skill", "id": "cloud_palm", "src": "level"})
+	_check(float(w.skills["cloud_palm"].mods["range"]) >= w.st("skill_range") - 0.0001, "后学的招式一样吃到（%.3f）" % float(w.skills["cloud_palm"].mods["range"]))
+	w.xinfa.clear()
+	w.recalc()
+	_check(is_equal_approx(float(w.skills["point_finger"].mods["range"]), r0), "心法没了加成撤掉")
+	# 天赋给的招式范围只算一次
+	w.talent_stats = {"skill_range": 0.05}
+	w.start_run("point_finger", "tashue")
+	_check(is_equal_approx(float(w.skills["point_finger"].mods["range"]), r0 + 0.05), "天赋 +5%% 只加一次（实际 %.3f）" % float(w.skills["point_finger"].mods["range"]))
+	w.xinfa["gangqi"] = 1
+	w.recalc()
+	_check(is_equal_approx(float(w.skills["point_finger"].mods["range"]), r0 + 0.08), "天赋和心法相加（实际 %.3f）" % float(w.skills["point_finger"].mods["range"]))
+	_free_world(w)
+	_t028_range_done = true
+	print("  心法 / 合璧 / 新招式 / 天赋不重复  OK")
+
+
+var _t028_range_done := false
+
+
+## T028（原 T026）赤焰巅新围墙 / 拒马：旧件撤掉、墙段首尾相接没有缝、门洞开口和原来一样
+func _t028_walls_test() -> void:
+	print("\n=== T028 赤焰巅新围墙 / 拒马 ===")
+	var w := _new_world(2850)
+	w.start_run("chain_fist", "tashue", "guangming")
+	var art: MapArt = w.map_art
+	var cnt := {}
+	for pr in w.map_layout.props:
+		cnt[str(pr["id"])] = int(cnt.get(str(pr["id"]), 0)) + 1
+	for old_id in ["wall_seg", "wall_corner", "chevaux"]:
+		_check(not cnt.has(old_id) and not art.props.has(old_id), "旧物件 %s 已撤掉" % old_id)
+	for id in ["gm_wall_h", "gm_wall_v", "gm_wall_corner", "gm_chevaux_h"]:
+		_check(art.props.has(id) and art.block_ids.has(id), "%s 有贴图、挡路" % id)
+	_check(int(cnt.get("gm_wall_h", 0)) == 40 and int(cnt.get("gm_wall_v", 0)) == 34 and int(cnt.get("gm_wall_corner", 0)) == 4 and int(cnt.get("gm_chevaux_h", 0)) == 10,
+		"墙段数量：横 40 / 竖 34 / 角 4 / 拒马 10（实际 %s）" % str(cnt))
+	var holes: PackedStringArray = []
+	for wy in [1100.0, -1500.0]:                                  # 南北墙：|x| 202 ~ 1500 全挡住
+		for x in range(202, 1501, 2):
+			for sx in [-1.0, 1.0]:
+				if not art.blocked(Vector2(sx * x, wy - 8.0), 0.5):
+					holes.append("(%d, %d)" % [int(sx * x), int(wy - 8.0)])
+	for wx in [-1500.0, 1500.0]:                                  # 东西墙：门以北、门以南全挡住（旧图每段之间能钻过去）
+		for y in range(-1500, -237, 2):
+			if not art.blocked(Vector2(wx, y), 0.5):
+				holes.append("(%d, %d)" % [int(wx), y])
+		for y in range(212, 1101, 2):
+			if not art.blocked(Vector2(wx, y), 0.5):
+				holes.append("(%d, %d)" % [int(wx), y])
+	_check(holes.is_empty(), "围墙不应有缺口（%d 处，例如 %s）" % [holes.size(), ", ".join(holes.slice(0, 6))])
+	for p: Vector2 in [Vector2(0, 1092), Vector2(-196, 1092), Vector2(196, 1092), Vector2(0, -1508), Vector2(196, -1508),
+			Vector2(1500, -232), Vector2(1500, 0), Vector2(1500, 205), Vector2(-1500, -232), Vector2(-1500, 205),
+			Vector2(0, 1440), Vector2(-244, 1440), Vector2(244, 1440), Vector2(-838, 1440), Vector2(838, 1440)]:
+		_check(not art.blocked(p, 0.5), "门洞 / 冲锋道应能通过 %s" % str(p))
+	for x in range(250, 831, 2):                                  # 拒马两排：和原来一样 |x| 250 ~ 830 挡住
+		for sx in [-1.0, 1.0]:
+			_check(art.blocked(Vector2(sx * x, 1440.0), 0.5), "拒马应挡住 x=%d" % int(sx * x))
+	# 实际走一遍：顶着墙走过不去，门洞走得过去
+	for probe in [[Vector2(700, 1040), Vector2.DOWN, false], [Vector2(0, 1040), Vector2.DOWN, true], [Vector2(1440, -700), Vector2.RIGHT, false], [Vector2(1440, -20), Vector2.RIGHT, true]]:
+		var pos: Vector2 = probe[0]
+		var dir: Vector2 = probe[1]
+		for i in 60:
+			pos = art.push_out(pos + dir * 4.0, GameWorld.PLAYER_RADIUS)
+		var moved := (pos - (probe[0] as Vector2)).dot(dir)
+		_check((moved > 200.0) == bool(probe[2]), "从 %s 朝 %s 走：%s（走出 %.0f）" % [str(probe[0]), str(dir), "应通过门洞" if probe[2] else "应被墙挡住", moved])
+	_free_world(w)
+	_t028_walls_done = true
+	print("  墙段无缺口 / 门洞 / 拒马  OK")
+
+
+var _t028_walls_done := false
+
+
+func _ending_boss(w: GameWorld) -> Enemy:
+	var b: Enemy = w._spawn_enemy("boss", w.player_pos + Vector2(220, 0))
+	b.is_boss = true
+	b.is_final = true
+	b.boss_name = "黑风铁锅王"
+	b.max_hp = 100.0
+	b.hp = 100.0
+	w.bosses.append(b)
+	w._rebuild_grid()
+	return b
+
+
+## T028 结算前收尾：胜利先走动几秒再结算（可跳过、到点自动）、阵亡慢动作倒地、结算只算一次
+func _t028_ending_test() -> void:
+	print("\n=== T028 胜利收尾 / 倒地 ===")
+	var old_path: String = Save.path
+	var old_url: String = Net.api_url
+	var old_token: String = Net.token
+	var save_file := "user://test_t028_end_save.json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_file))
+	Save.path = save_file
+	Save.load_data()
+	Net.api_url = ""
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	main.set_physics_process(false)
+	main.set_process(false)
+	var w: GameWorld = main.world
+	var h: GameHud = main.hud
+	var sent: Array = []
+	Net.api_url = "http://mock"
+	Net.token = "t"
+	Net.transport = func(_is_get: bool, _url: String, body: Dictionary) -> Dictionary:
+		if str(body.get("action", "")) == "submit":
+			sent.append(body.duplicate())
+		return {"ok": false, "err": "bad_request", "msg": "测试"}
+	var skip_s := float(Data.tuning["ending"]["victory_skip_s"])
+	var auto_s := float(Data.tuning["ending"]["victory_auto_s"])
+
+	# ① 胜利：进收尾，不马上结算
+	w.god = true
+	w.start_run("chain_fist", "tashue", "black_wind")
+	main.state = main.State.PLAY
+	w.time = 620.0
+	for i in 8:
+		w._spawn_enemy("bandit", w.player_pos + Vector2(120 + i * 30, 90))
+	var reinf: Enemy = _ending_boss(w)
+	reinf.is_final = false
+	var boss := _ending_boss(w)
+	var boss_at := boss.pos
+	for i in 20:
+		w._drop_gem(w.player_pos + Vector2(900 + i * 60, -500), 3)
+	w._drop_pill(w.player_pos + Vector2(-700, 300), "large")
+	w.chests.append(w.player_pos + Vector2(1500, 800))
+	w.damage_enemy(boss, 1.0e9, Vector2.ZERO)
+	_check(w.over and w.won and main.state == main.State.EPILOGUE and not h.overlay.visible and sent.is_empty(), "斩守关首领后进收尾阶段，不立刻结算")
+	var before: Dictionary = w.run_summary()
+	var t0 := w.time
+	var exp0 := w.exp_total
+	var lv0 := w.level
+	var hp0 := w.hp
+	main._physics_process(DT)
+	_check(w.ep_on and w.ep_title == "黑风寨 已破", "中央大字（实际「%s」）" % w.ep_title)
+	var live := 0
+	for e in w.enemies:
+		live += 1 if (e.alive and not e.is_prop) else 0
+	_check(live == 0 and w.projs.is_empty() and w.hzones.is_empty(), "剩下的怪溃散、弹体和地面区域清掉（还活着 %d）" % live)
+	_check(w.ep_loot_pos.distance_to(boss_at) < 1.0, "首领原地掉宝箱和光柱")
+	var line := str(Story.defeat_line("black_wind")[1])
+	var said := false
+	if h._banter_panel != null:
+		for lb in h._banter_panel.find_children("*", "Label", true, false):
+			said = said or (lb as Label).text == line
+	_check(said, "对话框放首领落败台词")
+	_check(h._ep_layer != null and not h._ep_hint.visible, "开头几秒不显示结算按钮")
+	w.input_move = Vector2.RIGHT
+	var px := w.player_pos.x
+	for i in 30:
+		w.epilogue_step(DT)
+	_check(w.player_pos.x > px + 40.0, "收尾阶段主角可以走动")
+	main._skip_epilogue()
+	_check(main.state == main.State.EPILOGUE, "%.0f 秒内不能跳过" % skip_s)
+	var guard_n := 0
+	while w.ep_t < skip_s + 0.1 and guard_n < 1200:
+		main._physics_process(DT)
+		guard_n += 1
+	_check(w.gem_pos.is_empty() and w.pills.is_empty() and w.chests.is_empty(), "地上的经验、丹药、宝箱全部吸到身上（剩 %d / %d / %d）" % [w.gem_pos.size(), w.pills.size(), w.chests.size()])
+	_check(w.time == t0 and w.exp_total == exp0 and w.level == lv0 and w.hp == hp0, "计时停住，经验 / 等级 / 气血不变")
+	var after: Dictionary = w.run_summary()
+	_check(after["kills"] == before["kills"] and after["seconds"] == before["seconds"] and after["bosses"] == 1, "结算数据不受收尾影响（首领击杀 %s）" % str(after["bosses"]))
+	_check(h._ep_hint.visible and sent.is_empty(), "%.0f 秒后出现结算按钮" % skip_s)
+	h._ep_hint.pressed.emit()
+	_check(main.state == main.State.END and h.overlay.visible and h._ep_layer == null, "点按钮提前结算")
+	main._skip_epilogue()
+	main._finish_epilogue()
+	main._on_victory()
+	for i in 30:
+		main._physics_process(DT)
+	_check(main.state == main.State.END and sent.size() == 1, "成绩只上传一次（实际 %d 次）" % sent.size())
+	h.hide_overlay()
+
+	# ② 不按任何键：到点自动结算
+	sent.clear()
+	w.start_run("chain_fist", "tashue", "black_wind")
+	main.state = main.State.PLAY
+	w.time = 620.0
+	w.damage_enemy(_ending_boss(w), 1.0e9, Vector2.ZERO)
+	var frames := 0
+	while main.state == main.State.EPILOGUE and frames < 1500:
+		main._physics_process(DT)
+		frames += 1
+	_check(main.state == main.State.END and absf(frames * DT - auto_s) <= 0.1 and sent.size() == 1, "%.0f 秒自动结算（实际 %.2f 秒，上传 %d 次）" % [auto_s, frames * DT, sent.size()])
+	h.hide_overlay()
+
+	# ③ 阵亡：慢动作倒地约 2 秒再结算；倒下后首领才死也不改判胜利
+	sent.clear()
+	w.start_run("chain_fist", "tashue", "black_wind")
+	main.state = main.State.PLAY
+	w.time = 620.0
+	var b3 := _ending_boss(w)
+	w.god = false
+	w.pill_fx = {}
+	w._hurt(1.0e9, true)
+	_check(w.over and not w.won and main.state == main.State.FALLING and not h.overlay.visible, "阵亡先倒地，不立刻结算")
+	w.damage_enemy(b3, 1.0e9, Vector2.ZERO)
+	_check(not w.won and main.state == main.State.FALLING, "同归于尽仍按阵亡")
+	var dt0 := w.death_t
+	frames = 0
+	while main.state == main.State.FALLING and frames < 600:
+		main._physics_process(DT)
+		frames += 1
+	var fall_s := float(Data.tuning["ending"]["defeat_s"])
+	_check(main.state == main.State.END and absf(frames * DT - fall_s) <= 0.1, "约 %.0f 秒后结算（实际 %.2f 秒）" % [fall_s, frames * DT])
+	_check(w.death_t - dt0 > 0.3 and w.death_t - dt0 < fall_s * 0.6, "倒地动作是慢动作（动画走了 %.2f 秒）" % (w.death_t - dt0))
+	_check(sent.size() == 1, "阵亡结算也只上传一次（实际 %d 次）" % sent.size())
+	w.god = true
+
+	Net.transport = Callable()
+	Net.token = old_token
+	remove_child(main)
+	main.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_file))
+	Save.path = old_path
+	Save.load_data()
+	Net.api_url = old_url
+	_t028_ending_done = true
+	print("  收尾阶段 / 跳过 / 自动结算 / 倒地 / 只结算一次  OK")
+
+
+var _t028_ending_done := false
 
 
 func _layout_test() -> void:
