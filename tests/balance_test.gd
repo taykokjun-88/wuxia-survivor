@@ -99,6 +99,8 @@ func _talents(school: String, plan: String, lv: int) -> Dictionary:
 func _equip(score: int) -> Dictionary:
 	if score >= 200:
 		return {"weapon": "weapon.3.111", "coat": "coat.3.222", "pants": "pants.3.333", "boots": "boots.3.444", "charm": "charm.3.555"}
+	if score >= 150:
+		return {"weapon": "weapon.3.111", "coat": "coat.3.222", "pants": "pants.3.333", "boots": "boots.2.444", "charm": "charm.2.555"}
 	if score >= 130:
 		return {"weapon": "weapon.3.111", "coat": "coat.3.222", "pants": "pants.2.333", "boots": "boots.2.444", "charm": "charm.2.555"}
 	if score >= 70:
