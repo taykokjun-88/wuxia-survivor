@@ -2,7 +2,7 @@
 
 > **最新进度、待办和已知问题请看 [`docs/plan_progress_todo.md`](plan_progress_todo.md)**。
 > - **当前内容**（游戏 `main` `0029119`）：四个职业（武者 / 剑侠 / 刀客 / 杨家将）、**六个关卡全部开放**（黑风寨 / 赤焰巅 / 海棠屿 / 少林古刹 / 雁门关 / 华山之巅）、三系页签天赋树（每职业 150 点，256 张节点图标）、装备改版（含 20 件独门词条传说武器）、10 首 BGM、123 个音效、后端代码 `v0.9-fix-4`。
-> - **测试现状**：2026-12-01 回归测试（T013，针对 `59b40a5`）发现默认全套漏跑 5 组测试、网页包超过 70 MB，结论为不通过；详见分支 `ai/tester/T013` 的 `docs/regression_report_T013.md`（待审）。
+> - **测试现状**：2026-12-01 回归测试（T013，针对 `59b40a5`）发现默认全套漏跑 5 组测试、网页包偏大等问题，详见 [`regression_report_T013.md`](regression_report_T013.md)；T038 已处理这几项，结果以 CI 为准。
 > - **报告**：最新平衡基线 [`balance_report_r5.md`](balance_report_r5.md)、美术审计 [`art_full_audit.md`](art_full_audit.md)、音频审计 [`audio_audit_report.md`](audio_audit_report.md)、游戏内说明与实现不一致清单 [`ingame_text_mismatch_2026-12.md`](ingame_text_mismatch_2026-12.md)、部署清单 [`deploy_checklist_v1.0.md`](deploy_checklist_v1.0.md)。
 > - **下文是 2026-11-19 起的开发流水记录（历史归档，不再更新）**：里面的关卡数、数值、招式与心法名称、「未开放 / 待做 / 需要重新部署」等都以当时为准，现状以代码和进度文档为准。
 

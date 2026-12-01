@@ -61,8 +61,8 @@ Godot 4.4 · 武侠题材 Survivor-like · 独立开发 · 网页版（朋友间
 
 - 构建：`tools/build_web.sh`（需要 Godot 4.4.1 + Web 导出模板），产物在 `export/web/`。
 - 本地预览：`cd export/web && python3 -m http.server 8000`，打开 <http://localhost:8000>。
-- 发布：`.github/workflows/pages.yml`，推送到 `main`（或开发分支 `claude/confident-dirac-vholjn`）后先跑测试，再自动构建并发布到 GitHub Pages。
-- 体积：2026-12-01 实测 `index.pck` 约 107 MiB、`index.wasm` 约 42 MiB（gzip 后约 9 MiB），**超过 70 MB 目标**，首次加载较慢。
+- 发布：`.github/workflows/pages.yml`，推送到 `main` 后先跑测试，再自动构建并发布到 GitHub Pages。
+- 体积：2026-12-01 压缩前实测 `index.pck` 约 107 MiB、`index.wasm` 约 42 MiB（gzip 后约 9 MiB）；大图改有损压缩后 `index.pck` 估算约 69 MiB，实际大小看每次构建的「网页包大小」记录。接入新美术后跑一次 `python3 tools/lossy_textures.py`（Godot 默认按无损导入）。
 - 单线程导出（`variant/thread_support=false`），不需要 COOP/COEP 响应头，普通静态托管就能跑。
 - 网页音频要用「流式」播放（`audio/general/default_playback_type.web=0`），否则 OGG / 采样会没声音。
 
