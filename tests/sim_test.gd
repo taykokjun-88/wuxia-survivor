@@ -3620,15 +3620,17 @@ func _vfx_test() -> void:
 	_check(v.frame_loop("proj_wave", 0.0) == 0 and v.frame_loop("proj_wave", 1.0 / 12.0 * 1.01) == 1 and v.frame_loop("proj_wave", 100.0) < 4, "循环特效按时间取帧")
 	# 没有素材：战斗里不会生成命中火花；有素材：命中产生带 vfx 的 fx，且弹体 / 刀光 / 环有登记
 	var w0 := _new_world(81)
+	w0.vfx = Vfx.new()                       # 世界默认会加载 assets/vfx 的真实素材，这里清空才是「没有素材」
 	w0.skills.clear()
 	w0.add_skill("chain_fist")
 	_populate(w0, 40)
+	var hits0 := 0
 	for i in int(3.0 / DT):
 		TestBot.drive(w0, 75.0)
 		w0.step(DT)
-	var hits0 := 0
-	for fx in w0.effects:
-		hits0 += 1 if str(fx["kind"]) == "hit" else 0
+		for fx in w0.effects:                 # 命中火花只活 0.2 秒，要逐帧看
+			hits0 += 1 if str(fx["kind"]) == "hit" else 0
+	_check(float(w0.skill_dmg.get("chain_fist", 0.0)) > 0.0, "没有素材时照常命中")
 	_check(hits0 == 0, "没有 hit_impact 素材时不产生命中火花")
 	_free_world(w0)
 	var w1 := _new_world(81)
