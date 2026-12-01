@@ -1,5 +1,4 @@
-# 员工任务分支的测试门禁：推送 ai/** 分支时跑全套测试，不导出、不发布网页版。
-# 制作人审核时看这里的结果决定能不能合并进 main（老板 12-01 同意）。
+# 临时网页导出与 E2E 分支（ai/tester/T017-web）：导出 Web 包 + 跑 Playwright E2E 与三尺寸浏览器截图，结果推到 ai/tester/T017-web-out，不要合并
 name: Branch tests (ai/**)
 
 on:
@@ -12,41 +11,40 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test_backend_and_audio:
+  web_export:
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: 音频版权审计
-        run: python3 tools/audit_audio.py
-      - name: 后端单测（plain + smart）
-        run: node backend/test/backend.test.js
-
-  test_godot:
-    runs-on: ubuntu-latest
+    timeout-minutes: 15
     container:
       image: barichello/godot-ci:4.4.1
     steps:
       - uses: actions/checkout@v4
-      - name: 导入资源并运行 Godot 无头全套测试
+      - name: 安装导出模板
         run: |
-          godot --headless --path . --import || true
-          godot --headless --path . res://tests/sim_test.tscn
-      - name: 导出客户端合法天赋样本（供前后端交叉检查）
+          mkdir -p ~/.local/share/godot/export_templates
+          cp -r /root/.local/share/godot/export_templates/. ~/.local/share/godot/export_templates/
+      - name: 导出网页版并记录体积
         run: |
-          godot --headless --path . res://tests/talent_dump.tscn 2>/dev/null | grep "^TALENT_CASE " | sed 's/^TALENT_CASE //' > talent_cases.txt
-          test -s talent_cases.txt
+          mkdir -p out/web_size export/web
+          godot --headless --path . --import > out/web_size/import.log 2>&1 || true
+          godot --headless --path . --export-release "Web" export/web/index.html > out/web_size/export.log 2>&1
+          find export/web -type f -exec wc -c {} + | grep -v ' total$' | sort -rn \
+            | awk '{printf "%9.2f MiB %12d B  %s\n", $1/1048576, $1, $2; t+=$1} END {printf "%9.2f MiB %12d B  合计\n", t/1048576, t}' \
+            | tee out/web_size/sizes.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: talent-cases
-          path: talent_cases.txt
+          name: web-build
+          path: export/web
           retention-days: 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: out-web-size
+          path: out/web_size
+          retention-days: 3
 
-  test_talent_cross:
-    needs: test_godot
+  web_e2e:
+    needs: web_export
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -54,7 +52,48 @@ jobs:
           node-version: 22
       - uses: actions/download-artifact@v4
         with:
-          name: talent-cases
-      - name: 前后端天赋规则交叉检查
-        run: node backend/test/talent_cross.js < talent_cases.txt
+          name: web-build
+          path: export/web
+      - name: 安装 Playwright Chromium
+        run: |
+          npm init -y > /dev/null 2>&1 || true
+          npm install --no-save playwright > /dev/null 2>&1
+          npx playwright install chromium --with-deps > /dev/null 2>&1
+      - name: 跑网页 E2E 与三尺寸浏览器截图
+        run: |
+          mkdir -p out/web_e2e/e2e_shots out/web_e2e/vp_shots
+          (cd export/web && python3 -m http.server 8077 > /tmp/e2e_http.log 2>&1 & echo $! > /tmp/http.pid)
+          node backend/test/mock_server.js 8099 > out/web_e2e/mock.log 2>&1 & echo $! > /tmp/mock.pid
+          sleep 2
+          E2E_OUT="$PWD/out/web_e2e/e2e_shots" node tests/e2e/web_e2e.js > out/web_e2e/e2e.log 2>&1; echo "E2E_EXIT=$?" >> out/web_e2e/e2e.log
+          WEB_SHOT_OUT="$PWD/out/web_e2e/vp_shots" node tests/e2e/t017_web_shots.js > out/web_e2e/vp.log 2>&1; echo "VP_EXIT=$?" >> out/web_e2e/vp.log
+          kill $(cat /tmp/http.pid /tmp/mock.pid) 2>/dev/null || true
+          cat out/web_e2e/e2e.log
+          cat out/web_e2e/vp.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: out-web-e2e
+          path: out/web_e2e
+          retention-days: 3
 
+  publish:
+    needs: [web_export, web_e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: /tmp/t017_web
+      - name: 汇总推送到临时输出分支 ai/tester/T017-web-out
+        run: |
+          git checkout --orphan out
+          git rm -rfq .
+          mkdir -p t017_web_out/web_size t017_web_out/web_e2e
+          cp -r /tmp/t017_web/out-web-size/* t017_web_out/web_size/ 2>/dev/null || true
+          cp -r /tmp/t017_web/out-web-e2e/* t017_web_out/web_e2e/ 2>/dev/null || true
+          git add t017_web_out
+          git -c user.name="ci-t017" -c user.email="ci-t017@users.noreply.github.com" commit -qm "T017 临时网页 E2E 产出（不要合并）"
+          git push -f origin out:ai/tester/T017-web-out
