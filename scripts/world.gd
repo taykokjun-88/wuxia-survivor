@@ -875,6 +875,13 @@ func _apply_xinfa_links() -> void:
 					per_skill[sid]["flags"][k] = float(per_skill[sid]["flags"].get(k, 0.0)) + v
 				else:
 					per_skill[sid]["mods"][k] = float(per_skill[sid]["mods"].get(k, 0.0)) + v
+	# 心法 per_level / 合璧给的「招式范围」（stats.skill_range）对全部招式生效；天赋那部分在 add_skill 里已经加过，这里扣掉
+	var range_extra := st("skill_range") - float(talent_stats.get("skill_range", 0.0))
+	if not is_zero_approx(range_extra):
+		for sid in skills:
+			if not per_skill.has(sid):
+				per_skill[sid] = {"mods": {}, "flags": {}}
+			per_skill[sid]["mods"]["range"] = float(per_skill[sid]["mods"].get("range", 0.0)) + range_extra
 	for sid in skills:
 		var sk: SkillBase = skills[sid]
 		if per_skill.has(sid):
@@ -1887,6 +1894,8 @@ func _spawn_boss(id: String, final: bool) -> void:
 func _rebuild_grid() -> void:
 	grid.clear()
 	for e in enemies:
+		if e.warded:
+			continue                    # 「镇坛」护体的守卫不进索引：范围招式、弹体都碰不到它
 		var k := _key(e.pos)
 		if grid.has(k):
 			var cell: Array[Enemy] = grid[k]
@@ -1929,7 +1938,7 @@ func nearest_enemy(max_dist: float) -> Enemy:
 	var lim := max_dist * max_dist
 	var bd := INF
 	for e in enemies:
-		if not e.alive or e.is_prop:
+		if not e.alive or e.is_prop or e.warded:
 			continue
 		var d2 := player_pos.distance_squared_to(e.pos)
 		if d2 >= lim:
@@ -1947,7 +1956,7 @@ func nearest_n(max_dist: float, n: int) -> Array[Enemy]:
 	var dists: Array[float] = []
 	var lim := max_dist * max_dist
 	for e in enemies:
-		if not e.alive or e.is_prop:
+		if not e.alive or e.is_prop or e.warded:
 			continue
 		var d2 := player_pos.distance_squared_to(e.pos)
 		if d2 >= lim:
@@ -1995,7 +2004,7 @@ func _update_enemies(dt: float) -> void:
 			if e.poison_acc >= 0.5:
 				var pd := e.poison_dps * e.poison_acc
 				e.poison_acc = 0.0
-				e.hp -= pd
+				e.hp -= _cap_take(e, pd)
 				e.flash = 0.05
 				skill_dmg["jinshe"] = float(skill_dmg.get("jinshe", 0.0)) + pd
 				if effects.size() < MAX_EFFECTS / 2:
@@ -2011,7 +2020,7 @@ func _update_enemies(dt: float) -> void:
 			if e.bleed_acc >= 0.5:
 				var bdm := e.bleed_dps * e.bleed_acc
 				e.bleed_acc = 0.0
-				e.hp -= bdm
+				e.hp -= _cap_take(e, bdm)
 				e.flash = 0.05
 				skill_dmg["bleed"] = float(skill_dmg.get("bleed", 0.0)) + bdm
 				if effects.size() < MAX_EFFECTS / 2:
@@ -2033,7 +2042,7 @@ func _update_enemies(dt: float) -> void:
 				e.guard_regen = maxf(0.0, e.guard_regen - dt)
 		var to := player_pos - e.pos
 		var d := to.length()
-		if d > RELOCATE_DIST and not e.is_boss:
+		if d > RELOCATE_DIST and not e.is_boss and not e.qiyu_guard:
 			e.pos = _ring_pos() if map_layout == null else map_layout.spawn_point(_ring_pos(), player_pos)
 			continue
 		var dir := to / d if d > 0.001 else Vector2.ZERO
@@ -2057,6 +2066,8 @@ func _update_enemies(dt: float) -> void:
 			e.stagger_t -= dt
 		if e.stun > 0.0:
 			e.stun -= dt
+		elif e.qiyu_guard:
+			vel = _qiyu_guard_move(e, dt, to.normalized()) * (e.slow_mult if e.slow_t > 0.0 else 1.0)
 		elif e.is_boss:
 			vel = _boss_ai(e, dt, dir)
 		elif e.behavior != "":
@@ -2078,6 +2089,8 @@ func _update_enemies(dt: float) -> void:
 			e.pos = map_art.push_out(e.pos, e.radius * 0.8)
 		if map_layout != null and not e.is_prop:
 			e.pos = map_layout.clamp_inside(e.pos, e.radius * 0.6)
+		if e.qiyu_guard:                             # 守坛怪：走路、击退、被挤开都出不了坛周围
+			e.pos = e.home + (e.pos - e.home).limit_length(float(qiyu_cfg()["guard_leash"]))
 		e.knock *= maxf(0.0, 1.0 - 7.0 * dt)
 		if e.melee_t > 0.0:
 			e.melee_t -= dt
@@ -2198,6 +2211,7 @@ func _hurt(amount: float, true_dmg: bool = false) -> void:
 			dmg -= absorbed
 	if dmg <= 0.0:
 		return
+	_qiyu_on_hurt()                                # 参悟残碑时挨打：进度倒退
 	if school_id == "blade":                       # 刀客：挨打更凶，每损失 1% 气血涨刀魂（单次有上限）
 		add_soul(minf(Data.T("blade_soul_hp_cap"), Data.T("blade_soul_hp") * dmg / maxf(1.0, st("max_hp")) * 100.0))
 	hp -= dmg
@@ -2232,9 +2246,26 @@ func _hurt(amount: float, true_dmg: bool = false) -> void:
 		player_died.emit()
 
 
+## 守卫头目每秒掉血有上限（cap_rate）：返回这次实际能扣多少
+func _cap_take(e: Enemy, amount: float) -> float:
+	if e.cap_rate <= 0.0:
+		return amount
+	var take := minf(amount, e.cap_budget)
+	e.cap_budget -= take
+	return take
+
+
 func damage_enemy(e: Enemy, amount: float, knock_vec: Vector2, crit: bool = false) -> void:
-	if not e.alive:
+	if not e.alive or e.warded:
 		return
+	if e.cap_rate > 0.0:
+		amount = _cap_take(e, amount)
+		if amount < 1.0:                       # 这一瞬间掉血已到上限：只闪一下，不飘「0」
+			e.hp -= amount
+			e.flash = 0.08
+			if e.hp <= 0.0:
+				_kill(e)
+			return
 	e.hp -= amount
 	e.flash = 0.08
 	e.knock += knock_vec * (0.1 if e.is_boss else (0.4 if e.is_elite else 1.0))
@@ -2366,13 +2397,17 @@ func _compact_enemies() -> void:
 
 
 func stun_enemy(e: Enemy, t: float, chain: bool = false) -> void:
-	var f := 0.2 if e.is_boss else (0.4 if e.is_elite else 1.0)
+	if e.warded:
+		return
+	var f :=0.2 if e.is_boss else (0.4 if e.is_elite else 1.0)
 	e.stun = maxf(e.stun, t * f)
 	if chain:
 		e.chain = true
 
 
 func slow_enemy(e: Enemy, mult: float, t: float) -> void:
+	if e.warded:
+		return
 	e.slow_mult = mult
 	e.slow_t = maxf(e.slow_t, t)
 
@@ -2383,6 +2418,8 @@ func slow_enemy(e: Enemy, mult: float, t: float) -> void:
 
 ## 统一结算一次命中：标签加成 × 内力加成 × 暴击。返回最终伤害。
 func hit_enemy(e: Enemy, base: float, tags: Array, knock_vec: Vector2, sid: String, force_crit: bool = false) -> float:
+	if e.warded:
+		return 0.0                          # 「镇坛」护体：免疫一切伤害和附带效果
 	var m := 1.0
 	for tg in tags:
 		m += float(tag_bonus.get(tg, 0.0))
@@ -2509,7 +2546,7 @@ func hit_enemy(e: Enemy, base: float, tags: Array, knock_vec: Vector2, sid: Stri
 		ult_dmg += amount
 	if fist_ult_t > 0.0 and school_id == "fist" and sk != null:          # 拳掌无敌：额外造成伤害量 30% 的真伤（无视防御 / 罡气 / 护盾）
 		var tdmg := amount * (Data.T("fist_ult_true") + 0.05 * st("t_zhenshang"))
-		e.hp -= tdmg
+		e.hp -= _cap_take(e, tdmg)
 		add_fx("text", e.pos + Vector2(rng.randf_range(-10, 10), -e.radius - 12), 0.7, {"text": str(int(tdmg)), "size": 17, "color": Color("#5fe8d0")})
 		if e.hp <= 0.0 and e.alive:
 			_kill(e)
@@ -2732,7 +2769,7 @@ func _nearest_on_screen(pos: Vector2, exclude: Dictionary) -> Enemy:
 	var best: Enemy = null
 	var bd := INF
 	for e in enemies:
-		if not e.alive or e.is_prop or exclude.has(e.uid) or not _vis(e.pos, 0.0):
+		if not e.alive or e.is_prop or e.warded or exclude.has(e.uid) or not _vis(e.pos, 0.0):
 			continue
 		var d2 := pos.distance_squared_to(e.pos)
 		if d2 < bd:
@@ -2745,7 +2782,7 @@ func _nearest_from(pos: Vector2, max_dist: float, exclude: Dictionary) -> Enemy:
 	var best: Enemy = null
 	var bd := max_dist * max_dist
 	for e in enemies:
-		if not e.alive or e.is_prop or exclude.has(e.uid):
+		if not e.alive or e.is_prop or e.warded or exclude.has(e.uid):
 			continue
 		var d2 := pos.distance_squared_to(e.pos)
 		if d2 < bd:
@@ -3663,7 +3700,7 @@ func _spear_shadow(sk: SkillBase, from: Enemy) -> void:
 
 ## 枪尖命中：露出破绽 + 飘字
 func spear_tip_hit(e: Enemy) -> void:
-	if e.is_prop or not e.alive:
+	if e.is_prop or e.warded or not e.alive:
 		return
 	apply_vuln(e, 0.12)
 	var dx := int(st("t_dianxue"))                                       # 点穴：枪尖命中后追击一枪
@@ -3836,6 +3873,7 @@ func _draw() -> void:
 			0: _draw_enemy(it[2])
 			1: map_art.draw_prop(self, it[2])
 			2: _draw_player()
+	_draw_qiyu_wards()                 # 画在角色之后：金圈和字不被立绘盖住
 	for p in projs:
 		if _vis(p.pos):
 			_draw_proj(p)
@@ -4399,6 +4437,8 @@ func _draw_effects() -> void:
 
 ## 破绽：受到的伤害额外 +v，持续 t 秒；spread 时顺带让附近一名敌人也露出破绽（万法皆破）
 func apply_vuln(e: Enemy, v: float, spread: bool = false) -> void:
+	if e.warded:
+		return
 	if skills.has("dugu"):                        # 天赋「万法」：无迹九变剑的破绽更痛
 		v *= 1.0 + st("dugu_vuln")
 	if e.is_boss:                                 # Boss 只吃破绽效果的一半（承伤加成、攻击削弱都减半）
@@ -4627,7 +4667,7 @@ func baodao_done() -> void:
 
 ## 撕裂：每层每秒造成「触发这一击」伤害的一定比例，持续数秒；层数上限 5
 func apply_bleed(e: Enemy, stacks: int, hit_dmg: float) -> void:
-	if e.is_prop or not e.alive or stacks <= 0:
+	if e.is_prop or e.warded or not e.alive or stacks <= 0:
 		return
 	var per := hit_dmg * Data.T("bleed_pct") * (1.0 + st("bleed_pow"))
 	var cap := int(Data.T("bleed_max"))
@@ -4663,6 +4703,8 @@ func bleed_burst(e: Enemy, partial: bool = false) -> void:
 
 
 func poison_enemy(e: Enemy, dps: float, sid: String) -> void:
+	if e.warded:
+		return
 	var sk: SkillBase = skills.get(sid)
 	var mult := 2.0 if (sk != null and sk.empowered) else 1.0
 	e.poison_dps = minf(dps * 6.0 * mult, e.poison_dps + dps * mult)
@@ -5353,7 +5395,7 @@ func _tick_dojo(_dt: float) -> void:
 func _tick_qiyu(dt: float) -> void:
 	if dojo_mode or over or boss_deadline > 0.0:
 		if not qiyu.is_empty():
-			qiyu.clear()
+			_dismiss_qiyu()
 		return
 	if qiyu.is_empty():
 		if time >= qiyu_next_t:
@@ -5361,7 +5403,7 @@ func _tick_qiyu(dt: float) -> void:
 		return
 	qiyu["life"] = float(qiyu["life"]) - dt
 	if float(qiyu["life"]) <= 0.0:
-		qiyu.clear()
+		_dismiss_qiyu()
 		qiyu_next_t = time + rng.randf_range(145.0, 175.0)
 		return
 	var pos: Vector2 = qiyu["pos"]
@@ -5370,8 +5412,13 @@ func _tick_qiyu(dt: float) -> void:
 	var g: Enemy = qiyu.get("guard")
 	var guard_alive := g != null and is_instance_valid(g) and g.alive
 	var in_ring := player_pos.distance_to(pos) <= r
+	if guard_alive and g.cap_rate > 0.0:
+		g.cap_budget = minf(g.cap_rate * 0.5, g.cap_budget + g.cap_rate * dt)
 	if kind == "stele":
 		if in_ring:
+			if not bool(qiyu["ambushed"]):
+				qiyu["ambushed"] = true
+				_spawn_qiyu_ambush(pos)
 			qiyu["prog"] = float(qiyu["prog"]) + dt
 			if float(qiyu["prog"]) >= float(qiyu["need"]):
 				_complete_qiyu()
@@ -5379,16 +5426,141 @@ func _tick_qiyu(dt: float) -> void:
 		if in_ring:
 			_complete_qiyu()
 	elif kind == "chest" or kind == "dragon":
+		if in_ring:
+			_lift_qiyu_ward()
 		if not guard_alive and in_ring:
 			_complete_qiyu()
 
 
-func _spawn_qiyu() -> void:
-	var roll := rng.randf()
-	var kind := "dragon" if roll < 0.08 else ("spring" if roll < 0.25 else ("chest" if roll < 0.60 else "stele"))
+## 奇遇数值都在 game_data.json 的 tuning.qiyu
+func qiyu_cfg() -> Dictionary:
+	return Data.tuning["qiyu"]
+
+
+## 抽哪种奇遇：roll ∈ [0, 1)，按 spawn_odds 里的顺序累加
+func qiyu_kind_for(roll: float) -> String:
+	var odds: Dictionary = qiyu_cfg()["spawn_odds"]
+	var acc := 0.0
+	for k in ["dragon", "spring", "chest"]:
+		acc += float(odds[k])
+		if roll < acc:
+			return k
+	return "stele"
+
+
+## 守卫头目血量：guard_hp 表按局内时间线性插值（表外取两端）× 本局怪物血量倍率；龙脉聚气坛再乘一个系数
+func qiyu_guard_hp(kind: String, at_time: float) -> float:
+	var tbl: Array = qiyu_cfg()["guard_hp"]
+	var hp_v := float(tbl[0][1])
+	for i in tbl.size():
+		var t1 := float(tbl[i][0])
+		var v1 := float(tbl[i][1])
+		if at_time >= t1:
+			hp_v = v1
+		elif i > 0:
+			var t0 := float(tbl[i - 1][0])
+			hp_v = lerpf(float(tbl[i - 1][1]), v1, clampf((at_time - t0) / maxf(0.1, t1 - t0), 0.0, 1.0))
+			break
+		else:
+			break
+	if kind == "dragon":
+		hp_v *= float(qiyu_cfg()["dragon_hp_mult"])
+	return hp_v * float(difficulty["hp"])
+
+
+## 生成一只守坛怪：不追出坛周围，主角进圈前「镇坛」护体
+func _spawn_qiyu_guard(center: Vector2, offset: Vector2) -> Enemy:
+	var g := _spawn_enemy(_elite_type(), center + offset)
+	if g.pos.distance_to(center) > float(qiyu_cfg()["guard_leash"]):
+		g.pos = center
+	g.qiyu_guard = true
+	g.warded = true
+	g.home = center
+	g.post = g.pos
+	g.behavior = ""
+	g.mskill = ""
+	g.skill_gap = 0.8
+	g.speed = float(qiyu_cfg()["guard_speed"]) * float(difficulty["speed"])      # 不看抽到哪种怪：铁甲底子走得太慢，守不住坛
+	return g
+
+
+## 守坛怪的行动：主角进入出手范围才动手（够不着就放冷箭，有红线预警），否则回到自己的位置
+func _qiyu_guard_move(e: Enemy, dt: float, dir: Vector2) -> Vector2:
+	var d := player_pos.distance_to(e.pos)
+	if e.cast_id != "":
+		return BossAI.minion(self, e, dt, dir, d)
+	e.skill_gap -= dt
+	if stealth_t > 0.0 or player_pos.distance_to(e.home) > float(qiyu_cfg()["guard_aggro"]):
+		var back := e.post - e.pos
+		return back.normalized() * e.speed if back.length() > 6.0 else Vector2.ZERO
+	if e.cap_rate > 0.0 and d > float(qiyu_cfg()["guard_shot_min"]) and e.skill_gap <= 0.0:
+		BossAI._start(self, e, "arrow", dir)
+		return Vector2.ZERO
+	return dir * e.speed
+
+
+## 主角踏进奇遇圈：整组守卫的护体消散（之后退出圈也不会再护体）
+func _lift_qiyu_ward() -> void:
+	if not bool(qiyu.get("warded", false)):
+		return
+	qiyu["warded"] = false
+	for g: Enemy in qiyu["guards"]:
+		if g.alive:
+			g.warded = false
+			add_fx("ring", g.pos, 0.45, {"r0": g.radius, "r1": g.radius * 3.0, "color": Color("#ffd866")})
+	add_fx("text", (qiyu["pos"] as Vector2) + Vector2(0, -66), 1.4, {"text": "镇坛护体消散！", "size": 22, "color": Color("#ffd866")})
+	Sfx.play("armor_break", 0.05, -4.0)
+
+
+## 奇遇过期 / 大敌现身：守坛怪跟着一起消失（不掉东西）
+func _dismiss_qiyu() -> void:
+	for g: Enemy in qiyu.get("guards", []):
+		if g.alive:
+			g.alive = false
+			add_fx("ring", g.pos, 0.4, {"r0": g.radius, "r1": g.radius * 2.4, "color": Color(qiyu["color"], 0.8)})
+	qiyu.clear()
+
+
+## 武学残碑开始参悟：四周刷一圈伏兵（数量随时间和怪物数量倍率增加）
+func qiyu_ambush_count(at_time: float) -> int:
+	var c := qiyu_cfg()
+	var n := (float(c["ambush_base"]) + float(c["ambush_per_min"]) * at_time / 60.0) * float(difficulty["count"])
+	return mini(int(c["ambush_max"]), int(round(n)))
+
+
+func _spawn_qiyu_ambush(center: Vector2) -> void:
+	var n := qiyu_ambush_count(time)
+	var c := qiyu_cfg()
+	var a0 := rng.randf() * TAU
+	for i in n:
+		if enemies.size() >= max_enemies:
+			break
+		var a := a0 + TAU * float(i) / float(n) + rng.randf_range(-0.15, 0.15)
+		_spawn_enemy(_pick_type(), center + Vector2.from_angle(a) * rng.randf_range(float(c["ambush_min_dist"]), float(c["ambush_max_dist"])))
+	add_fx("text", center + Vector2(0, -92), 1.8, {"text": "伏兵四起！", "size": 28, "color": VERMILION})
+	Sfx.play("boss_warn")
+
+
+## 参悟中挨打：进度倒退（不清零）
+func _qiyu_on_hurt() -> void:
+	if qiyu.is_empty() or str(qiyu["kind"]) != "stele" or float(qiyu["prog"]) <= 0.0:
+		return
+	if player_pos.distance_to(qiyu["pos"]) > float(qiyu["radius"]) or time - float(qiyu["hit_t"]) < float(qiyu_cfg()["stele_rollback_gap"]):
+		return
+	qiyu["hit_t"] = time
+	qiyu["prog"] = maxf(0.0, float(qiyu["prog"]) - float(qiyu_cfg()["stele_rollback"]))
+	add_fx("text", player_pos + Vector2(0, -56), 0.8, {"text": "参悟受扰！", "size": 20, "color": Color("#70e8d8")})
+
+
+## kind 留空 = 随机抽（测试可指定）
+func _spawn_qiyu(kind: String = "") -> void:
+	if kind == "":
+		kind = qiyu_kind_for(rng.randf())
 	var ang := rng.randf() * TAU
 	var dist := rng.randf_range(500.0, 740.0)
 	var pos := player_pos + Vector2.from_angle(ang) * dist
+	if map_layout != null:
+		pos = map_layout.spawn_point(pos, player_pos)           # 坛一定在地图里面
 	var info := {
 		"stele":  {"name": "武学残碑", "hint": "圈内参悟 5 秒", "radius": 105.0, "color": Color("#70e8d8")},
 		"chest":  {"name": "劫镖玄铁箱", "hint": "击败守卫开启", "radius": 80.0, "color": Color("#ffd866")},
@@ -5396,17 +5568,30 @@ func _spawn_qiyu() -> void:
 		"dragon": {"name": "★ 龙脉聚气坛", "hint": "破卫触坛 · 奥义+1", "radius": 88.0, "color": Color("#d880ff")},
 	}[kind] as Dictionary
 	var g: Enemy = null
+	var guards: Array = []
 	if kind == "chest" or kind == "dragon":
-		g = _spawn_enemy(_elite_type(), pos + Vector2(26.0, 0.0))
-		if g != null:
-			g.is_elite = true
-			g.radius *= 1.25
-			g.max_hp *= (2.4 if kind == "dragon" else 1.8)
-			g.hp = g.max_hp
+		var c := qiyu_cfg()
+		g = _spawn_qiyu_guard(pos, Vector2(26.0, 0.0))
+		g.is_elite = true
+		g.radius *= 1.25
+		g.defense = 0.0
+		g.max_hp = qiyu_guard_hp(kind, time)
+		g.hp = g.max_hp
+		g.cap_rate = g.max_hp / float(c["guard_min_kill_s"]) if float(c["guard_min_kill_s"]) > 0.0 else 0.0
+		g.cap_budget = g.cap_rate * 0.5
+		guards.append(g)
+		if kind == "dragon":
+			var mn := rng.randi_range(int(c["minions"][0]), int(c["minions"][1]))
+			for i in mn:
+				var m := _spawn_qiyu_guard(pos, Vector2.from_angle(TAU * float(i) / float(mn) + PI * 0.5) * 70.0)
+				m.max_hp *= float(c["minion_hp_mult"])
+				m.hp = m.max_hp
+				guards.append(m)
 	qiyu = {
 		"kind": kind, "pos": pos, "life": 58.0, "prog": 0.0, "need": 5.0,
 		"radius": float(info["radius"]), "name": str(info["name"]),
-		"hint": str(info["hint"]), "color": info["color"], "guard": g,
+		"hint": str(info["hint"]), "color": info["color"], "guard": g, "guards": guards,
+		"warded": not guards.is_empty(), "ambushed": false, "hit_t": -99.0,
 	}
 	Sfx.play("boss_warn" if kind == "dragon" else "ui_confirm", 0.08, -4.0)
 	add_fx("text", player_pos + Vector2(0, -104), 2.0, {
@@ -5419,6 +5604,10 @@ func _complete_qiyu() -> void:
 	var kind := str(qiyu["kind"])
 	var pos: Vector2 = qiyu["pos"]
 	var col: Color = qiyu["color"]
+	for m: Enemy in qiyu.get("guards", []):
+		if m.alive:                      # 坛已开：没打掉的小弟不再守坛，照常追人
+			m.qiyu_guard = false
+			m.warded = false
 	qiyu.clear()
 	qiyu_next_t = time + rng.randf_range(150.0, 180.0)
 	Sfx.play("level_up" if kind == "dragon" else "pickup_heal", 0.04, -2.0)
@@ -5456,6 +5645,28 @@ func _complete_qiyu() -> void:
 			add_fx("text", player_pos + Vector2(0, -96), 2.4, {"text": "★ 龙脉聚气！奥义/真气爆发 +1 · 内力回满！", "size": 30, "color": Color("#ffe066")})
 
 
+## 守坛怪的「镇坛」护体：金色光圈 + 头顶字样
+func _draw_qiyu_wards() -> void:
+	if not bool(qiyu.get("warded", false)):
+		return
+	var pulse := 0.5 + 0.5 * sin(time * 6.0)
+	var tfont: Font = ThemeDB.fallback_font
+	for g: Enemy in qiyu["guards"]:
+		if not g.alive or not _vis(g.pos, 80.0):
+			continue
+		var c := g.pos + Vector2(0, -g.radius * 0.5)
+		var rr := g.radius * 1.9 + 3.0 * pulse
+		draw_circle(c, rr, Color(1.0, 0.82, 0.30, 0.14 + 0.08 * pulse))
+		draw_arc(c, rr, 0.0, TAU, 32, Color("#ffd866", 0.92), 2.6)
+		draw_arc(c, rr + 4.0, time * 1.6, time * 1.6 + 1.8, 14, Color("#fff2cc", 0.8), 2.0)
+		if g.cap_rate > 0.0:
+			var top := g.pos + Vector2(0, -g.radius * 3.0 - 8.0)
+			Depth.upright(self, top)
+			draw_string_outline(tfont, top + Vector2(-40.0, 0.0), "镇坛", HORIZONTAL_ALIGNMENT_CENTER, 80.0, 15, 4, Color(0.05, 0.03, 0.02, 0.95))
+			draw_string(tfont, top + Vector2(-40.0, 0.0), "镇坛", HORIZONTAL_ALIGNMENT_CENTER, 80.0, 15, Color("#ffd866"))
+			Depth.flat(self)
+
+
 func _draw_qiyu() -> void:
 	if qiyu.is_empty():
 		return
@@ -5478,7 +5689,8 @@ func _draw_qiyu() -> void:
 	Depth.upright(self, pos + Vector2(0, -r * 0.4))
 	draw_string_outline(tfont, pos + Vector2(-90.0, -18.0), str(qiyu["name"]), HORIZONTAL_ALIGNMENT_CENTER, 180.0, 18, 4, Color(0.05, 0.03, 0.02, 0.95))
 	draw_string(tfont, pos + Vector2(-90.0, -18.0), str(qiyu["name"]), HORIZONTAL_ALIGNMENT_CENTER, 180.0, 18, col)
-	var sub := ("先击败镇坛守卫" if locked else str(qiyu["hint"])) + " (%ds)" % int(ceilf(float(qiyu["life"])))
+	var lock_txt := "踏入圈内破除护体" if bool(qiyu.get("warded", false)) else "先击败镇坛守卫"
+	var sub := (lock_txt if locked else str(qiyu["hint"])) + " (%ds)" % int(ceilf(float(qiyu["life"])))
 	draw_string_outline(tfont, pos + Vector2(-100.0, 4.0), sub, HORIZONTAL_ALIGNMENT_CENTER, 200.0, 13, 3, Color(0.05, 0.03, 0.02, 0.9))
 	draw_string(tfont, pos + Vector2(-100.0, 4.0), sub, HORIZONTAL_ALIGNMENT_CENTER, 200.0, 13, Color("#fff2cc"))
 	Depth.flat(self)

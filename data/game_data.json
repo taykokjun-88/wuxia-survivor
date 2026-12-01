@@ -201,7 +201,37 @@
     "player_dmg_mult": 0.9,
     "view_tilt": 0.7,
     "view_persp": 0.0,
-    "view_persp_town": 0.0
+    "view_persp_town": 0.0,
+    "qiyu": {
+      "spawn_odds": {
+        "dragon": 0.08,
+        "spring": 0.1,
+        "chest": 0.35,
+        "stele": 0.47
+      },
+      "guard_hp": [
+        [90, 1100],
+        [200, 1900],
+        [300, 2400],
+        [420, 2900],
+        [600, 3600]
+      ],
+      "dragon_hp_mult": 1.2,
+      "guard_min_kill_s": 5.5,
+      "guard_leash": 120,
+      "guard_aggro": 300,
+      "guard_shot_min": 110,
+      "guard_speed": 60,
+      "minions": [2, 3],
+      "minion_hp_mult": 1.0,
+      "ambush_base": 6,
+      "ambush_per_min": 1.0,
+      "ambush_max": 30,
+      "ambush_min_dist": 220,
+      "ambush_max_dist": 300,
+      "stele_rollback": 1.0,
+      "stele_rollback_gap": 0.0
+    }
   },
   "skills": {
     "yue_palm": {

@@ -148,6 +148,10 @@ func _ready() -> void:
 	if only == "" or only == "t028":
 		await _t028_ui_test()
 		_check(_t028_ui_done, "T028 界面小修测试应跑到末尾（中途脚本报错会提前退出）")
+		_t028_qiyu_test()
+		_check(_t028_qiyu_done, "T028 奇遇测试应跑到末尾")
+		_t028_range_test()
+		_check(_t028_range_done, "T028 招式范围测试应跑到末尾")
 	print("\nRESULT:%s" % ("FAIL (%d)" % failures if failures > 0 else "OK"))
 	if failures > 0 and OS.get_environment("GITHUB_ACTIONS") == "true":
 		# GitHub 错误标注：不用登录看日志，任务页和公开接口上直接能看到失败了哪几条（换行要写成 %0A）
@@ -6618,6 +6622,227 @@ func _t028_ui_test() -> void:
 
 
 var _t028_ui_done := false     # CI 不拦 SCRIPT ERROR：测试函数中途报错会静默跳过，所以末尾置位再查
+
+
+## 手动在指定时间生成一个奇遇（清场，别的怪不干扰）
+func _qiyu_world(kind: String, at_time: float = 200.0, seed_v: int = 2810) -> GameWorld:
+	var w := _new_world(seed_v, "chain_fist")
+	w.time = at_time
+	w.enemies.clear()
+	w.qiyu_next_t = 1.0e9
+	w._spawn_qiyu(kind)
+	w._rebuild_grid()
+	return w
+
+
+## T028 江湖奇遇：守卫守坛 + 镇坛护体、血量随时间、残碑伏兵与打断、灵泉概率
+func _t028_qiyu_test() -> void:
+	print("\n=== T028 江湖奇遇 ===")
+	var old_path: String = Save.path
+	var save_file := "user://test_t028_qiyu_save.json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_file))
+	Save.path = save_file
+	Save.load_data()
+	var cfg: Dictionary = Data.tuning["qiyu"]
+	var leash := float(cfg["guard_leash"])
+
+	# ① 进圈前：打不到、不掉血、不被锁定
+	var w := _qiyu_world("chest")
+	var g: Enemy = w.qiyu["guard"]
+	var center: Vector2 = w.qiyu["pos"]
+	_check(g != null and g.warded and g.qiyu_guard and g.is_elite, "宝箱守卫生成时带「镇坛」护体")
+	_check(is_equal_approx(g.max_hp, w.qiyu_guard_hp("chest", 200.0)), "守卫血量按公式（实际 %.0f）" % g.max_hp)
+	var hp0 := g.hp
+	_check(w.hit_enemy(g, 1.0e7, ["范围"], Vector2(900, 0), "chain_fist") == 0.0, "护体时招式伤害为 0")
+	w.damage_enemy(g, 1.0e7, Vector2(900, 0))
+	w.apply_bleed(g, 3, 1000.0)
+	w.poison_enemy(g, 1000.0, "jinshe")
+	w.stun_enemy(g, 5.0)
+	w.slow_enemy(g, 0.3, 5.0)
+	w.apply_vuln(g, 0.5)
+	w.area_hit_raw(g.pos, 200.0, 1.0e7, ["范围"], "ult", 300.0, 2.0)
+	_check(g.alive and g.hp == hp0 and g.bleed_stacks == 0 and g.poison_t <= 0.0 and g.stun <= 0.0 and g.knock == Vector2.ZERO, "护体时不掉血、不流血中毒定身击退")
+	w.player_pos = g.pos + Vector2(100, 0)
+	_check(w.nearest_enemy(400.0) != g and not w.nearest_n(400.0, 5).has(g) and not w.any_enemy_within(g.pos, 10.0), "护体时自动瞄准不选守卫")
+
+	# ② 守卫离不开坛：主角在出手范围内 → 靠过来但出不了圈；放冷箭；击退和远走也拉不走
+	var max_off := 0.0
+	var shot := false
+	for i in int(6.0 / DT):
+		w.player_pos = center + Vector2(250, 0)
+		if i == 60:
+			g.knock = Vector2(6000, 0)
+		w.step(DT)
+		max_off = maxf(max_off, g.pos.distance_to(center))
+		shot = shot or g.cast_id == "arrow"
+	_check(max_off <= leash + 0.5, "守卫离坛最远 %.1f，应 ≤ %.0f" % [max_off, leash])
+	_check(g.pos.distance_to(center + Vector2(250, 0)) < 175.0, "主角在 250 外：守卫朝主角靠过来（还差 %.0f）" % g.pos.distance_to(center + Vector2(250, 0)))
+	_check(shot, "够不着时守卫放冷箭")
+	_check(g.warded and g.hp == hp0, "主角没进圈：护体一直在，血没掉")
+	for i in int(8.0 / DT):
+		w.player_pos = center + Vector2(2400, 0)
+		w.step(DT)
+		max_off = maxf(max_off, g.pos.distance_to(center))
+	_check(g.alive and max_off <= leash + 0.5 and g.pos.distance_to(g.post) < 45.0,"主角走远：守卫回原位，不会被挪到主角身边（离坛 %.0f）" % g.pos.distance_to(center))
+
+	# ③ 进圈破护体；正面猛打至少 5 秒
+	w.player_pos = center
+	w._tick_qiyu(DT)
+	_check(not g.warded and not bool(w.qiyu["warded"]), "主角进圈后护体消散")
+	w.player_pos = center + Vector2(400, 0)
+	w._tick_qiyu(DT)
+	_check(not g.warded, "退出圈外护体不会回来")
+	var frames := 0
+	w.player_pos = center
+	while g.alive and frames < 900:
+		w._tick_qiyu(DT)
+		w.damage_enemy(g, 1.0e9, Vector2.ZERO)
+		frames += 1
+	var kill_s := frames * DT
+	_check(kill_s >= 4.9 and kill_s <= 5.3, "火力再高，守卫也要打约 5 秒（实际 %.2f 秒）" % kill_s)
+	var silver0 := Save.silver()
+	w._tick_qiyu(DT)
+	_check(w.qiyu.is_empty() and Save.silver() == silver0 + 120, "击败守卫后在圈内开箱，奖励不变")
+	_free_world(w)
+
+	# ④ 血量随时间、随怪物血量倍率
+	var wh := _new_world(2811)
+	var h90 := wh.qiyu_guard_hp("chest", 90.0)
+	var h300 := wh.qiyu_guard_hp("chest", 300.0)
+	var h600 := wh.qiyu_guard_hp("chest", 600.0)
+	_check(h90 < h300 and h300 < h600, "守卫血量随时间增加（%.0f / %.0f / %.0f）" % [h90, h300, h600])
+	var tbl: Array = cfg["guard_hp"]
+	var mid := (float(tbl[0][0]) + float(tbl[1][0])) * 0.5
+	_check(is_equal_approx(wh.qiyu_guard_hp("chest", mid), (float(tbl[0][1]) + float(tbl[1][1])) * 0.5), "表内按时间线性插值")
+	_check(is_equal_approx(wh.qiyu_guard_hp("chest", 0.0), float(tbl[0][1])) and is_equal_approx(wh.qiyu_guard_hp("chest", 5000.0), float(tbl[tbl.size() - 1][1])), "表外取两端")
+	_check(is_equal_approx(wh.qiyu_guard_hp("dragon", 300.0), h300 * float(cfg["dragon_hp_mult"])), "龙脉守卫血量 ×%.2f" % float(cfg["dragon_hp_mult"]))
+	wh.difficulty["hp"] = 2.0
+	_check(is_equal_approx(wh.qiyu_guard_hp("chest", 300.0), h300 * 2.0), "守卫血量跟怪物血量倍率走")
+	_free_world(wh)
+
+	# ⑤ 龙脉聚气坛带 2~3 个小弟；开坛后剩下的小弟照常追人
+	for sd in [1, 2, 3, 4]:
+		var wd := _qiyu_world("dragon", 300.0, 2820 + sd)
+		var guards: Array = wd.qiyu["guards"]
+		var lead: Enemy = wd.qiyu["guard"]
+		_check(guards.size() >= 3 and guards.size() <= 4, "龙脉：头目 + 2~3 个小弟（实际共 %d）" % guards.size())
+		for m: Enemy in guards:
+			_check(m.warded and m.qiyu_guard and m.pos.distance_to(wd.qiyu["pos"]) <= leash + 0.5, "龙脉守卫和小弟都守坛、带护体")
+			if m != lead:
+				_check(m.max_hp < lead.max_hp * 0.5 and m.cap_rate == 0.0, "小弟血量远低于头目、没有掉血上限")
+		wd.player_pos = wd.qiyu["pos"]
+		wd._tick_qiyu(DT)
+		lead.cap_rate = 0.0
+		var bonus0 := wd.burst_bonus
+		wd.damage_enemy(lead, 1.0e9, Vector2.ZERO)
+		wd._tick_qiyu(DT)
+		_check(wd.qiyu.is_empty() and wd.burst_bonus == bonus0 + 1, "击败头目触坛：爆发 +1")
+		for m: Enemy in guards:
+			_check(m == lead or (m.alive and not m.qiyu_guard and not m.warded), "开坛后剩下的小弟解除守坛")
+		_free_world(wd)
+
+	# ⑥ 过期：守卫一起消失
+	var we := _qiyu_world("chest")
+	var ge: Enemy = we.qiyu["guard"]
+	we.qiyu["life"] = 0.001
+	we._tick_qiyu(DT)
+	_check(we.qiyu.is_empty() and not ge.alive, "奇遇过期时守卫消失，不会留一个打不动的怪")
+	_free_world(we)
+
+	# ⑦ 武学残碑：开始参悟刷一次伏兵；挨打倒退 1 秒、不低于 0
+	var ws := _qiyu_world("stele", 240.0)
+	var sp: Vector2 = ws.qiyu["pos"]
+	_check((ws.qiyu["guards"] as Array).is_empty() and ws.enemies.is_empty(), "残碑出现时没有守卫、还没刷伏兵")
+	ws.player_pos = sp + Vector2(300, 0)
+	ws._tick_qiyu(DT)
+	_check(ws.enemies.is_empty(), "没进圈不刷伏兵")
+	ws.player_pos = sp
+	ws._tick_qiyu(DT)
+	var amb := ws.enemies.size()
+	_check(amb == ws.qiyu_ambush_count(ws.time) and amb > 0, "开始参悟刷伏兵 %d 个" % amb)
+	var near_ok := true
+	for e in ws.enemies:
+		near_ok = near_ok and e.pos.distance_to(sp) <= float(cfg["ambush_max_dist"]) + 60.0
+	_check(near_ok, "伏兵刷在残碑四周")
+	for i in 119:
+		ws._tick_qiyu(DT)
+	_check(ws.enemies.size() == amb, "伏兵只刷一次")
+	var prog := float(ws.qiyu["prog"])
+	_check(absf(prog - 2.0) < 0.05, "参悟进度随时间走（实际 %.2f）" % prog)
+	ws.god = false
+	ws.hp = ws.st("max_hp")
+	ws._hurt(1.0, true)
+	_check(absf(float(ws.qiyu["prog"]) - (prog - 1.0)) < 0.001, "挨打进度倒退 1 秒（实际 %.2f）" % float(ws.qiyu["prog"]))
+	ws.qiyu["prog"] = 0.4
+	ws._hurt(1.0, true)
+	_check(not ws.qiyu.is_empty() and float(ws.qiyu["prog"]) == 0.0, "进度不会倒成负数，残碑还在")
+	ws.qiyu["prog"] = 3.0
+	ws.player_pos = sp + Vector2(300, 0)
+	ws._hurt(1.0, true)
+	_check(float(ws.qiyu["prog"]) == 3.0, "人在圈外挨打不扣进度")
+	ws.god = true
+	_check(ws.qiyu_ambush_count(90.0) < ws.qiyu_ambush_count(600.0), "伏兵数量随时间增加（%d → %d）" % [ws.qiyu_ambush_count(90.0), ws.qiyu_ambush_count(600.0)])
+	var n100 := ws.qiyu_ambush_count(240.0)
+	ws.difficulty["count"] = 2.5
+	_check(ws.qiyu_ambush_count(240.0) > n100 and ws.qiyu_ambush_count(5000.0) == int(cfg["ambush_max"]), "伏兵跟怪物数量倍率走、有上限")
+	_free_world(ws)
+
+	# ⑧ 出现概率：灵泉 10%，空出来的给残碑
+	var wo := _new_world(2830)
+	var cnt := {"dragon": 0, "spring": 0, "chest": 0, "stele": 0}
+	for i in 1000:
+		cnt[wo.qiyu_kind_for((float(i) + 0.5) / 1000.0)] += 1
+	_check(cnt["dragon"] == 80 and cnt["spring"] == 100 and cnt["chest"] == 350 and cnt["stele"] == 470, "奇遇概率 龙脉 8 / 灵泉 10 / 宝箱 35 / 残碑 47（实际 %s）" % str(cnt))
+	var wsp := _qiyu_world("spring")
+	_check((wsp.qiyu["guards"] as Array).is_empty(), "灵泉没有守卫")
+	wsp.player_pos = wsp.qiyu["pos"]
+	wsp._tick_qiyu(DT)
+	_check(wsp.qiyu.is_empty() and wsp.qiyu_buff_t > 0.0, "灵泉踏入即完成")
+	_free_world(wsp)
+	_free_world(wo)
+
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_file))
+	Save.path = old_path
+	Save.load_data()
+	_t028_qiyu_done = true
+	print("  守坛护体 / 拴坛 / 血量表 / 小弟 / 伏兵与打断 / 概率  OK")
+
+
+var _t028_qiyu_done := false
+
+
+## T028 追加：心法「淬脉刚诀」、合璧「神功合一」的招式范围要真的生效
+func _t028_range_test() -> void:
+	print("\n=== T028 心法招式范围 ===")
+	var w := _new_world(2840, "point_finger")          # 凝霜点指不沾「范围 / 近战」标签，也不在淬脉刚诀的同修名单里
+	var r0 := float(w.skills["point_finger"].mods["range"])
+	w.xinfa["gangqi"] = 1
+	w.recalc()
+	_check(is_equal_approx(float(w.skills["point_finger"].mods["range"]), r0 + 0.03), "淬脉刚诀 +3%% 招式范围生效（%.3f → %.3f）" % [r0, float(w.skills["point_finger"].mods["range"])])
+	w.recalc()
+	_check(is_equal_approx(float(w.skills["point_finger"].mods["range"]), r0 + 0.03), "重复结算不叠加")
+	w.xinfa["puti"] = 1
+	w.recalc()
+	var want := r0 + w.st("skill_range")
+	_check(w.st("skill_range") >= 0.15 - 0.0001 and float(w.skills["point_finger"].mods["range"]) >= want - 0.0001, "合璧「神功合一」再 +12%%（面板 %.3f，招式 %.3f）" % [w.st("skill_range"), float(w.skills["point_finger"].mods["range"])])
+	w.apply_choice({"kind": "new_skill", "id": "cloud_palm", "src": "level"})
+	_check(float(w.skills["cloud_palm"].mods["range"]) >= w.st("skill_range") - 0.0001, "后学的招式一样吃到（%.3f）" % float(w.skills["cloud_palm"].mods["range"]))
+	w.xinfa.clear()
+	w.recalc()
+	_check(is_equal_approx(float(w.skills["point_finger"].mods["range"]), r0), "心法没了加成撤掉")
+	# 天赋给的招式范围只算一次
+	w.talent_stats = {"skill_range": 0.05}
+	w.start_run("point_finger", "tashue")
+	_check(is_equal_approx(float(w.skills["point_finger"].mods["range"]), r0 + 0.05), "天赋 +5%% 只加一次（实际 %.3f）" % float(w.skills["point_finger"].mods["range"]))
+	w.xinfa["gangqi"] = 1
+	w.recalc()
+	_check(is_equal_approx(float(w.skills["point_finger"].mods["range"]), r0 + 0.08), "天赋和心法相加（实际 %.3f）" % float(w.skills["point_finger"].mods["range"]))
+	_free_world(w)
+	_t028_range_done = true
+	print("  心法 / 合璧 / 新招式 / 天赋不重复  OK")
+
+
+var _t028_range_done := false
 
 
 func _layout_test() -> void:
