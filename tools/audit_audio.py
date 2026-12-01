@@ -22,7 +22,7 @@ BGM_MANIFEST = {
     "login.ogg": ("Shane Ivers — Imperial China Cinematic", "CC BY 4.0", "OK", "保留，需署名"),
     "town.ogg": ("Kevin MacLeod — Guzheng City", "CC BY 4.0", "OK", "保留，需署名"),
     "black_wind.ogg": ("Kevin MacLeod — Asian Drums", "CC BY 4.0", "OK", "保留，需署名"),
-    "guangming.ogg": ("PeriTune — Wuxia3", "CC BY 4.0", "OK", "需署名；另见「待确认事项」"),
+    "guangming.ogg": ("PeriTune — Wuxia3", "CC BY 4.0", "WARN-Commercial", "老板确认换曲前保持告警；需署名；另见「待确认事项」"),
     "taohua.ogg": ("Kevin MacLeod — Eastern Thought", "CC BY 4.0", "OK", "保留，需署名"),
     "tongren.ogg": ("PeriTune — Wuxia2", "CC BY 4.0", "OK", "2018 年发布，CC BY 4.0 商用安全，需署名"),
     "yanmen.ogg": ("PeriTune — Wuxia", "CC BY 4.0", "OK", "2018 年发布，CC BY 4.0 商用安全，需署名"),

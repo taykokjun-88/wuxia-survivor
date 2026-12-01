@@ -118,17 +118,17 @@ func _ready() -> void:
 	if only == "talentui":
 		_talent_grid_ui_test()
 		await _talent_layout_test()
-	if only == "gearui":
+	if only == "" or only == "gearui":
 		_gear_ui_test()
-	if only == "legend":
+	if only == "" or only == "legend":
 		_legendary_test()
-	if only == "edition":
+	if only == "" or only == "edition":
 		_edition_test()
-	if only == "huashan":
+	if only == "" or only == "huashan":
 		_huashan_test()
 	if only == "" or only == "layout":
 		_layout_test()
-	if only == "yanmen":
+	if only == "" or only == "yanmen":
 		_yanmen_reinf_test()
 		_yanmen_true_dmg_test()
 		_yanmen_ally_leash_test()
@@ -4643,6 +4643,11 @@ func _yanmen_reinf_test() -> void:
 
 func _gear_ui_test() -> void:
 	print("\n=== 装备界面：穿戴 / 卸下 / 锁定 / 售卖 / 排序 / 一键最优 ===")
+	var old_path: String = Save.path
+	var save_file := "user://test_gearui_save.json"      # 独立存档：不碰本机真存档，也不受前面测试影响
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_file))
+	Save.path = save_file
+	Save.load_data()
 	Save.create_character("fist")
 	var codes := ["weapon.3.4242", "coat.3.77", "coat.0.5", "pants.3.14", "pants.0.12", "boots.2.60", "charm.2.9", "charm.0.2"]
 	Save.set_gear(codes, {})
@@ -4686,7 +4691,9 @@ func _gear_ui_test() -> void:
 	_check(Save.mark_gear_seen().is_empty(), "看过之后不再标「新」")
 	remove_child(h)
 	h.free()
-	Save.set_gear([], {})
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_file))
+	Save.path = old_path
+	Save.load_data()
 
 
 func _legendary_test() -> void:
@@ -4936,7 +4943,11 @@ func _edition_test() -> void:
 	print("\n=== 版本 / DLC 持有开关 ===")
 	var old_ed := Entitlements.edition_override
 	var old_owned := Entitlements.test_owned.duplicate()
-	var old_ent: Variant = Save.data.get("entitlements", [])
+	var old_path: String = Save.path
+	var save_file := "user://test_edition_save.json"     # 独立存档：本组会建角色、改通关记录
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_file))
+	Save.path = save_file
+	Save.load_data()
 	Entitlements.edition_override = "dev"
 	_check(Entitlements.school_owned("sword") and Entitlements.ult_enabled(), "dev 版：全部内容可用")
 	Entitlements.edition_override = "release"
@@ -4961,10 +4972,11 @@ func _edition_test() -> void:
 	wg.start_run("chain_fist", "tashue", "black_wind")
 	_check(wg.ult_unlocked(), "买了 DLC 1：通关后真气爆发升级为奥义")
 	_free_world(wg)
-	Save.set_cleared({})
 	Entitlements.edition_override = old_ed
 	Entitlements.test_owned = old_owned
-	Save.data["entitlements"] = old_ent
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_file))
+	Save.path = old_path
+	Save.load_data()
 
 
 func _huashan_test() -> void:

@@ -1,12 +1,12 @@
 # 把网页版自动部署到 GitHub Pages（先跑全套测试门禁，通过后再导出并发布）。
-# 用法：仓库 Settings → Pages → Source 选 "GitHub Actions"；之后每次推送到 main 或开发分支自动测试、构建并发布。
+# 用法：仓库 Settings → Pages → Source 选 "GitHub Actions"；之后每次推送到 main 自动测试、构建并发布。
 # 也可以在 Actions 页手动运行（workflow_dispatch）。
 name: Deploy web build to GitHub Pages
 
 on:
   push:
-    # main 之后合并时发布；开发分支每次推送也发布，方便边做边看
-    branches: [main, claude/confident-dirac-vholjn]
+    # 只有 main 触发部署：两个分支共用并发组时会互相取消。员工分支的测试见 branch_tests.yml
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -86,6 +86,14 @@ jobs:
           mkdir -p export/web
           godot --headless --path . --import || true
           godot --headless --path . --export-release "Web" export/web/index.html
+      - name: 记录网页包各文件大小（只记录，不因体积让构建失败）
+        run: |
+          find export/web -type f -exec wc -c {} + | grep -v ' total$' | sort -rn \
+            | awk '{printf "%9.2f MiB %12d B  %s\n", $1/1048576, $1, $2; t+=$1} END {printf "%9.2f MiB %12d B  合计\n", t/1048576, t}' \
+            | tee web_sizes.txt
+          { echo '### 网页包大小'; echo '```'; cat web_sizes.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          # 标注不用登录 GitHub 也能看到
+          awk '/index\.pck$/ {print "::notice title=网页包体积::index.pck " $1 " MiB（" $3 " B）"}' web_sizes.txt
       - uses: actions/upload-pages-artifact@v3
         with:
           path: export/web

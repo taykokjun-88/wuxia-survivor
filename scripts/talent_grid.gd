@@ -2,7 +2,7 @@ class_name TalentGrid
 extends TalentTree
 ## 按流派的 三系连线天赋树（目前只有武者）：三个框并排；每个框 4 列——前 3 列是该系 3 个招式各自的专属天赋链（带箭头连线），第 4 列是通用数值链，
 ## 巅峰在最下方居中。节点有「前置」（≥1 点 / 点满）和「层门槛」（本系其余节点已投入点数），都满足才能点。左键加点、右键减点。
-## 数据：data/talent_trees.json（由 tools/gen_talent_trees.py 生成）；校验：Talents / 后端 Code.gs。
+## 数据：data/talent_trees.json（唯一数据源，直接改它）；校验：Talents / 后端 Code.gs。
 
 const G_BOX_W := 404.0          # 三个框的总宽（保持原来的整体尺寸）
 const G_TABS_H := 54.0          # 顶部「刚 / 柔 / 灵」页签条
