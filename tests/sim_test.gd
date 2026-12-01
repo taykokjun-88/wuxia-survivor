@@ -152,6 +152,8 @@ func _ready() -> void:
 		_check(_t028_qiyu_done, "T028 奇遇测试应跑到末尾")
 		_t028_range_test()
 		_check(_t028_range_done, "T028 招式范围测试应跑到末尾")
+		_t028_walls_test()
+		_check(_t028_walls_done, "T028 围墙测试应跑到末尾")
 	print("\nRESULT:%s" % ("FAIL (%d)" % failures if failures > 0 else "OK"))
 	if failures > 0 and OS.get_environment("GITHUB_ACTIONS") == "true":
 		# GitHub 错误标注：不用登录看日志，任务页和公开接口上直接能看到失败了哪几条（换行要写成 %0A）
@@ -6843,6 +6845,58 @@ func _t028_range_test() -> void:
 
 
 var _t028_range_done := false
+
+
+## T028（原 T026）赤焰巅新围墙 / 拒马：旧件撤掉、墙段首尾相接没有缝、门洞开口和原来一样
+func _t028_walls_test() -> void:
+	print("\n=== T028 赤焰巅新围墙 / 拒马 ===")
+	var w := _new_world(2850)
+	w.start_run("chain_fist", "tashue", "guangming")
+	var art: MapArt = w.map_art
+	var cnt := {}
+	for pr in w.map_layout.props:
+		cnt[str(pr["id"])] = int(cnt.get(str(pr["id"]), 0)) + 1
+	for old_id in ["wall_seg", "wall_corner", "chevaux"]:
+		_check(not cnt.has(old_id) and not art.props.has(old_id), "旧物件 %s 已撤掉" % old_id)
+	for id in ["gm_wall_h", "gm_wall_v", "gm_wall_corner", "gm_chevaux_h"]:
+		_check(art.props.has(id) and art.block_ids.has(id), "%s 有贴图、挡路" % id)
+	_check(int(cnt.get("gm_wall_h", 0)) == 40 and int(cnt.get("gm_wall_v", 0)) == 34 and int(cnt.get("gm_wall_corner", 0)) == 4 and int(cnt.get("gm_chevaux_h", 0)) == 10,
+		"墙段数量：横 40 / 竖 34 / 角 4 / 拒马 10（实际 %s）" % str(cnt))
+	var holes: PackedStringArray = []
+	for wy in [1100.0, -1500.0]:                                  # 南北墙：|x| 202 ~ 1500 全挡住
+		for x in range(202, 1501, 2):
+			for sx in [-1.0, 1.0]:
+				if not art.blocked(Vector2(sx * x, wy - 8.0), 0.5):
+					holes.append("(%d, %d)" % [int(sx * x), int(wy - 8.0)])
+	for wx in [-1500.0, 1500.0]:                                  # 东西墙：门以北、门以南全挡住（旧图每段之间能钻过去）
+		for y in range(-1500, -237, 2):
+			if not art.blocked(Vector2(wx, y), 0.5):
+				holes.append("(%d, %d)" % [int(wx), y])
+		for y in range(212, 1101, 2):
+			if not art.blocked(Vector2(wx, y), 0.5):
+				holes.append("(%d, %d)" % [int(wx), y])
+	_check(holes.is_empty(), "围墙不应有缺口（%d 处，例如 %s）" % [holes.size(), ", ".join(holes.slice(0, 6))])
+	for p: Vector2 in [Vector2(0, 1092), Vector2(-196, 1092), Vector2(196, 1092), Vector2(0, -1508), Vector2(196, -1508),
+			Vector2(1500, -232), Vector2(1500, 0), Vector2(1500, 205), Vector2(-1500, -232), Vector2(-1500, 205),
+			Vector2(0, 1440), Vector2(-244, 1440), Vector2(244, 1440), Vector2(-838, 1440), Vector2(838, 1440)]:
+		_check(not art.blocked(p, 0.5), "门洞 / 冲锋道应能通过 %s" % str(p))
+	for x in range(250, 831, 2):                                  # 拒马两排：和原来一样 |x| 250 ~ 830 挡住
+		for sx in [-1.0, 1.0]:
+			_check(art.blocked(Vector2(sx * x, 1440.0), 0.5), "拒马应挡住 x=%d" % int(sx * x))
+	# 实际走一遍：顶着墙走过不去，门洞走得过去
+	for probe in [[Vector2(700, 1040), Vector2.DOWN, false], [Vector2(0, 1040), Vector2.DOWN, true], [Vector2(1440, -700), Vector2.RIGHT, false], [Vector2(1440, -20), Vector2.RIGHT, true]]:
+		var pos: Vector2 = probe[0]
+		var dir: Vector2 = probe[1]
+		for i in 60:
+			pos = art.push_out(pos + dir * 4.0, GameWorld.PLAYER_RADIUS)
+		var moved := (pos - (probe[0] as Vector2)).dot(dir)
+		_check((moved > 200.0) == bool(probe[2]), "从 %s 朝 %s 走：%s（走出 %.0f）" % [str(probe[0]), str(dir), "应通过门洞" if probe[2] else "应被墙挡住", moved])
+	_free_world(w)
+	_t028_walls_done = true
+	print("  墙段无缺口 / 门洞 / 拒马  OK")
+
+
+var _t028_walls_done := false
 
 
 func _layout_test() -> void:

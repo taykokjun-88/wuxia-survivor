@@ -5848,12 +5848,13 @@
       "art": {
         "dir": "res://assets/maps/guangming",
         "weights": {
-          "wall_seg": 1.3,
-          "wall_corner": 0.8,
+          "gm_wall_h": 0,
+          "gm_wall_v": 0,
+          "gm_wall_corner": 0,
+          "gm_chevaux_h": 0,
           "column_fallen": 0.9,
           "pillar_broken": 1.2,
           "rock_pile": 1.1,
-          "chevaux": 0.6,
           "cauldron": 0.5,
           "lion_gate": 0.4,
           "brazier": 0.7,

@@ -15,7 +15,8 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 M = ROOT / "assets/maps/guangming"
 SRC = M / "source"
-BLOCK = {"wall_seg", "wall_corner", "column_fallen", "pillar_broken", "rock_pile", "chevaux", "cauldron", "lion_gate"}
+BLOCK = {"column_fallen", "pillar_broken", "rock_pile", "cauldron", "lion_gate"}
+RETIRED = {"wall_seg", "wall_corner", "chevaux"}      # 旧的斜 45° 墙段 / 拒马，已换成 gm_wall_* / gm_chevaux_h
 GROUND = ["ground_stone", "ground_snow", "ground_scorched", "ground_cracked"]   # 0 基底 / 1 雪斑 / 2 焦土 / 3 裂纹石板
 
 
@@ -47,12 +48,15 @@ def main() -> None:
     subprocess.check_call([sys.executable, g, "props", str(SRC / "props_destructibles.jpg"), "--cols", "4", "--rows", "2", "--ids",
                            "brazier,weapon_rack,crate,war_banner,pine,stele,censer,lantern", "--out", str(tmp / "p"), "--scale", "0.3"])
     out = M / "props"
-    shutil.rmtree(out, ignore_errors=True)
-    out.mkdir(parents=True)
-    meta = {}
+    out.mkdir(parents=True, exist_ok=True)
+    # 目录里还有手工入库的物件（gm_wall_* / gm_chevaux_h 等）：只覆盖本脚本生成的几张，其余和它们的 meta 保留
+    meta_path = out / "meta.json"
+    meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
     for d in ("w", "p"):
         m = json.loads((tmp / d / "meta.json").read_text(encoding="utf-8"))
         for k, v in m.items():
+            if k in RETIRED:
+                continue
             shutil.copy(tmp / d / v["file"], out / v["file"])
             if k in BLOCK:
                 v["block"] = True
