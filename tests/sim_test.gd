@@ -74,6 +74,8 @@ func _ready() -> void:
 		_bagua_test()
 		_reset_state_test()
 		_shake_test()
+		await _streak_test()
+		_check(_streak_test_done, "连斩测试完整跑完（中途脚本报错会走不到结尾）")
 		await _ult_cutin_test()
 		_map_spawn_test()
 		await _touch_test()
@@ -141,6 +143,9 @@ func _ready() -> void:
 		_map_spawn_test()
 	if only == "shake":
 		_shake_test()
+	if only == "streak":
+		await _streak_test()
+		_check(_streak_test_done, "连斩测试完整跑完（中途脚本报错会走不到结尾）")
 	if only == "cutin":
 		await _ult_cutin_test()
 	if only == "cooldown":
@@ -1619,6 +1624,316 @@ func _cooldown_rule_test() -> void:
 	_check(is_equal_approx(dg.true_cd(), 0.30), "真形态：缩减叠满停在 0.30 秒（%.3f）" % dg.true_cd())
 	_free_world(wd)
 	print("  ×1.3 / 下限 / 缩短与重置 / 真形态  OK")
+
+
+# ---------------------------------------------------------------------
+# 连斩「拼刀」（T047）
+# ---------------------------------------------------------------------
+
+var _streak_test_done := false
+
+
+## 直接记 n 次击杀（只走连斩计数，不生成掉落）
+func _feed_streak(w: GameWorld, n: int) -> void:
+	var dummy := Enemy.new()
+	for i in n:
+		w._note_kill_streak(dummy)
+
+
+## 把连斩直接摆到 n（不触发进档演出）
+func _set_streak(w: GameWorld, n: int) -> void:
+	w.kill_streak = n
+	w.kill_streak_tier = w.streak_tier_for(n)
+	w.kill_streak_t = w.streak_window()
+
+
+## 去掉闪避 / 格挡 / 防御 / 护盾，让一下伤害掉多少血就是多少
+func _bare_player(w: GameWorld) -> void:
+	w.god = false
+	for k in ["dodge_chance", "block_chance", "armor", "thorns", "t_wuxie"]:
+		w.stats[k] = 0.0
+	w.shield = 0.0
+	w.map_art = null
+
+
+## 满血状态下挨一下（占最大气血 frac），返回扣掉的连斩数
+func _streak_lost(w: GameWorld, frac: float, boss_skill: bool = false) -> int:
+	w.hp = w.st("max_hp")
+	w.invuln = 0.0
+	var before := w.kill_streak
+	w._hurt(w.st("max_hp") * frac, false, boss_skill)
+	return before - w.kill_streak
+
+
+func _streak_test() -> void:
+	print("\n=== 连斩拼刀：门槛 / 档位 / 狂暴 / 挨打扣减 / 断连 / 大招充能 ===")
+	var sword_id := str((Data.schools["sword"]["starters"] as Array)[0])
+	# 门槛随怪物数量倍率
+	var wa := _new_world(471, sword_id)
+	var base := [30, 80, 150, 300, 1000, 2000]
+	for i in base.size():
+		_check(wa.streak_need(i + 1) == base[i], "100%% 怪量：第 %d 档门槛 %d（实际 %d）" % [i + 1, base[i], wa.streak_need(i + 1)])
+	wa.set_difficulty({"count": 2.5})
+	var scaled := [75, 200, 375, 750, 2500, 5000]
+	for i in scaled.size():
+		_check(wa.streak_need(i + 1) == scaled[i], "250%% 怪量：第 %d 档门槛 %d（实际 %d）" % [i + 1, scaled[i], wa.streak_need(i + 1)])
+	_feed_streak(wa, 749)
+	_check(wa.kill_streak_tier == 3 and wa.streak_stat_bonus() == 0.0, "250%% 怪量：749 连斩还是第 3 档（%d）" % wa.kill_streak_tier)
+	_feed_streak(wa, 1)
+	_check(wa.kill_streak_tier == 4 and is_equal_approx(wa.streak_stat_bonus(), 0.03), "250%% 怪量：750 进第 4 档")
+	_set_streak(wa, 2500)
+	_check(wa.streak_charge_need() == 1000, "250%% 怪量：1000 档充能要 400 × 2.5（%d）" % wa.streak_charge_need())
+	_set_streak(wa, 5000)
+	_check(wa.streak_charge_need() == 500, "250%% 怪量：2000 档充能要 200 × 2.5（%d）" % wa.streak_charge_need())
+	_free_world(wa)
+	# 各档增益和狂暴数值：[连斩数, 移速, 拾取, 四项, 狂暴移速/伤害/刷新, 敌人受伤, 维持时间]
+	var wt := _new_world(472, sword_id)
+	var rows := [[29, 0.0, 0.0, 0.0, 0.0, 0.0, 3.5], [30, 0.05, 0.0, 0.0, 0.0, 0.0, 3.5], [80, 0.08, 0.2, 0.0, 0.0, 0.0, 3.5],
+		[150, 0.10, 0.35, 0.0, 0.0, 0.0, 3.5], [300, 0.10, 0.5, 0.03, 0.0, 0.0, 3.5], [1000, 0.10, 0.5, 0.06, 0.3, 0.2, 2.5], [2000, 0.10, 0.5, 0.06, 0.5, 0.4, 2.0]]
+	for r: Array in rows:
+		_feed_streak(wt, int(r[0]) - wt.kill_streak)
+		var n := int(r[0])
+		_check(is_equal_approx(wt.kill_streak_speed_bonus(), r[1]) and is_equal_approx(wt.kill_streak_pickup_bonus(), r[2]) and is_equal_approx(wt.streak_stat_bonus(), r[3]),
+			"%d 连斩增益：移速 %.2f / 拾取 %.2f / 四项 %.2f" % [n, wt.kill_streak_speed_bonus(), wt.kill_streak_pickup_bonus(), wt.streak_stat_bonus()])
+		_check(is_equal_approx(wt.streak_frenzy("enemy_speed"), r[4]) and is_equal_approx(wt.streak_frenzy("enemy_dmg"), r[4]) and is_equal_approx(wt.streak_frenzy("enemy_spawn"), r[4]) and is_equal_approx(wt.streak_frenzy("enemy_taken"), r[5]),
+			"%d 连斩敌人狂暴：%.2f / 受伤 %.2f" % [n, wt.streak_frenzy("enemy_speed"), wt.streak_frenzy("enemy_taken")])
+		_check(is_equal_approx(wt.streak_window(), r[6]), "%d 连斩维持时间 %.1f 秒" % [n, wt.streak_window()])
+		_check(is_equal_approx(wt.pickup_range(), wt.st("pickup_range") * (1.0 + float(r[2]))), "%d 连斩拾取范围生效" % n)
+		if n == 300:
+			_check(str(wt.streak_banner.get("text", "")).contains("锋芒毕露") and bool(wt.streak_banner.get("big", false)), "300 档大字提示（%s）" % str(wt.streak_banner.get("text", "")))
+	_check(wt.max_kill_streak == 2000, "最高连斩记录")
+	_free_world(wt)
+	# 四项加成：加在上限之后
+	var wc := _new_world(473, sword_id)
+	var sk: SkillBase = wc.skills[sword_id]
+	wc.stats["cd_reduce"] = 9.0
+	var cd0 := sk.final_cd()
+	_check(is_equal_approx(cd0, sk.cd_floor()), "冷却缩减叠满停在下限")
+	var dummy: Enemy = wc._spawn_enemy("bandit", wc.player_pos + Vector2(500, 0))
+	dummy.hp = 1e9
+	var hit0 := wc.hit_enemy(dummy, 100.0, [], Vector2.ZERO, "none", true)
+	sk.mods["hits"] = 0.0
+	wc.stats["t_liandan"] = 0.0
+	var echo0 := 0
+	for i in 3000:
+		sk.echo_t = -1.0
+		sk._after_fire()
+		echo0 += 1 if sk.echo_t >= 0.0 else 0
+	_set_streak(wc, 1000)
+	_check(is_equal_approx(sk.final_cd(), cd0 / 1.06) and is_equal_approx(sk.cd_floor(), cd0 / 1.06), "冷却速度 +6%%：突破下限（%.3f → %.3f）" % [cd0, sk.final_cd()])
+	var echo1 := 0
+	for i in 3000:
+		sk.echo_t = -1.0
+		sk._after_fire()
+		echo1 += 1 if sk.echo_t >= 0.0 else 0
+	sk.echo_t = -1.0
+	_check(echo0 == 0 and echo1 > 110 and echo1 < 260, "连击率 +6%%：3000 次出手追加打击 %d → %d" % [echo0, echo1])
+	_set_streak(wc, 300)
+	var hit1 := wc.hit_enemy(dummy, 100.0, [], Vector2.ZERO, "none", true)
+	var cm := wc.st("crit_mult")
+	_check(is_equal_approx(hit1 / hit0, (cm + 0.03) / cm), "暴击伤害 +3%%（%.3f → %.3f）" % [hit0, hit1])
+	wc.stats["crit_chance"] = 0.0
+	wc.stats["crit_mult"] = 2.0
+	var plain := 0.0
+	var crits := 0
+	for i in 3000:
+		var a := wc.hit_enemy(dummy, 100.0, [], Vector2.ZERO, "none")
+		if plain <= 0.0 or a < plain:
+			plain = a
+		elif a > plain * 1.5:
+			crits += 1
+	_check(crits > 45 and crits < 150, "暴击率 +3%%：基础 0 时 3000 击暴击 %d 次" % crits)
+	_free_world(wc)
+	# 九变真形态的连击几率
+	var wd := _new_world(474, "dugu")
+	var dg: SwordSkills.Dugu = wd.skills["dugu"]
+	var foe: Enemy = wd._spawn_enemy("bandit", wd.player_pos + Vector2(60, 0))
+	foe.hp = 1e15
+	wd.stats["t_fujian"] = 0.0
+	var combos := [0, 0]
+	for pass_i in 2:
+		_set_streak(wd, 0 if pass_i == 0 else 1000)
+		wd.rng.seed = 4740
+		for i in 4000:
+			foe.pos = wd.player_pos + Vector2(60, 0)
+			dg._begin_true()
+			combos[pass_i] += 1 if dg.combo_total > 1 else 0
+	var gain := float(combos[1] - combos[0]) / 4000.0
+	_check(gain > 0.02 and gain < 0.10, "九变连击几率 +6%%：实测 +%.1f%%（%d → %d）" % [gain * 100.0, combos[0], combos[1]])
+	_free_world(wd)
+	# 狂暴落到敌人身上
+	var we := _new_world(475, sword_id)
+	we.map_art = null
+	we.map_nav = null
+	we.map_layout = null
+	var e: Enemy = we._spawn_enemy("bandit", we.player_pos + Vector2(300, 0))
+	e.hp = 1e6
+	var moved := [0.0, 0.0]
+	var taken := [0.0, 0.0]
+	var made := [0.0, 0.0]
+	var atk := [0.0, 0.0]
+	for pass_i in 2:
+		_set_streak(we, 0 if pass_i == 0 else 1000)
+		e.pos = we.player_pos + Vector2(300, 0)
+		e.knock = Vector2.ZERO
+		e.stagger_t = 0.0
+		we._update_enemies(0.1)
+		moved[pass_i] = e.pos.distance_to(we.player_pos + Vector2(300, 0))
+		atk[pass_i] = e.atk_mul()
+		var h0 := e.hp
+		we.damage_enemy(e, 100.0, Vector2.ZERO)
+		taken[pass_i] = h0 - e.hp
+		we.time = 100.0
+		we.next_burst = 1e9
+		we.next_elite = 1e9
+		we.next_wave = 1e9
+		we.mini_idx = 999
+		we.max_enemies = 100000
+		we.spawn_acc = 0.0
+		var n0 := we.enemies.size()
+		we._spawn(4.0)
+		made[pass_i] = float(we.enemies.size() - n0) + we.spawn_acc
+	_check(is_equal_approx(atk[0], 1.0) and is_equal_approx(atk[1], 1.3), "狂暴：敌人伤害 ×%.2f" % atk[1])
+	_check(absf(moved[1] / maxf(0.001, moved[0]) - 1.3) < 0.02, "狂暴：敌人移速 ×%.2f" % (moved[1] / maxf(0.001, moved[0])))
+	_check(is_equal_approx(taken[0], 100.0) and is_equal_approx(taken[1], 120.0), "狂暴：敌人受伤 %.0f → %.0f" % [taken[0], taken[1]])
+	_check(absf(made[1] / maxf(0.001, made[0]) - 1.3) < 0.01, "狂暴：刷新速度 ×%.2f" % (made[1] / maxf(0.001, made[0])))
+	_free_world(we)
+	# 挨打扣连斩（剑侠 = 全额）
+	var wh := _new_world(476, sword_id)
+	_bare_player(wh)
+	_set_streak(wh, 600)
+	_check(_streak_lost(wh, 0.05) == 30 and wh.kill_streak == 570, "普通受伤扣 5%%（剩 %d）" % wh.kill_streak)
+	_check(_streak_lost(wh, 0.15) == 114, "单次掉血 ≥ 10%% 扣 20%%（剩 %d）" % wh.kill_streak)
+	_check(_streak_lost(wh, 0.03, true) == 91, "Boss 技能命中扣 20%%（剩 %d）" % wh.kill_streak)
+	_check(_streak_lost(wh, 0.015) == 0 and _streak_lost(wh, 0.015, true) == 0, "单次掉血 < 2%% 不扣")
+	_set_streak(wh, 40)
+	_check(_streak_lost(wh, 0.05) == 10, "至少扣 10（剩 %d）" % wh.kill_streak)
+	_set_streak(wh, 600)
+	wh.hp = wh.st("max_hp")
+	wh.invuln = 0.5
+	wh._hurt(wh.st("max_hp") * 0.3)
+	_check(wh.kill_streak == 600, "无敌期间不扣")
+	wh.shield = wh.st("max_hp") * 2.0
+	_check(_streak_lost(wh, 0.5) == 0, "被护盾吸收不扣")
+	wh.shield = 0.0
+	wh.stats["block_chance"] = 1.0
+	wh.stats["t_wuxie"] = 100.0
+	_check(_streak_lost(wh, 0.3) == 0, "格挡成功不扣")
+	wh.stats["block_chance"] = 0.0
+	wh.hp = wh.st("max_hp")
+	wh.invuln = 0.0
+	wh.hurt_dot(wh.st("max_hp") * 0.03)
+	_check(wh.kill_streak == 570, "地面持续伤害掉血 ≥ 2%% 照扣（剩 %d）" % wh.kill_streak)
+	# Boss 弹体 / 冲撞算技能，杂兵弓箭不算
+	wh.projs.clear()
+	BossAI._shot(wh, wh.player_pos, 0.0, 0.0, wh.st("max_hp") * 0.03, 8.0, "bolt")
+	wh.hp = wh.st("max_hp")
+	wh.invuln = 0.0
+	_set_streak(wh, 600)
+	wh._update_projectiles(0.001)
+	_check(wh.kill_streak == 480, "Boss 弹体命中扣 20%%（剩 %d）" % wh.kill_streak)
+	BossAI._shot(wh, wh.player_pos, 0.0, 0.0, wh.st("max_hp") * 0.03, 8.0, "arrow", 2.5, true, false, false)
+	wh.hp = wh.st("max_hp")
+	wh.invuln = 0.0
+	_set_streak(wh, 600)
+	wh._update_projectiles(0.001)
+	_check(wh.kill_streak == 570, "杂兵弓箭命中扣 5%%（剩 %d）" % wh.kill_streak)
+	var boss: Enemy = wh._spawn_enemy("bandit", wh.player_pos + Vector2(200, 0))
+	boss.cast_id = "rush"
+	boss.cast_t = 99.0
+	_check(BossAI.is_dashing(boss), "冲撞招式冲刺阶段算技能命中")
+	boss.cast_t = 0.0
+	_check(not BossAI.is_dashing(boss), "冲撞招式预警阶段不算")
+	# 掉档：增益和狂暴立刻一起降，不留余怒
+	_set_streak(wh, 1020)
+	_streak_lost(wh, 0.05)
+	_check(wh.kill_streak == 969 and wh.kill_streak_tier == 4 and wh.streak_frenzy_tier() == 0 and is_equal_approx(wh.streak_stat_bonus(), 0.03), "挨打掉出 1000 档：狂暴马上消退（%d）" % wh.kill_streak)
+	_check(str(wh.streak_banner.get("text", "")) == "档位跌落", "掉档提示")
+	_set_streak(wh, 4)
+	_streak_lost(wh, 0.05)
+	_check(wh.kill_streak == 0 and wh.kill_streak_tier == 0 and str(wh.streak_banner.get("text", "")) == "连斩中断", "扣光了算中断")
+	_free_world(wh)
+	# 近战减半
+	var wf := _new_world(477, "chain_fist")
+	_bare_player(wf)
+	_set_streak(wf, 400)
+	_check(_streak_lost(wf, 0.05) == 10, "近战普通受伤扣 2.5%%（剩 %d）" % wf.kill_streak)
+	_check(_streak_lost(wf, 0.15) == 39, "近战重击扣 10%%（剩 %d）" % wf.kill_streak)
+	_set_streak(wf, 40)
+	_check(_streak_lost(wf, 0.05) == 5, "近战至少扣 5（剩 %d）" % wf.kill_streak)
+	for sch in ["fist", "blade", "spear"]:
+		_check((wf.streak_cfg()["melee_schools"] as Array).has(sch), "%s 算近战" % sch)
+	_check(not (wf.streak_cfg()["melee_schools"] as Array).has("sword"), "剑侠不算近战")
+	_free_world(wf)
+	# 大招充能与超时断连
+	var wu := _new_world(478, sword_id)
+	_feed_streak(wu, 1)
+	wu._tick_streak(3.4)
+	_check(wu.kill_streak == 1, "3.5 秒内不断")
+	wu._tick_streak(0.2)
+	_check(wu.kill_streak == 0, "超过 3.5 秒断连")
+	wu.time = 500.0
+	_check(wu.burst_left() == 1 and wu.burst_cap() == 1, "起始 1 个大招")
+	_feed_streak(wu, 1000)
+	_check(wu.streak_charge == 0 and wu.burst_cap() == 3 and wu.burst_left() == 1, "进 1000 档：上限提到 3，进度从 0 开始")
+	_feed_streak(wu, 399)
+	_check(wu.streak_charge == 399 and wu.burst_charged == 0, "399 击杀还没充好")
+	_feed_streak(wu, 1)
+	_check(wu.burst_charged == 1 and wu.burst_left() == 2 and wu.streak_charge == 0, "400 击杀充 1 个大招")
+	_feed_streak(wu, 400)
+	_check(wu.burst_charged == 1 and wu.streak_charge == 400, "20 秒内第二个充满了也先不给")
+	wu.time += 19.0
+	wu._tick_streak(0.0)
+	_check(wu.burst_charged == 1, "19 秒仍不给")
+	wu.time += 1.0
+	wu._tick_streak(0.0)
+	_check(wu.burst_charged == 2 and wu.burst_left() == 3 and wu.streak_charge == 0, "满 20 秒到手")
+	wu.time += 30.0
+	_feed_streak(wu, 400)
+	_check(wu.kill_streak == 2200 and wu.burst_left() == 3 and wu.burst_charged == 2 and wu.streak_charge == 200, "持满 3 个不再增加，2000 档进度停在 200（%d）" % wu.streak_charge)
+	wu._tick_streak(1.9)
+	_check(wu.kill_streak == 2200, "2000 档 2 秒内不断")
+	wu._tick_streak(0.2)
+	_check(wu.kill_streak == 0 and wu.kill_streak_tier == 0 and wu.streak_stat_bonus() == 0.0 and wu.streak_charge == 0, "超时断连：连斩 / 增益 / 进度清零")
+	_check(wu.burst_left() == 3 and wu.burst_cap() == 3, "断连后充好的大招和上限保留")
+	_check(str(wu.streak_banner.get("text", "")) == "连斩中断", "断连提示")
+	_check(wu.streak_frenzy_tier() == 6 and is_equal_approx(wu.streak_frenzy("enemy_speed"), 0.5), "敌人余怒按原档保留")
+	wu._tick_streak(3.9)
+	_check(wu.streak_frenzy_tier() == 6, "余怒 3.9 秒时还在")
+	wu._tick_streak(0.2)
+	_check(wu.streak_frenzy_tier() == 0, "4 秒后消退")
+	for expect in [2, 1, 0]:
+		wu._burst()
+		_check(wu.burst_left() == expect, "放一次大招剩 %d（实际 %d）" % [expect, wu.burst_left()])
+	_check(wu.burst_charged == 0 and wu.burst_used == 1, "先用自带的，再用充能的")
+	_feed_streak(wu, 300)
+	_check(wu.streak_charge_need() == 0 and wu.streak_charge == 0, "不到 1000 档不充能")
+	wu.start_run(sword_id, "tashue")
+	_check(wu.burst_cap() == 1 and wu.burst_charged == 0 and wu.kill_streak == 0 and wu.streak_frenzy_tier() == 0, "新开一局全部清零")
+	_free_world(wu)
+	# 界面：面板内容，以及画图代码能完整跑完
+	var wv := _new_world(479, sword_id)
+	_feed_streak(wv, 1000)
+	_feed_streak(wv, 10)
+	wv._spawn_enemy("bandit", wv.player_pos + Vector2(120, 0))
+	var hud := GameHud.new()
+	add_child(hud)
+	hud.setup(wv)
+	var texts := ""
+	for row: Array in hud.streak_panel_rows(wv):
+		texts += str(row[0]) + "|"
+	_check(texts.contains("1010 连斩") and texts.contains("还差 990") and texts.contains("大招充能 10 / 400") and texts.contains("敌军狂暴"), "连斩面板内容（%s）" % texts)
+	for i in 3:
+		hud.canvas.queue_redraw()
+		wv.queue_redraw()
+		await get_tree().process_frame
+	_check(hud.streak_draw_count > 0, "连斩面板和大字画得出来")
+	_check(wv.rage_draw_count > 0, "狂暴红光画得出来")
+	remove_child(hud)
+	hud.free()
+	_free_world(wv)
+	_streak_test_done = true
+	print("  门槛 / 增益 / 狂暴 / 扣减 / 断连 / 充能 / 界面  跑完")
 
 
 func _check(cond: bool, msg: String) -> void:

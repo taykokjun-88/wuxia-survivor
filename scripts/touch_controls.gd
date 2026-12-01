@@ -247,7 +247,7 @@ func _draw_pad() -> void:
 		# 真气爆发：就绪时金色脉冲光圈 + 剩余次数 + 气海境界提示
 		var ult_c := _pos("ult")
 		var burst_ok := world != null and world.burst_left() > 0 and world.can_burst()
-		var ult_sub := "%d/%d" % [world.burst_left(), world.burst_max()] if world != null else ""
+		var ult_sub := "%d/%d" % [world.burst_left(), world.burst_cap()] if world != null else ""
 		if burst_ok:
 			var pulse := 0.5 + 0.5 * sin(_pulse_t * 5.0)
 			_pad.draw_arc(ult_c, ULT_R + 4.0 + pulse * 5.0, 0.0, TAU, 36, Color("#ffd466", 0.35 + 0.4 * pulse), 3.0)

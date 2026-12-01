@@ -134,6 +134,27 @@
     "dugu_combo9": 0.03,
     "dugu_combo4": 0.11,
     "dugu_combo2": 0.28,
+    "streak": {
+      "window": 3.5,
+      "linger": 4.0,
+      "charge_gap": 20.0,
+      "ult_cap": 3,
+      "hurt_pct": 0.05,
+      "hurt_heavy_pct": 0.2,
+      "hurt_min": 10,
+      "hurt_heavy_at": 0.1,
+      "hurt_ignore_below": 0.02,
+      "melee_mult": 0.5,
+      "melee_schools": ["fist", "blade", "spear"],
+      "tiers": [
+        {"kills": 30, "title": "势如破竹", "color": "#ffe89c", "window": 3.5, "speed": 0.05, "pickup": 0.0, "stat": 0.0, "enemy_speed": 0.0, "enemy_dmg": 0.0, "enemy_spawn": 0.0, "enemy_taken": 0.0, "charge_kills": 0},
+        {"kills": 80, "title": "所向披靡", "color": "#ffb347", "window": 3.5, "speed": 0.08, "pickup": 0.2, "stat": 0.0, "enemy_speed": 0.0, "enemy_dmg": 0.0, "enemy_spawn": 0.0, "enemy_taken": 0.0, "charge_kills": 0},
+        {"kills": 150, "title": "杀意沸腾", "color": "#ff7a3c", "window": 3.5, "speed": 0.1, "pickup": 0.35, "stat": 0.0, "enemy_speed": 0.0, "enemy_dmg": 0.0, "enemy_spawn": 0.0, "enemy_taken": 0.0, "charge_kills": 0},
+        {"kills": 300, "title": "锋芒毕露", "color": "#ff5a3c", "window": 3.5, "speed": 0.1, "pickup": 0.5, "stat": 0.03, "enemy_speed": 0.0, "enemy_dmg": 0.0, "enemy_spawn": 0.0, "enemy_taken": 0.0, "charge_kills": 0},
+        {"kills": 1000, "title": "群魔狂暴", "color": "#ff2d55", "window": 2.5, "speed": 0.1, "pickup": 0.5, "stat": 0.06, "enemy_speed": 0.3, "enemy_dmg": 0.3, "enemy_spawn": 0.3, "enemy_taken": 0.2, "charge_kills": 400},
+        {"kills": 2000, "title": "修罗之境", "color": "#d84cff", "window": 2.0, "speed": 0.1, "pickup": 0.5, "stat": 0.06, "enemy_speed": 0.5, "enemy_dmg": 0.5, "enemy_spawn": 0.5, "enemy_taken": 0.4, "charge_kills": 200}
+      ]
+    },
     "dugu_true_mult": 0.24,
     "dugu_pulse_radius": 150,
     "dugu_sb_gap": 0.14,

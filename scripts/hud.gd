@@ -147,6 +147,7 @@ var sel_starter := "chain_fist"
 var sel_qg := "dash"
 var sel_xinfa := ""
 var diff := {"count": 100, "hp": 100, "speed": 100}     # 难度（百分比，100 ~ 300，步长 10）
+var streak_draw_count := 0    # 连斩大字完整画出来的次数（测试用：画图代码中途报错时这里不会涨）
 
 
 func setup(w: GameWorld) -> void:
@@ -4869,23 +4870,11 @@ func _draw_hud() -> void:
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#dfd4ba"))
 		canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	# 计时 / 击杀 / 动态连斩条
+	# 计时 / 击杀 / 动态连斩面板
 	canvas.draw_string(font, Vector2(vw * 0.5 - 60, 40), _fmt_time(w.time), HORIZONTAL_ALIGNMENT_CENTER, 120, 32, ink)
 	canvas.draw_string(font, Vector2(vw - 160, 36), "击杀 %d" % w.kills, HORIZONTAL_ALIGNMENT_RIGHT, 144, 20, ink)
-	if w.kill_streak >= 15 and w.kill_streak_t > 0.0:
-		var kt := clampi(w.kill_streak_tier, 0, 4)
-		var kcol: Color = [Color("#dfd4ba"), Color("#ffe89c"), Color("#ffb347"), Color("#ff5a3c"), Color("#ff2d55")][kt]
-		var ktag: String = ["连斩中", "势如破竹", "所向披靡", "杀意沸腾", "万人敌！"][kt]
-		var kx := vw - 176.0
-		var ky := 228.0
-		var kw := 164.0
-		var kh := 44.0
-		canvas.draw_rect(Rect2(kx, ky, kw, kh), Color(0.08, 0.06, 0.06, 0.86))
-		canvas.draw_rect(Rect2(kx, ky, kw, kh), Color(kcol, 0.90), false, 1.8)
-		canvas.draw_string(bold, Vector2(kx + 8.0, ky + 20.0), "%d 连斩" % w.kill_streak, HORIZONTAL_ALIGNMENT_LEFT, 90.0, 17, kcol)
-		canvas.draw_string(font, Vector2(kx + 76.0, ky + 19.0), ktag, HORIZONTAL_ALIGNMENT_RIGHT, 80.0, 12, Color("#fff2cc"))
-		var kfrac := clampf(w.kill_streak_t / 3.5, 0.0, 1.0)
-		canvas.draw_rect(Rect2(kx + 6.0, ky + kh - 9.0, (kw - 12.0) * kfrac, 4.0), kcol)
+	_draw_frenzy_edge(w)
+	_draw_streak_panel(w, Vector2(vw - 176.0, 228.0), 164.0)
 	# 武林奇遇屏幕边缘方向指引箭头
 	if not w.qiyu.is_empty():
 		var qpos: Vector2 = w.qiyu["pos"]
@@ -5083,13 +5072,138 @@ func _draw_hud() -> void:
 		var c := Vector2(112 + i * 20, canvas.size.y - 22)
 		canvas.draw_circle(c, 7.0, Color("#3aa6a0") if i < w.dash_charges else Color(0.3, 0.3, 0.3, 0.4))
 	var ult_lbl := "奥义爆发" if w.ult_unlocked() else "真气爆发"
-	var burst_txt := ("%s　剩余 %d / %d 次" if touch_mode else "%s [E]　剩余 %d / %d 次") % [ult_lbl, w.burst_left(), w.burst_max()]
+	var burst_txt := ("%s　剩余 %d / %d 次" if touch_mode else "%s [E]　剩余 %d / %d 次") % [ult_lbl, w.burst_left(), w.burst_cap()]
 	if w.school_id == "fist" and w.fist_ult_t > 0.0:
-		burst_txt = "拳掌无敌　%.1f 秒（真伤 +30%%，内力不恢复）　剩余 %d / %d 次" % [w.fist_ult_t, w.burst_left(), w.burst_max()]
+		burst_txt = "拳掌无敌　%.1f 秒（真伤 +30%%，内力不恢复）　剩余 %d / %d 次" % [w.fist_ult_t, w.burst_left(), w.burst_cap()]
 	elif w.burst_left() > 0:
 		burst_txt += ("　（消耗全部内力，拳掌无敌 6 秒，天赋可延长）" if w.school_id == "fist" else "　（消耗全部内力，当前威力 %d%%）" % int(w.burst_power() * 100.0)) if w.can_burst() else "　（内力太少）"
 	canvas.draw_string(font, Vector2(112 + charges * 20 + 12, canvas.size.y - 16), burst_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 16,
 		Color("#a0521d") if w.can_burst() else Color("#444444"))
+	_draw_streak_banner(w, maxf(canvas.size.y * 0.27, by + 52.0))      # 排在 Boss 血条下面，不挡血条
+
+
+## 敌人狂暴时屏幕四边泛红光
+func _draw_frenzy_edge(w: GameWorld) -> void:
+	var ft := w.streak_frenzy_tier()
+	if ft <= 0:
+		return
+	var pulse := 0.5 + 0.5 * sin(w.time * 5.0)
+	var sz := canvas.size
+	for i in 6:
+		var a := (0.11 - 0.017 * float(i)) * (0.7 + 0.3 * pulse)
+		var d := 7.0 * float(i)
+		var col := Color(0.92, 0.06, 0.10, a)
+		canvas.draw_rect(Rect2(d, 18.0 + d, sz.x - d * 2.0, 7.0), col)
+		canvas.draw_rect(Rect2(d, sz.y - d - 7.0, sz.x - d * 2.0, 7.0), col)
+		canvas.draw_rect(Rect2(d, 25.0 + d, 7.0, sz.y - 32.0 - d * 2.0), col)
+		canvas.draw_rect(Rect2(sz.x - d - 7.0, 25.0 + d, 7.0, sz.y - 32.0 - d * 2.0), col)
+
+
+## 连斩面板要显示的文字行：[文字, 字号, 颜色, 进度条比例（<0 = 没有条）]
+func streak_panel_rows(w: GameWorld) -> Array:
+	var rows: Array = []
+	var ft := w.streak_frenzy_tier()
+	if w.kill_streak < 15 and ft <= 0:
+		return rows
+	var tier := w.kill_streak_tier
+	var col := w.streak_color(tier)
+	if w.kill_streak > 0:
+		rows.append(["%d 连斩" % w.kill_streak, 19, col, clampf(w.kill_streak_t / maxf(0.1, w.streak_window()), 0.0, 1.0)])
+		rows.append([w.streak_title(tier) if tier > 0 else "连斩中", 13, Color("#fff2cc"), -1.0])
+		if tier < w.streak_tier_count():
+			var lo := w.streak_need(tier) if tier > 0 else 0
+			var hi := w.streak_need(tier + 1)
+			rows.append(["距「%s」还差 %d" % [w.streak_title(tier + 1), hi - w.kill_streak], 12, Color("#cfc6ae"), clampf(float(w.kill_streak - lo) / maxf(1.0, float(hi - lo)), 0.0, 1.0)])
+		else:
+			rows.append(["已至最高档", 12, Color("#cfc6ae"), -1.0])
+	var bonus := w.streak_stat_bonus()
+	if bonus > 0.0:
+		rows.append(["连击 暴击 爆伤 冷却 +%d%%" % roundi(bonus * 100.0), 11, Color("#ffd866"), -1.0])
+	var need := w.streak_charge_need()
+	if need > 0:
+		var gap_left := float(w.streak_cfg()["charge_gap"]) - (w.time - w.streak_charge_at)
+		var ctxt := "大招充能 %d / %d" % [w.streak_charge, need]
+		if w.burst_left() >= w.burst_cap():
+			ctxt = "大招已持满 %d / %d" % [w.burst_left(), w.burst_cap()]
+		elif w.streak_charge >= need and gap_left > 0.0:
+			ctxt = "充能已满　%d 秒后到手" % int(ceilf(gap_left))
+		rows.append([ctxt, 12, Color("#7ff5e0"), clampf(float(w.streak_charge) / float(need), 0.0, 1.0)])
+	if ft > 0:
+		var lingering := w.streak_linger_t > 0.0 and w.streak_val(w.kill_streak_tier, "enemy_speed") <= 0.0
+		var ftxt := "敌军余怒 %.1f 秒" % w.streak_linger_t if lingering else "敌军狂暴 +%d%%" % roundi(w.streak_frenzy("enemy_speed") * 100.0)
+		rows.append([ftxt, 13, Color("#ff5a5a"), -1.0])
+	return rows
+
+
+func _draw_streak_panel(w: GameWorld, pos: Vector2, width: float) -> void:
+	var rows := streak_panel_rows(w)
+	if rows.is_empty():
+		return
+	var bold := Data.font_bold
+	var col := w.streak_color(maxi(w.kill_streak_tier, w.streak_frenzy_tier()))
+	var h := 8.0
+	for row: Array in rows:
+		h += float(row[1]) + 6.0 + (7.0 if float(row[3]) >= 0.0 else 0.0)
+	var rect := Rect2(pos, Vector2(width, h))
+	canvas.draw_rect(rect, Color(0.08, 0.06, 0.06, 0.86))
+	if w.streak_frenzy_tier() > 0:
+		canvas.draw_rect(rect.grow(2.0 + sin(w.time * 9.0)), Color(0.95, 0.12, 0.16, 0.55), false, 2.0)
+	canvas.draw_rect(rect, Color(col, 0.90), false, 1.8)
+	var y := pos.y + 4.0
+	for row: Array in rows:
+		var fs := int(row[1])
+		y += float(fs) + 3.0
+		canvas.draw_string(bold, Vector2(pos.x + 4.0, y), str(row[0]), HORIZONTAL_ALIGNMENT_CENTER, width - 8.0, fs, row[2])
+		y += 3.0
+		if float(row[3]) >= 0.0:
+			canvas.draw_rect(Rect2(pos.x + 8.0, y + 1.0, width - 16.0, 4.0), Color(1, 1, 1, 0.14))
+			canvas.draw_rect(Rect2(pos.x + 8.0, y + 1.0, (width - 16.0) * float(row[3]), 4.0), row[2])
+			y += 7.0
+
+
+## 进档 / 掉档 / 中断的大字：墨色横幅从中间拉开，大字砸下来，高档再扫过几道刀光
+func _draw_streak_banner(w: GameWorld, cy: float) -> void:
+	var b := w.streak_banner
+	if b.is_empty():
+		return
+	var t := float(b["t"])
+	var life := float(b["life"])
+	var big := bool(b["big"])
+	var col: Color = b["color"]
+	var fade := clampf((life - t) / 0.35, 0.0, 1.0)
+	var open := ease(clampf(t / 0.18, 0.0, 1.0), 0.35)
+	var cx := canvas.size.x * 0.5
+	var half_w := (400.0 if big else 250.0) * open
+	var half_h := 40.0 if big else 28.0
+	var band := PackedVector2Array([
+		Vector2(cx - half_w - 46.0, cy), Vector2(cx - half_w * 0.72, cy - half_h), Vector2(cx + half_w * 0.86, cy - half_h * 0.82),
+		Vector2(cx + half_w + 46.0, cy), Vector2(cx + half_w * 0.72, cy + half_h), Vector2(cx - half_w * 0.86, cy + half_h * 0.82)])
+	if half_w > 4.0:
+		canvas.draw_colored_polygon(band, Color(0.05, 0.03, 0.04, 0.72 * fade))
+		canvas.draw_line(band[1], band[2], Color(col, 0.95 * fade), 2.5)
+		canvas.draw_line(band[5], band[4], Color(col, 0.95 * fade), 2.5)
+	if big:
+		for i in 3:
+			var p := clampf((t - 0.05 * float(i)) / 0.28, 0.0, 1.0)
+			if p <= 0.0 or p >= 1.0:
+				continue
+			var x := cx - 460.0 + 920.0 * p
+			var dy := -18.0 + 18.0 * float(i)
+			canvas.draw_line(Vector2(x - 150.0, cy + dy + 34.0), Vector2(x + 60.0, cy + dy - 26.0), Color(1.0, 0.96, 0.82, (1.0 - p) * fade), 5.0 - float(i))
+	var bold := Data.font_bold
+	var fs := 42 if big else 28
+	var pop := 1.0 + 0.7 * (1.0 - ease(clampf(t / 0.2, 0.0, 1.0), 0.3))
+	canvas.draw_set_transform(Vector2(cx, cy), 0.0, Vector2(pop, pop))
+	var base := Vector2(-450.0, float(fs) * 0.36)
+	canvas.draw_string_outline(bold, base, str(b["text"]), HORIZONTAL_ALIGNMENT_CENTER, 900.0, fs, 9, Color(0.04, 0.02, 0.02, fade))
+	canvas.draw_string(bold, base, str(b["text"]), HORIZONTAL_ALIGNMENT_CENTER, 900.0, fs, Color(col.lightened(0.15), fade))
+	canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var sub := str(b["sub"])
+	if sub != "":
+		var sp := Vector2(cx - 450.0, cy + half_h + 20.0)
+		canvas.draw_string_outline(bold, sp, sub, HORIZONTAL_ALIGNMENT_CENTER, 900.0, 16, 5, Color(0.04, 0.02, 0.02, 0.92 * fade))
+		canvas.draw_string(bold, sp, sub, HORIZONTAL_ALIGNMENT_CENTER, 900.0, 16, Color(1.0, 0.95, 0.80, fade))
+	streak_draw_count += 1
 
 
 func _shi_extra_h() -> float:
