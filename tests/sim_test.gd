@@ -154,6 +154,8 @@ func _ready() -> void:
 		_check(_t028_range_done, "T028 招式范围测试应跑到末尾")
 		_t028_walls_test()
 		_check(_t028_walls_done, "T028 围墙测试应跑到末尾")
+		_t028_ending_test()
+		_check(_t028_ending_done, "T028 收尾测试应跑到末尾")
 	print("\nRESULT:%s" % ("FAIL (%d)" % failures if failures > 0 else "OK"))
 	if failures > 0 and OS.get_environment("GITHUB_ACTIONS") == "true":
 		# GitHub 错误标注：不用登录看日志，任务页和公开接口上直接能看到失败了哪几条（换行要写成 %0A）
@@ -6897,6 +6899,158 @@ func _t028_walls_test() -> void:
 
 
 var _t028_walls_done := false
+
+
+func _ending_boss(w: GameWorld) -> Enemy:
+	var b: Enemy = w._spawn_enemy("boss", w.player_pos + Vector2(220, 0))
+	b.is_boss = true
+	b.is_final = true
+	b.boss_name = "黑风铁锅王"
+	b.max_hp = 100.0
+	b.hp = 100.0
+	w.bosses.append(b)
+	w._rebuild_grid()
+	return b
+
+
+## T028 结算前收尾：胜利先走动几秒再结算（可跳过、到点自动）、阵亡慢动作倒地、结算只算一次
+func _t028_ending_test() -> void:
+	print("\n=== T028 胜利收尾 / 倒地 ===")
+	var old_path: String = Save.path
+	var old_url: String = Net.api_url
+	var old_token: String = Net.token
+	var save_file := "user://test_t028_end_save.json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_file))
+	Save.path = save_file
+	Save.load_data()
+	Net.api_url = ""
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	main.set_physics_process(false)
+	main.set_process(false)
+	var w: GameWorld = main.world
+	var h: GameHud = main.hud
+	var sent: Array = []
+	Net.api_url = "http://mock"
+	Net.token = "t"
+	Net.transport = func(_is_get: bool, _url: String, body: Dictionary) -> Dictionary:
+		if str(body.get("action", "")) == "submit":
+			sent.append(body.duplicate())
+		return {"ok": false, "err": "bad_request", "msg": "测试"}
+	var skip_s := float(Data.tuning["ending"]["victory_skip_s"])
+	var auto_s := float(Data.tuning["ending"]["victory_auto_s"])
+
+	# ① 胜利：进收尾，不马上结算
+	w.god = true
+	w.start_run("chain_fist", "tashue", "black_wind")
+	main.state = main.State.PLAY
+	w.time = 620.0
+	for i in 8:
+		w._spawn_enemy("bandit", w.player_pos + Vector2(120 + i * 30, 90))
+	var reinf: Enemy = _ending_boss(w)
+	reinf.is_final = false
+	var boss := _ending_boss(w)
+	var boss_at := boss.pos
+	for i in 20:
+		w._drop_gem(w.player_pos + Vector2(900 + i * 60, -500), 3)
+	w._drop_pill(w.player_pos + Vector2(-700, 300), "large")
+	w.chests.append(w.player_pos + Vector2(1500, 800))
+	w.damage_enemy(boss, 1.0e9, Vector2.ZERO)
+	_check(w.over and w.won and main.state == main.State.EPILOGUE and not h.overlay.visible and sent.is_empty(), "斩守关首领后进收尾阶段，不立刻结算")
+	var before: Dictionary = w.run_summary()
+	var t0 := w.time
+	var exp0 := w.exp_total
+	var lv0 := w.level
+	var hp0 := w.hp
+	main._physics_process(DT)
+	_check(w.ep_on and w.ep_title == "黑风寨 已破", "中央大字（实际「%s」）" % w.ep_title)
+	var live := 0
+	for e in w.enemies:
+		live += 1 if (e.alive and not e.is_prop) else 0
+	_check(live == 0 and w.projs.is_empty() and w.hzones.is_empty(), "剩下的怪溃散、弹体和地面区域清掉（还活着 %d）" % live)
+	_check(w.ep_loot_pos.distance_to(boss_at) < 1.0, "首领原地掉宝箱和光柱")
+	var line := str(Story.defeat_line("black_wind")[1])
+	var said := false
+	if h._banter_panel != null:
+		for lb in h._banter_panel.find_children("*", "Label", true, false):
+			said = said or (lb as Label).text == line
+	_check(said, "对话框放首领落败台词")
+	_check(h._ep_layer != null and not h._ep_hint.visible, "开头几秒不显示结算按钮")
+	w.input_move = Vector2.RIGHT
+	var px := w.player_pos.x
+	for i in 30:
+		w.epilogue_step(DT)
+	_check(w.player_pos.x > px + 40.0, "收尾阶段主角可以走动")
+	main._skip_epilogue()
+	_check(main.state == main.State.EPILOGUE, "%.0f 秒内不能跳过" % skip_s)
+	var guard_n := 0
+	while w.ep_t < skip_s + 0.1 and guard_n < 1200:
+		main._physics_process(DT)
+		guard_n += 1
+	_check(w.gem_pos.is_empty() and w.pills.is_empty() and w.chests.is_empty(), "地上的经验、丹药、宝箱全部吸到身上（剩 %d / %d / %d）" % [w.gem_pos.size(), w.pills.size(), w.chests.size()])
+	_check(w.time == t0 and w.exp_total == exp0 and w.level == lv0 and w.hp == hp0, "计时停住，经验 / 等级 / 气血不变")
+	var after: Dictionary = w.run_summary()
+	_check(after["kills"] == before["kills"] and after["seconds"] == before["seconds"] and after["bosses"] == 1, "结算数据不受收尾影响（首领击杀 %s）" % str(after["bosses"]))
+	_check(h._ep_hint.visible and sent.is_empty(), "%.0f 秒后出现结算按钮" % skip_s)
+	h._ep_hint.pressed.emit()
+	_check(main.state == main.State.END and h.overlay.visible and h._ep_layer == null, "点按钮提前结算")
+	main._skip_epilogue()
+	main._finish_epilogue()
+	main._on_victory()
+	for i in 30:
+		main._physics_process(DT)
+	_check(main.state == main.State.END and sent.size() == 1, "成绩只上传一次（实际 %d 次）" % sent.size())
+	h.hide_overlay()
+
+	# ② 不按任何键：到点自动结算
+	sent.clear()
+	w.start_run("chain_fist", "tashue", "black_wind")
+	main.state = main.State.PLAY
+	w.time = 620.0
+	w.damage_enemy(_ending_boss(w), 1.0e9, Vector2.ZERO)
+	var frames := 0
+	while main.state == main.State.EPILOGUE and frames < 1500:
+		main._physics_process(DT)
+		frames += 1
+	_check(main.state == main.State.END and absf(frames * DT - auto_s) <= 0.1 and sent.size() == 1, "%.0f 秒自动结算（实际 %.2f 秒，上传 %d 次）" % [auto_s, frames * DT, sent.size()])
+	h.hide_overlay()
+
+	# ③ 阵亡：慢动作倒地约 2 秒再结算；倒下后首领才死也不改判胜利
+	sent.clear()
+	w.start_run("chain_fist", "tashue", "black_wind")
+	main.state = main.State.PLAY
+	w.time = 620.0
+	var b3 := _ending_boss(w)
+	w.god = false
+	w.pill_fx = {}
+	w._hurt(1.0e9, true)
+	_check(w.over and not w.won and main.state == main.State.FALLING and not h.overlay.visible, "阵亡先倒地，不立刻结算")
+	w.damage_enemy(b3, 1.0e9, Vector2.ZERO)
+	_check(not w.won and main.state == main.State.FALLING, "同归于尽仍按阵亡")
+	var dt0 := w.death_t
+	frames = 0
+	while main.state == main.State.FALLING and frames < 600:
+		main._physics_process(DT)
+		frames += 1
+	var fall_s := float(Data.tuning["ending"]["defeat_s"])
+	_check(main.state == main.State.END and absf(frames * DT - fall_s) <= 0.1, "约 %.0f 秒后结算（实际 %.2f 秒）" % [fall_s, frames * DT])
+	_check(w.death_t - dt0 > 0.3 and w.death_t - dt0 < fall_s * 0.6, "倒地动作是慢动作（动画走了 %.2f 秒）" % (w.death_t - dt0))
+	_check(sent.size() == 1, "阵亡结算也只上传一次（实际 %d 次）" % sent.size())
+	w.god = true
+
+	Net.transport = Callable()
+	Net.token = old_token
+	remove_child(main)
+	main.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(save_file))
+	Save.path = old_path
+	Save.load_data()
+	Net.api_url = old_url
+	_t028_ending_done = true
+	print("  收尾阶段 / 跳过 / 自动结算 / 倒地 / 只结算一次  OK")
+
+
+var _t028_ending_done := false
 
 
 func _layout_test() -> void:

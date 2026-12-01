@@ -69,6 +69,7 @@ var burst_bonus := 0               # 稀有奇遇「龙脉聚气坛」额外赠�
 var qiyu_buff_t := 0.0             # 灵泉秘坛「武魂激荡」剩余时间（冷却 −20%、暴击 +15%）
 var qiyu_next_t := 90.0            # 下一次武林随机奇遇刷新时间
 var qiyu: Dictionary = {}          # 当前场上活跃的武林奇遇事件
+const EP_PICK_R := 24.0            # 收尾阶段掉落飞到这么近就算捡起
 var timeout_fail := false
 var smith_rescue_triggered := false
 var _story_done: Dictionary = {}       # 本局已触发过的轻剧情台词（entry / low_hp / harmony）
@@ -369,6 +370,13 @@ var anim_ovr := ""                   # 出招/大招等一次性动画
 var anim_ovr_t := 0.0
 var anim_ovr_len := 0.0
 var death_t := 0.0
+# 胜利收尾（T028）：结算前的几秒表演。只动画面，不改本局经验 / 等级 / 击杀 / 得分
+var ep_on := false
+var ep_t := 0.0
+var ep_title := ""
+var ep_boss_pos := Vector2.INF     # 守关首领倒下的位置（华山之巅没有，宝箱放在主角身前）
+var ep_loot_pos := Vector2.INF     # 首领宝箱 + 光柱
+var ep_loot_color := Color("#f0b429")
 var max_enemies := 800
 
 
@@ -698,6 +706,11 @@ func start_run(p_starter: String = "chain_fist", p_qinggong: String = "tashue", 
 	anim_ovr_t = 0.0
 	anim_ovr_len = 0.0
 	death_t = 0.0
+	ep_on = false
+	ep_t = 0.0
+	ep_title = ""
+	ep_boss_pos = Vector2.INF
+	ep_loot_pos = Vector2.INF
 	dash_count = 0
 	spawn_acc = 0.0
 	next_burst = Data.T("burst_interval")
@@ -1115,6 +1128,116 @@ func pay_empower(cost: float) -> void:
 # =====================================================================
 # 主循环
 # =====================================================================
+
+# =====================================================================
+# 胜利收尾：杂兵溃散、掉落全吸过来、首领宝箱与光柱、落败台词（结算由 main 在收尾结束后做）
+# =====================================================================
+
+func begin_victory_epilogue() -> void:
+	ep_on = true
+	ep_t = 0.0
+	ep_title = "论武胜" if hs_on else "%s 已破" % str(Data.maps[map_id].get("name", ""))
+	# 没打掉的首领（增援等）先从名单里拿掉，免得被算进击杀数
+	var done_bosses: Array[Enemy] = []
+	for b in bosses:
+		if not b.alive:
+			done_bosses.append(b)
+	bosses = done_bosses
+	if not qiyu.is_empty():
+		_dismiss_qiyu()
+	for e in enemies:
+		if e.alive and not e.is_prop:
+			e.alive = false
+			if _vis(e.pos, 120.0) and effects.size() < MAX_EFFECTS:
+				var dk := _enemy_art_key(e) + "_death"
+				if enemy_art != null and enemy_art.has(dk):
+					add_fx("corpse", e.pos, 1.2, {"art": dk, "flip": player_pos.x < e.pos.x, "fh": enemy_art.height_of(dk)})
+				else:
+					add_fx("splat", e.pos, 0.5, {"r": e.radius * 1.4, "color": e.color, "vfx": "death_puff", "size": e.radius * 4.0})
+	_compact_enemies()
+	grid.clear()
+	projs.clear()
+	zones.clear()
+	hzones.clear()
+	player_knock = Vector2.ZERO
+	dash_t = 0.0
+	invuln = 0.0                       # 收尾里没有任何东西会伤人；清零免得主角一直闪烁
+	since_hit = 10.0
+	ep_loot_pos = ep_boss_pos if ep_boss_pos != Vector2.INF else player_pos + Vector2(0, -110)
+	var weights: Array = Data.maps.get(map_id, {}).get("drop_weights", [])
+	var best := 0
+	for i in weights.size():
+		if float(weights[i]) > 0.0:
+			best = i
+	var rar: Array = Data.gear.get("rarities", [])
+	if best < rar.size():
+		ep_loot_color = Color(str(rar[best].get("color", "#f0b429")))      # 光柱取本关掉得出的最高品质色；实际掉什么仍看结算
+	add_fx("ring", ep_loot_pos, 0.8, {"r0": 20.0, "r1": 260.0, "color": ep_loot_color})
+	var dl := Story.defeat_line(map_id)
+	if str(dl[1]) != "":
+		var fin_id := str((_timeline().get("final", {}) as Dictionary).get("id", ""))
+		var portrait := "res://assets/maps/taohua/portrait_th_boss.png" if hs_on else "res://assets/maps/%s/portrait_%s.png" % [map_id, fin_id]
+		banter_emitted.emit(str(dl[0]), str(dl[1]), portrait, Color("#ffd88a"))
+
+
+## 收尾阶段的一帧：局内时间停住，只有主角走动、掉落飞过来、特效播完
+func epilogue_step(dt: float) -> void:
+	ep_t += dt
+	anim_clock += dt
+	anim_ovr_t = maxf(0.0, anim_ovr_t - dt)
+	since_hit += dt
+	tick_shake(dt)
+	var move := input_move.limit_length(1.0)
+	if move.length() > 0.1:
+		facing = move.normalized()
+	player_pos += move * st("move_speed") * (1.0 + st("speed_pct")) * dt
+	if map_art != null and map_art.has_blockers:
+		player_pos = map_art.push_out(player_pos, PLAYER_RADIUS)
+	if map_layout != null:
+		player_pos = map_layout.clamp_inside(player_pos, PLAYER_RADIUS)
+	for i in range(gem_pos.size() - 1, -1, -1):
+		gem_pos[i] = _ep_pull(gem_pos[i], dt)
+		if gem_pos[i].distance_to(player_pos) < EP_PICK_R:
+			gem_pos.remove_at(i)
+			gem_val.remove_at(i)
+			gem_age.remove_at(i)
+	for list: Array in [pills, absorb_items]:
+		for i in range(list.size() - 1, -1, -1):
+			list[i]["pos"] = _ep_pull(list[i]["pos"], dt)
+			if (list[i]["pos"] as Vector2).distance_to(player_pos) < EP_PICK_R:
+				list.remove_at(i)
+	for i in range(chests.size() - 1, -1, -1):
+		chests[i] = _ep_pull(chests[i], dt)
+		if chests[i].distance_to(player_pos) < EP_PICK_R:
+			chests.remove_at(i)
+	_update_effects(dt)
+	queue_redraw()
+
+
+## 掉落飞向主角：越远飞得越快，全图的东西两秒内都能到
+func _ep_pull(p: Vector2, dt: float) -> Vector2:
+	return p.move_toward(player_pos, maxf(700.0, p.distance_to(player_pos) * 3.0) * dt)
+
+
+## 首领宝箱 + 光柱
+func _draw_ep_loot() -> void:
+	if not ep_on or ep_loot_pos == Vector2.INF:
+		return
+	var grow := clampf(ep_t / 0.6, 0.0, 1.0)
+	var pulse := 0.5 + 0.5 * sin(anim_clock * 4.0)
+	var at := ep_loot_pos
+	for layer in [[34.0, 0.10], [18.0, 0.20], [6.0, 0.55]]:
+		var hw: float = float(layer[0]) * (0.9 + 0.1 * pulse)
+		var top := 420.0 * grow
+		draw_polygon(PackedVector2Array([at + Vector2(-hw, 6), at + Vector2(hw, 6), at + Vector2(hw * 0.6, -top), at + Vector2(-hw * 0.6, -top)]),
+			PackedColorArray([Color(ep_loot_color, layer[1]), Color(ep_loot_color, layer[1]), Color(ep_loot_color, 0.0), Color(ep_loot_color, 0.0)]))
+	draw_circle(at, 30.0 + 4.0 * pulse, Color(ep_loot_color, 0.22))
+	if pickup_art.has("chest"):
+		_draw_pickup("chest", at, 56.0)
+	else:
+		draw_rect(Rect2(at + Vector2(-16, -12), Vector2(32, 24)), Color("#8a5a1f"))
+		draw_rect(Rect2(at + Vector2(-16, -12), Vector2(32, 24)), GOLD, false, 2.0)
+
 
 func step(dt: float) -> void:
 	anim_clock += dt
@@ -2342,7 +2465,8 @@ func _kill(e: Enemy) -> void:
 		_maybe_drop_absorb(e.pos)
 	var dk := _enemy_art_key(e) + "_death"
 	if enemy_art != null and enemy_art.has(dk) and effects.size() < MAX_EFFECTS:      # 有死亡动作素材（Boss / 小 Boss）：倒地动画
-		add_fx("corpse", e.pos, 1.5 if e.is_boss else 1.0, {"art": dk, "flip": player_pos.x < e.pos.x, "fh": enemy_art.height_of(dk)})
+		var life := 18.0 if e.is_final else (1.5 if e.is_boss else 1.0)       # 守关首领倒下后一直躺到收尾结束
+		add_fx("corpse", e.pos, life, {"art": dk, "flip": player_pos.x < e.pos.x, "fh": enemy_art.height_of(dk), "play": 0.9 if e.is_final else life * 0.6})
 	elif vfx.has("death_puff") and effects.size() < MAX_EFFECTS:
 		add_fx("splat", e.pos, 0.35, {"r": e.radius * 1.4, "color": e.color, "vfx": "death_puff", "size": e.radius * 4.0})
 	else:
@@ -2367,11 +2491,12 @@ func _kill(e: Enemy) -> void:
 		_drop_pill(e.pos + Vector2(-26, 10), "large")
 		if _is_last_mini(e.type_id):
 			open_dugu_gate()                  # 斩末名小 Boss：九变「剑心破劫」
-	if e.is_final:
+	if e.is_final and not (over and not won):         # 主角已经倒下就不再改判胜利（同一帧同归于尽）
 		boss_deadline = -1.0
 		over = true
 		won = true
 		shake = 14.0
+		ep_boss_pos = e.pos
 		victory.emit()
 
 
@@ -3873,6 +3998,7 @@ func _draw() -> void:
 			0: _draw_enemy(it[2])
 			1: map_art.draw_prop(self, it[2])
 			2: _draw_player()
+	_draw_ep_loot()
 	_draw_qiyu_wards()                 # 画在角色之后：金圈和字不被立绘盖住
 	for p in projs:
 		if _vis(p.pos):
@@ -4373,7 +4499,7 @@ func _draw_effects() -> void:
 					draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			"corpse":
 				var cn := enemy_art.frame_count(str(fx["art"]))
-				var cf := mini(cn - 1, int(clampf(t / (life * 0.6), 0.0, 1.0) * float(cn)))      # 前 60% 的时间播完倒地，之后停在最后一帧并渐隐
+				var cf := mini(cn - 1, int(clampf(t / float(fx.get("play", life * 0.6)), 0.0, 1.0) * float(cn)))      # 播完倒地后停在最后一帧，末尾渐隐
 				var cfade := 1.0 if t < life * 0.7 else clampf((life - t) / (life * 0.3), 0.0, 1.0)
 				var cfeet: Vector2 = at + Vector2(0, float(fx["fh"]) * 0.42)
 				enemy_art.draw_frame(self, str(fx["art"]), cf, cfeet, bool(fx["flip"]), Color(1, 1, 1, cfade), 0.0, 1.0, true)

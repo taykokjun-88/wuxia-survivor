@@ -172,6 +172,24 @@ static func phase2_line(school: String, map_id: String) -> String:
 	return ""
 
 
+## 胜利收尾时守关首领的落败台词（华山之巅由台边观战的千机仙子宣布胜负）：[说话人, 台词]
+static func defeat_line(map_id: String) -> Array:
+	match map_id:
+		"black_wind":
+			return ["黑风铁锅王", "哎哟我的锅……服了服了，这寨子归你了！"]
+		"guangming":
+			return ["赤焰剑尊", "好本事……赤焰一脉，今日认输。"]
+		"taohua":
+			return ["千机仙子", "八门尽破，是我输了。少侠好手段。"]
+		"tongren":
+			return ["戒怒魔僧", "怒火一散，方知回头……阿弥陀佛。"]
+		"yanmen":
+			return ["铁戟霸王", "本王纵横北疆半生，今日败得不冤！"]
+		"huashan":
+			return ["千机仙子", "胜负已分！少侠这一战，我们都看在眼里。"]
+	return ["", ""]
+
+
 ## 6. 局内高光 / 绝境独白（每局各最多 1 次，绝不刷屏）
 static func low_hp_line(school: String) -> String:
 	match school:
