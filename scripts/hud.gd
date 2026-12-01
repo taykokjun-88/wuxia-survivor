@@ -4286,7 +4286,7 @@ func show_epilogue(title: String) -> void:
 	big.modulate.a = 0.0
 	big.create_tween().tween_property(big, "modulate:a", 1.0, 0.5)
 	_ep_hint = _button("点击 结算" if touch_mode else "按 确认 / 点击 结算", Vector2(300, 50), 21)
-	_ep_hint.position = Vector2(490, 590)
+	_ep_hint.position = Vector2(690, 500) if touch_mode else Vector2(490, 590)     # 触屏：让开左半屏的摇杆区和右下的按钮
 	_ep_hint.visible = false
 	_ep_hint.pressed.connect(func() -> void: epilogue_skip_requested.emit())
 	root.add_child(_ep_hint)
