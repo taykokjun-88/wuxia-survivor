@@ -360,12 +360,12 @@ class Dugu extends SkillBase:
 	## 真形态的冷却下限：自己单独一套（dugu_true_cd_reduce_cap / dugu_true_cd_min），不套 cd_abs_min
 	func true_cd_floor() -> float:
 		var base := Data.T("dugu_true_cd") * Data.T("cd_base_mult")
-		return maxf(base * (1.0 - Data.T("dugu_true_cd_reduce_cap")), Data.T("dugu_true_cd_min"))
+		return maxf(base * (1.0 - Data.T("dugu_true_cd_reduce_cap")), Data.T("dugu_true_cd_min")) / streak_cd_speed()
 
 	## 真形态出手后的最终冷却
 	func true_cd() -> float:
 		var base := Data.T("dugu_true_cd") * Data.T("cd_base_mult")
-		return maxf(base * w.cd_mult() * maxf(0.35, 1.0 - float(mods["cooldown"])), true_cd_floor())
+		return maxf(base * w.cd_mult() * maxf(0.35, 1.0 - float(mods["cooldown"])) / streak_cd_speed(), true_cd_floor())
 
 	func tick(dt: float) -> void:
 		refresh()
@@ -560,7 +560,7 @@ class Dugu extends SkillBase:
 			combo_total = 9
 		elif w.rng.randf() < Data.T("dugu_combo4") * cm:
 			combo_total = 4
-		elif w.rng.randf() < Data.T("dugu_combo2") * cm:
+		elif w.rng.randf() < Data.T("dugu_combo2") * cm + w.streak_stat_bonus() / ((1.0 - Data.T("dugu_combo9") * cm) * (1.0 - Data.T("dugu_combo4") * cm)):    # 连斩连击率：出连击的总几率正好 +这么多
 			combo_total = 2
 		else:
 			combo_total = 1

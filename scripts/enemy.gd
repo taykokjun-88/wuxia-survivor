@@ -35,6 +35,7 @@ var vuln := 0.0          # 破绽：受到的伤害额外 +vuln
 var vuln_t := 0.0
 var atk_down := 0.0       # 破绽附带：攻击力降低（万法皆破）
 var atk_down_t := 0.0
+var frenzy_atk := 1.0       # 连斩狂暴的攻击倍率（GameWorld 每帧写入）
 var poison_dps := 0.0    # 中毒（蜿蜒曲锋剑）：每秒伤害，层数叠加
 var poison_t := 0.0
 var bleed_stacks := 0     # 撕裂（刀客）：层数 / 每秒伤害 / 剩余时间；每层降低目标防御
@@ -104,6 +105,6 @@ var bolt_timer := 2.0
 var charge_dir := Vector2.ZERO
 
 
-## 攻击力倍率（被破绽削弱时 < 1）
+## 攻击力倍率（被破绽削弱时变小，连斩狂暴时变大）
 func atk_mul() -> float:
-	return 1.0 - atk_down if atk_down_t > 0.0 else 1.0
+	return (1.0 - atk_down if atk_down_t > 0.0 else 1.0) * frenzy_atk
