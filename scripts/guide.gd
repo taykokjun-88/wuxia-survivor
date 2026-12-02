@@ -44,7 +44,7 @@ static func _play_visuals(title: String) -> Dictionary:
 				"gallery": [
 					{"path": "res://assets/town/npc/clerk.png", "label": "驿站出发", "sub": "招式+轻功+心法", "size": 68},
 					{"path": "res://assets/pickups/chest.png", "label": "小 Boss 秘籍", "sub": "解锁专属强化", "size": 68},
-					{"path": "res://assets/maps/black_wind/portrait_boss.png", "label": "决战大 Boss", "sub": "限时 2 分 30 秒", "size": 68},
+					{"path": "res://assets/maps/black_wind/portrait_boss.png", "label": "决战大 Boss", "sub": "迎战守关首领", "size": 68},
 				],
 			}
 		"内力与三境":
@@ -110,13 +110,14 @@ static func _play_visuals(title: String) -> Dictionary:
 			}
 		"关卡与推荐":
 			var st_gal: Array = []
-			var stage_ids := ["black_wind", "guangming", "taohua", "tongren", "yanmen"]
+			var stage_ids := ["black_wind", "guangming", "taohua", "tongren", "yanmen", "huashan"]
 			var stage_subs := {
 				"black_wind": ["黑风寨 ★", "黑风铁锅王 · 10分", "res://assets/maps/black_wind/portrait_boss.png"],
 				"guangming": ["赤焰巅 ★★★", "赤焰剑尊 · 13分", "res://assets/maps/guangming/portrait_s2_boss.png"],
 				"taohua": ["海棠屿 ★★★★", "千机仙子 · 14分", "res://assets/maps/taohua/portrait_th_boss.png"],
 				"tongren": ["少林古刹 ★★★★★", "戒怒魔僧 · 15分", "res://assets/maps/tongren/portrait_tr_boss.png"],
 				"yanmen": ["雁门关 ★★★★★", "铁戟霸王 · 群侠合围", "res://assets/maps/yanmen/portrait_ym_boss.png"],
+				"huashan": ["华山之巅 ★★★★★", "四宗师论剑 · 五轮制", "res://assets/maps/huashan/portrait_hs_master_1.png"],
 			}
 			for i in stage_ids.size():
 				var sid: String = stage_ids[i]
@@ -131,13 +132,13 @@ static func _play_visuals(title: String) -> Dictionary:
 				})
 			return {
 				"icon_path": "res://assets/town/npc/clerk.png",
-				"subtitle": "五大江湖险地（通关后可在「关卡」页查阅详尽攻略）",
+				"subtitle": "六大江湖险地（通关后可在「关卡」页查阅详尽攻略）",
 				"gallery": st_gal,
 			}
 		"局外成长":
 			return {
 				"icon_path": "res://assets/town/npc/smith.png",
-				"subtitle": "无名小村七位乡亲各司其职",
+				"subtitle": "竹溪村七位乡亲各司其职",
 				"gallery": [
 					{"path": "res://assets/town/npc/chief.png", "label": "老村长", "sub": "小村剧情", "size": 64},
 					{"path": "res://assets/town/npc/smith.png", "label": "王铁匠", "sub": "装备强化/售卖", "size": 64},
@@ -414,7 +415,7 @@ static func xinfa_text(id: String) -> String:
 static func qinggong_text(id: String) -> String:
 	var d: Dictionary = Data.qinggong[id]
 	var lines: Array = [str(d["desc"])]
-	lines.append("\n获得方式：每局出发前在驿站选择（6 选 1）。")
+	lines.append("\n获得方式：默认轻功、武馆研习、奇遇任务或进阶解锁后，在驿站出征前任选 1 门携带。")
 	lines.append("冲刺消耗 %d 内力，冷却 %.1f 秒%s。" % [int(d["cost"]), float(d["cd"]), "，可连续冲刺 %d 次" % int(d["charges"]) if int(d.get("charges", 1)) > 1 else ""])
 	return "\n".join(lines)
 
@@ -422,14 +423,14 @@ static func qinggong_text(id: String) -> String:
 static func stat_name(k: String) -> String:
 	var names := {"max_neili": "内力上限", "neili_regen": "内力回复", "full_hp_regen": "内力满时回血", "ying_shift": "盈境门槛", "max_hp": "气血", "block_chance": "格挡几率",
 		"kill_neili": "击杀回内力", "hit_slow": "命中减速", "thorns": "反震", "cd_reduce": "冷却缩减", "hp_regen": "气血回复", "pickup_heal": "拾取回血",
-		"shield_max": "护盾上限", "shield_regen": "护盾回复", "crit_chance": "暴击率", "crit_mult": "暴击伤害", "exp_pct": "经验获取", "pickup_range": "拾取范围"}
+		"shield_max": "护盾上限", "shield_regen": "护盾回复", "crit_chance": "暴击率", "crit_mult": "暴击伤害", "exp_pct": "经验获取", "pickup_range": "拾取范围", "armor": "防御", "skill_debuff": "控场增强", "damage_pct": "伤害加成", "speed_pct": "移动速度", "skill_range": "招式范围", "luck": "福缘"}
 	return str(names.get(k, k))
 
 
 ## 关卡百科档案：唯有通关该关卡后才显示特性、敌人招式与攻略，否则一律显示「？？？」
 static func _stage_entries() -> Array:
 	var out: Array = []
-	var order := ["black_wind", "guangming", "taohua", "tongren", "yanmen"]
+	var order := ["black_wind", "guangming", "taohua", "tongren", "yanmen", "huashan"]
 	for i in order.size():
 		var map_id: String = order[i]
 		if not Data.maps.has(map_id):
@@ -516,6 +517,9 @@ static func _stage_dossier(map_id: String, m: Dictionary) -> String:
 		"tongren":
 			traits = "· 少林古刹「十八金银铜阵」三阶递进：铜阵古钟需驻留震碎破甲、银阵双链贴身爆裂、金阵佛掌从天压迫。\n· 15:00 戒怒魔僧现身，二阶段召唤金银铜三尊合阵护体。"
 			tips = "· 古钟亮起时优先站圈破钟，可大幅削减敌方护甲并叠破阵层数；银链出现时迅速拉开距离避免拉断爆伤。\n· 戒怒魔僧二阶段防御极高，务必用盈境催动打破罡气后再倾泻奥义大招。"
+		"huashan":
+			traits = "· 华山之巅采用五轮宗师论剑制，开局即 10 级，先后迎战四位宗师与神秘武者，每轮胜出可突破成长。\n· 宗师招式迅捷且带招牌特效，强调正面拆招与走位博弈。"
+			tips = "· 开局迅速凑齐核心招式与双心法合璧，留好轻功冲刺应对四宗师的招牌大招预警。\n· 利用每轮突破后的气血回复与选卡强化补足短板。"
 		"yanmen":
 			traits = "· 北疆风雪战场不定期触发【城头箭雨】【关隘落石】【燃火滚木】三种袭击——全部造成无视防御、护甲与减伤的「真实伤害」！\n· 8:00 铁戟霸王现身开启 2 分钟单挑；单挑打空其血条后霸王狂怒号令全军合围（杂兵恢复刷新且两名小 Boss 重返战场）。\n· 二阶段期间，Lv.30 千机仙子与其余三派群侠将逐一驰援并赋予霸王永久破甲、降攻、减速与易伤！"
 			tips = "· 任何高防御流派都无法硬扛箭雨 / 落石 / 滚木的真实伤害，看到红圈 / 红带预警必须立刻走位或轻功冲刺躲开。\n· 8:00 单挑阶段全力抢输出争取 2 分钟内压入二阶段；进入二阶段后先靠千机仙子护阵与坦克友军嘲讽稳住阵脚，待四名友军齐聚削弱霸王后再集火斩杀！"
