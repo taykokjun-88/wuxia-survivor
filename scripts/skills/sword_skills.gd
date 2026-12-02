@@ -632,7 +632,7 @@ class Dugu extends SkillBase:
 			return false
 		# 连击从高到低依次判定：先判 9 连，没中再判 4 连，还没中再判 2 连；中了高的，低的就不会触发
 		# 各档几率只写在 game_data.json 的 dugu_combo9 / dugu_combo4 / dugu_combo2
-		var cm := 1.25 if w.st("ji_sword") > 0.0 else 1.0           # 极·千锋聚啸剑：连击几率 ×1.25
+		var cm := 1.15 if w.st("ji_sword") > 0.0 else 1.0           # 极·千锋聚啸剑：连击几率 ×1.15
 		if w.rng.randf() < Data.T("dugu_combo9") * cm:
 			combo_total = 9
 		elif w.rng.randf() < Data.T("dugu_combo4") * cm:

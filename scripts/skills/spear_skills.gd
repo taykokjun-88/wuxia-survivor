@@ -39,7 +39,7 @@ class Base extends SkillBase:
 		for c in cands:
 			var e: Enemy = c[1]
 			var along: float = c[0]
-			var tip := along >= length * (0.5 if w.st("ji_spear") > 0.0 else 0.65)
+			var tip := along >= length * (0.58 if w.st("ji_spear") > 0.0 else 0.65)
 			var amt := dmg * ((tip_mult + w.st("tip_dmg")) if tip else (0.9 if along < length * 0.35 else 1.0))
 			hit(e, amt, dir * knock, force)
 			if tip:
@@ -69,7 +69,7 @@ class Base extends SkillBase:
 		if free_cast or (not wf and (str(def.get("route", "")) != "spear" or id == "wuming_spear")) or (w.spear_qs < 100.0 and not free_qc):
 			return false
 		if not free_qc:
-			w.spear_qs = 50.0 if w.st("ji_spear") > 0.0 else 0.0
+			w.spear_qs = 25.0 if w.st("ji_spear") > 0.0 else 0.0
 		w.huima_t = 3.0 if w.st("t_huima") > 0.0 else 0.0
 		var dist := 320.0 * (1.0 + float(mods["range"])) * (1.0 + 0.15 * w.st("t_youlong"))
 		w.invuln = maxf(w.invuln, 0.45)
@@ -86,7 +86,7 @@ class Base extends SkillBase:
 	func wide_sweep() -> bool:
 		if free_cast or w.spear_gs < 100.0:
 			return false
-		w.spear_gs = (40.0 if w.st("ji_spear") > 0.0 else 0.0) + 15.0 * w.st("t_gunshi")            # 棍势满溢：横扫后再攒棍势
+		w.spear_gs = (20.0 if w.st("ji_spear") > 0.0 else 0.0) + 15.0 * w.st("t_gunshi")            # 棍势满溢：横扫后再攒棍势
 		if w.rng.randf() < 0.12 * w.st("t_liansao"):                                               # 连扫：保留一半棍势
 			w.spear_gs = maxf(w.spear_gs, 50.0)
 		var cap := w.st("t_hengsao_cap") > 0.0
