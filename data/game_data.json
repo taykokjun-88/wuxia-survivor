@@ -2457,7 +2457,7 @@
     "s2_mini_1": {
       "name": "焦眉护法",
       "hp": 3000,
-      "speed": 62,
+      "speed": 66,
       "damage": 18,
       "radius": 32,
       "exp": 90,
@@ -2475,7 +2475,7 @@
     "s2_mini_2": {
       "name": "扇风长老",
       "hp": 5800,
-      "speed": 64,
+      "speed": 70,
       "damage": 18,
       "radius": 32,
       "exp": 110,
@@ -2494,7 +2494,7 @@
     "s2_mini_3": {
       "name": "泼油使者",
       "hp": 11500,
-      "speed": 56,
+      "speed": 64,
       "damage": 20,
       "radius": 34,
       "exp": 130,
@@ -2512,7 +2512,7 @@
     "s2_boss": {
       "name": "赤焰剑尊",
       "hp": 14000,
-      "speed": 58,
+      "speed": 68,
       "damage": 24,
       "radius": 40,
       "exp": 60,
@@ -2657,7 +2657,7 @@
     "th_mini_1": {
       "name": "枯杖疯叟",
       "hp": 3600,
-      "speed": 64,
+      "speed": 70,
       "damage": 20,
       "radius": 32,
       "exp": 100,
@@ -2680,7 +2680,7 @@
     "th_mini_2": {
       "name": "迷路书生",
       "hp": 6600,
-      "speed": 66,
+      "speed": 74,
       "damage": 22,
       "radius": 34,
       "exp": 120,
@@ -2700,7 +2700,7 @@
     "th_mini_3": {
       "name": "破锣道人",
       "hp": 12500,
-      "speed": 68,
+      "speed": 76,
       "damage": 24,
       "radius": 36,
       "exp": 150,
@@ -2723,7 +2723,7 @@
     "th_boss": {
       "name": "千机仙子",
       "hp": 17000,
-      "speed": 62,
+      "speed": 76,
       "damage": 26,
       "radius": 40,
       "exp": 80,
@@ -2817,7 +2817,7 @@
     "tr_mini_1": {
       "name": "铜臂罗汉",
       "hp": 4800,
-      "speed": 64,
+      "speed": 72,
       "damage": 24,
       "radius": 34,
       "exp": 120,
@@ -2837,7 +2837,7 @@
     "tr_mini_2": {
       "name": "银链尊者",
       "hp": 8800,
-      "speed": 70,
+      "speed": 80,
       "damage": 26,
       "radius": 35,
       "exp": 150,
@@ -2857,7 +2857,7 @@
     "tr_mini_3": {
       "name": "金身护法",
       "hp": 16000,
-      "speed": 66,
+      "speed": 76,
       "damage": 28,
       "radius": 38,
       "exp": 180,
@@ -2877,7 +2877,7 @@
     "tr_boss": {
       "name": "戒怒魔僧",
       "hp": 22500,
-      "speed": 66,
+      "speed": 82,
       "damage": 30,
       "radius": 42,
       "exp": 100,
@@ -2945,7 +2945,7 @@
     "ym_mini_1": {
       "name": "铁浮屠统领",
       "hp": 5800,
-      "speed": 62,
+      "speed": 74,
       "damage": 26,
       "radius": 36,
       "exp": 140,
@@ -2965,7 +2965,7 @@
     "ym_mini_2": {
       "name": "黑狼军师",
       "hp": 9200,
-      "speed": 74,
+      "speed": 84,
       "damage": 28,
       "radius": 35,
       "exp": 170,
@@ -2985,7 +2985,7 @@
     "ym_boss": {
       "name": "铁戟霸王",
       "hp": 21000,
-      "speed": 70,
+      "speed": 90,
       "damage": 32,
       "radius": 44,
       "exp": 120,
@@ -3005,7 +3005,7 @@
     },
     "hs_1": {
       "hp": 10000,
-      "speed": 72,
+      "speed": 108,
       "damage": 26,
       "radius": 38,
       "exp": 0,
@@ -3030,7 +3030,7 @@
     },
     "hs_2": {
       "hp": 10000,
-      "speed": 60,
+      "speed": 96,
       "damage": 30,
       "radius": 38,
       "exp": 0,
@@ -3055,7 +3055,7 @@
     },
     "hs_3": {
       "hp": 10000,
-      "speed": 60,
+      "speed": 98,
       "damage": 26,
       "radius": 42,
       "exp": 0,
@@ -3080,7 +3080,7 @@
     },
     "hs_4": {
       "hp": 10000,
-      "speed": 66,
+      "speed": 112,
       "damage": 26,
       "radius": 38,
       "exp": 0,
