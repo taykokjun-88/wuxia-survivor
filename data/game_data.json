@@ -3007,7 +3007,12 @@
       ],
       "skills2": [
         "snow_palm"
-      ]
+      ],
+      "vfx_map": {
+        "yitian_cross": "hs_fx_tingchao",
+        "sword_rain": "hs_fx_jingtao",
+        "snow_palm": "hs_fx_jingtao"
+      }
     },
     "hs_2": {
       "hp": 10000,
@@ -3027,7 +3032,12 @@
       ],
       "skills2": [
         "whirl"
-      ]
+      ],
+      "vfx_map": {
+        "cleave": "hs_fx_tiesuo",
+        "whirl": "hs_fx_tiesuo",
+        "stomp": "hs_fx_duanyan"
+      }
     },
     "hs_3": {
       "hp": 10000,
@@ -3047,7 +3057,12 @@
       ],
       "skills2": [
         "whirl"
-      ]
+      ],
+      "vfx_map": {
+        "palm_seal": "hs_fx_fenkong",
+        "buddha_light": "hs_fx_zhenmai",
+        "stomp": "hs_fx_zhenmai"
+      }
     },
     "hs_4": {
       "hp": 10000,
@@ -3067,7 +3082,13 @@
       ],
       "skills2": [
         "whirl"
-      ]
+      ],
+      "vfx_map": {
+        "rush": "hs_fx_dianxing",
+        "snow_palm": "hs_fx_dianxing",
+        "leap": "hs_fx_bingfeng",
+        "whirl": "hs_fx_bingfeng"
+      }
     }
   },
   "tiers": [
