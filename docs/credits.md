@@ -10,7 +10,7 @@
 | 登录界面 | `login.ogg` | Imperial China Cinematic | Shane Ivers (https://www.silvermansound.com) |
 | 小镇 | `town.ogg` | Guzheng City | Kevin MacLeod (https://incompetech.com) |
 | 黑风寨 | `black_wind.ogg` | Asian Drums | Kevin MacLeod |
-| 赤焰巅 | `guangming.ogg` | Wuxia3 | PeriTune (https://peritune.com/blog/2021/05/22/wuxia3/) · CC BY 4.0（2026-12-02 核查确认，与 Wuxia / Wuxia2 同源同条款） |
+| 赤焰巅 | `guangming.ogg` | Wuxia3 | PeriTune (https://peritune.com/blog/2021/05/22/wuxia3/) · CC BY 4.0（2026-12-02 核查，与 Wuxia / Wuxia2 同源同条款） |
 | 海棠屿 | `taohua.ogg` | Eastern Thought | Kevin MacLeod |
 | 少林古刹（十八金银铜阵） | `tongren.ogg` | Wuxia2 | PeriTune |
 | 北疆雁门关 | `yanmen.ogg` | Wuxia | PeriTune |

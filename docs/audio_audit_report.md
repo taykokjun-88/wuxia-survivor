@@ -4,9 +4,9 @@
 > 脚本只核对「文件是否登记、登记的许可状态」，不联网核对官网条款，也不试听。
 
 ## 一、核心结论
-- **BGM 共 10 首（26.02 MB）**：CC BY 4.0 9 首、未知 1 首；状态非 OK：`guangming.ogg`（UNREGISTERED）。
+- **BGM 共 10 首（26.02 MB）**：CC BY 4.0 10 首；登记状态全部为 OK。
 - **SFX 共 123 个（19.69 MB）**：Google Gemini SFX v2（经 process_sfx_v2.py 处理） 116 个（AI-Gemini）、Kenney — RPG Audio 6 个（CC0）、项目原创程序合成（五声玉磬） 1 个（Original-CC0）。
-- **门禁**：未登记文件 1 个、CC BY-NC 文件 0 个、错误 1 条、告警 0 条。
+- **门禁**：未登记文件 0 个、CC BY-NC 文件 0 个、错误 0 条、告警 0 条。
 - **体积**：以上是仓库源文件大小（音效中双声道 WAV 116 个）；导出包里实际占多少取决于 Godot 导入设置，以实际导出包为准。
 
 ## 二、BGM 逐首清单（10 首）
@@ -15,7 +15,7 @@
 | `assets/bgm/black_wind.ogg` | 1.29 MB | Kevin MacLeod — Asian Drums | CC BY 4.0 | **OK** | 保留，需署名 |
 | `assets/bgm/boss.ogg` | 1.00 MB | Alexander Nakarada — Boss Fight | CC BY 4.0 | **OK** | 保留，需署名 |
 | `assets/bgm/final_boss.ogg` | 3.63 MB | Alexander Nakarada — The Great Battle | CC BY 4.0 | **OK** | 已替换原 CC BY-SA 曲目，纯 CC BY 4.0 商用安全 |
-| `assets/bgm/guangming.ogg` | 2.95 MB | 未知 | 未知 | **UNREGISTERED** | 需补充来源与许可 |
+| `assets/bgm/guangming.ogg` | 2.95 MB | PeriTune — Wuxia3 | CC BY 4.0 | **OK** | 2021-05-22 发布（早于 2026-03），2026-12-02 实访官网核实与 Wuxia / Wuxia2 同源同条款（CC BY 4.0 商用安全，需署名） |
 | `assets/bgm/huashan.ogg` | 2.75 MB | Shane Ivers — The Fall Of Heroes | CC BY 4.0 | **OK** | CC BY 4.0 商用安全，需署名 |
 | `assets/bgm/login.ogg` | 2.24 MB | Shane Ivers — Imperial China Cinematic | CC BY 4.0 | **OK** | 保留，需署名 |
 | `assets/bgm/taohua.ogg` | 3.83 MB | Kevin MacLeod — Eastern Thought | CC BY 4.0 | **OK** | 保留，需署名 |
@@ -31,6 +31,5 @@
 | 项目原创程序合成（五声玉磬） | 1 | 0.01 MB | Original-CC0 | **OK** | `pickup_heal.wav` |
 
 ## 四、待确认事项与剩余动作
-1. [错误] 未登记 BGM: assets/bgm/guangming.ogg
-2. 【老板】试听 116 个 AI 生成音效，记下不满意的音效名（可按类型重做 / 调响度）。
-3. 发版前跑 `python3 tools/audit_audio.py --strict`，确认 0 错误 0 告警。
+1. 【老板】试听 116 个 AI 生成音效，记下不满意的音效名（可按类型重做 / 调响度）。
+2. 发版前跑 `python3 tools/audit_audio.py --strict`，确认 0 错误 0 告警。
