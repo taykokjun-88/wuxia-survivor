@@ -40,7 +40,13 @@ jobs:
       - name: 导入资源并运行 Godot 无头全套测试
         run: |
           godot --headless --path . --import || true
-          godot --headless --path . res://tests/sim_test.tscn
+          set -o pipefail
+          godot --headless --path . res://tests/sim_test.tscn 2>&1 | tee godot_test.log
+          if grep -E "SCRIPT ERROR:|Parse Error:" godot_test.log > script_errors.log; then
+            while IFS= read -r line; do echo "::error::$line"; done < script_errors.log
+            echo "::error::检测到 Godot 脚本报错（SCRIPT ERROR / Parse Error），判定测试失败"
+            exit 1
+          fi
       - name: 导出客户端合法天赋样本（供前后端交叉检查）
         run: |
           godot --headless --path . res://tests/talent_dump.tscn 2>/dev/null | grep "^TALENT_CASE " | sed 's/^TALENT_CASE //' > talent_cases.txt
