@@ -129,6 +129,12 @@ var gear_xinfa: Dictionary = {}        # 装备词条：心法 → 额外等级�
 
 # ---- 玩家状态 ----
 var stats: Dictionary = {}
+var stats_raw: Dictionary = {}     # 曲线收敛前的原始汇总属性（用于面板「实际值（堆了多少）」与测试）
+var heal_budget := 0.0             # 全局每秒小口回复总闸（1 秒滚动预算池）
+var _icd_blade_kill := -9.0        # 刀客饮血/浴血/血魔不死 0.5s 内置冷却
+var _icd_ji_spear := -9.0          # 杨家将极意万军辟易格挡回血 1.0s 内置冷却
+var _icd_liuying := -9.0           # 传说剑流萤回血 1.0s 内置冷却
+var _icd_chunyue_shield := -9.0    # 沉岳铁拳护盾 4.0s 内置冷却
 var tag_bonus: Dictionary = {}    # 标签 -> 心法提供的伤害加成
 var player_pos := Vector2.ZERO
 var facing := Vector2.RIGHT
@@ -621,6 +627,11 @@ func start_run(p_starter: String = "chain_fist", p_qinggong: String = "tashue", 
 	pending_chests = 0
 	invuln = 0.0
 	since_hit = 99.0
+	heal_budget = st("max_hp") * Data.T("heal_cap_pct")
+	_icd_blade_kill = -9.0
+	_icd_ji_spear = -9.0
+	_icd_liuying = -9.0
+	_icd_chunyue_shield = -9.0
 	dash_t = 0.0
 	dash_dir = Vector2.RIGHT
 	dash_charges = int(qg.get("charges", 1))
@@ -800,30 +811,36 @@ func setup_alchemy(pill_key: String, lv: int, brew: String) -> void:
 
 func recalc() -> void:
 	stats = Data.player_base.duplicate()
+	# 1. 基础值层（不套曲线）：角色基础 + 等级成长 + 流派天生被动（含杨家将枪/棍路天生被动）
+	for k in Data.level_growth:
+		stats[k] = st(k) + float(Data.level_growth[k]) * (level - 1)
+	var sp: Dictionary = Data.schools.get(school_id, {}).get("passive", {})       # 流派特色（剑侠：身法 / 武者：内力 / 刀客：气血）
+	for k in sp:
+		stats[k] = st(k) + float(sp[k])
+	if school_id == "spear":
+		if has_route("spear"):
+			stats["speed_pct"] = st("speed_pct") + 0.08
+		if has_route("staff"):
+			stats["crit_chance"] = st("crit_chance") + 0.10
+			stats["crit_mult"] = st("crit_mult") + 0.16
+			stats["block_chance"] = st("block_chance") + 0.06
+	var base_stats := stats.duplicate()
+
+	# 2. 叠加加成层（进指数递减曲线）：心法 / 轻功 / 天赋与装备与属性点 / 杨家将极意与铁壁 / 阴阳合璧 / 丹药 / 药葫芦
 	for id in xinfa:
 		var def: Dictionary = Data.xinfa[id]
 		var per: Dictionary = def["per_level"]
 		var pw := xinfa_power(id)
 		for k in per:
 			stats[k] = st(k) + float(per[k]) * pw
-	# 角色等级成长：每升 1 级，基础伤害 / 气血 / 防御小幅提升（见 data 的 level_growth）
-	for k in Data.level_growth:
-		stats[k] = st(k) + float(Data.level_growth[k]) * (level - 1)
 	var qs: Dictionary = qg.get("stats", {})
 	for k in qs:
 		stats[k] = st(k) + float(qs[k])
 	for k in talent_stats:
 		stats[k] = st(k) + float(talent_stats[k])
-	var sp: Dictionary = Data.schools.get(school_id, {}).get("passive", {})       # 流派特色（剑侠：身法 / 武者：内力 / 刀客：气血）
-	for k in sp:
-		stats[k] = st(k) + float(sp[k])
-	if school_id == "spear":                      # 杨家将：枪路 / 棍路被动 + 招式「铁壁」方向的格挡
-		if has_route("spear"):
-			stats["speed_pct"] = st("speed_pct") + 0.08
-		if has_route("staff"):
-			stats["crit_chance"] = st("crit_chance") + 0.10
-			stats["crit_mult"] = st("crit_mult") + 0.16
-			stats["block_chance"] = st("block_chance") + 0.06 + (0.10 if st("ji_spear") > 0.0 else 0.0)
+	if school_id == "spear":
+		if has_route("staff") and st("ji_spear") > 0.0:
+			stats["block_chance"] = st("block_chance") + 0.10
 		for sid in skills:
 			stats["block_chance"] = st("block_chance") + float((skills[sid] as SkillBase).mods["block"])
 	_apply_synergies()
@@ -848,9 +865,48 @@ func recalc() -> void:
 		var b: Dictionary = def2["bonus"]
 		for tg in b:
 			tag_bonus[tg] = float(tag_bonus.get(tg, 0.0)) + float(b[tg]) * scale
+	stats_raw = stats.duplicate()
+	_apply_stat_curves(base_stats)
 	_apply_xinfa_links()
 	hp = minf(hp, st("max_hp"))
 	neili = minf(neili, st("max_neili"))
+	heal_budget = minf(heal_budget, st("max_hp") * Data.T("heal_cap_true_blade_pct"))
+
+
+func st_raw(k: String) -> float:
+	return float(stats_raw.get(k, stats.get(k, 0.0)))
+
+
+## 全属性指数递减曲线：基础值（player_base + 等级成长 + 流派天生被动）不套曲线，只对叠加加成部分套曲线
+func _apply_stat_curves(base_stats: Dictionary) -> void:
+	for k in Data.stat_caps:
+		if not stats.has(k):
+			continue
+		var cap := float(Data.stat_caps[k])
+		var raw := float(stats[k])
+		var base_v := float(base_stats.get(k, 0.0))
+		var bonus := raw - base_v
+		if k == "ying_shift":
+			if bonus < 0.0:
+				stats[k] = base_v - Data.curve_exp(absf(bonus), absf(cap))
+		elif bonus > 0.0:
+			stats[k] = base_v + Data.curve_exp(bonus, cap)
+
+
+## 统一回血入口：pooled=true 走全局每秒小口回复总闸（3%/s，真·霸刀期间 5%/s）；pooled=false 为限量大口急救
+func heal_player(amount: float, pooled: bool = true) -> float:
+	if amount <= 0.0 or hp <= 0.0:
+		return 0.0
+	var mhp := st("max_hp")
+	var want := amount
+	if pooled:
+		want = minf(want, heal_budget)
+		if want <= 0.0:
+			return 0.0
+		heal_budget = maxf(0.0, heal_budget - want)
+	var before := hp
+	hp = minf(mhp, hp + want)
+	return hp - before
 
 
 ## 心法强度：修习 = 1 份；每次强化再加（品质 + 1）份（普通 1 / 特别 2 / 优秀 3 / 传说 4）；装备词条每级 +1 份
@@ -1327,7 +1383,7 @@ func use_gourd() -> bool:
 			gourd_emp_t = 5.0
 			detail = "+%d内" % int(roundf(gn))
 		"jinzhong":
-			var gs := st("max_hp") * 0.35
+			var gs := st("max_hp") * 0.25
 			shield = maxf(shield, gs)
 			gourd_guard_t = 6.0
 			detail = "+%d盾" % int(roundf(gs))
@@ -1337,10 +1393,10 @@ func use_gourd() -> bool:
 			detail = "狂暴8秒"
 		_:
 			var mhp := st("max_hp")
-			var gh := mhp * 0.30 * heal_mult()
-			hp = minf(mhp, hp + gh)
+			var gh := mhp * 0.20 * heal_mult()
+			heal_player(gh, false)
 			gourd_hot_t = 3.0
-			gourd_hot_rate = (mhp * 0.10) / 3.0
+			gourd_hot_rate = (mhp * 0.08) / 3.0
 			detail = "+%d血" % int(roundf(gh))
 	Sfx.play("pickup_heal")
 	add_fx("ring", player_pos, 0.50, {"r0": 12.0, "r1": 96.0, "color": Color(col, 0.90)})
@@ -1604,7 +1660,7 @@ func _update_player(dt: float) -> void:
 		gourd_cd = maxf(0.0, gourd_cd - dt)
 	if gourd_hot_t > 0.0:
 		gourd_hot_t = maxf(0.0, gourd_hot_t - dt)
-		hp = minf(st("max_hp"), hp + gourd_hot_rate * heal_mult() * dt)
+		heal_player(gourd_hot_rate * heal_mult() * dt, false)
 	if gourd_emp_t > 0.0:
 		gourd_emp_t = maxf(0.0, gourd_emp_t - dt)
 	if gourd_guard_t > 0.0:
@@ -1709,8 +1765,10 @@ func _update_player(dt: float) -> void:
 		regen -= Data.T("ying_leak") * max_n      # 真气外放：盈境每秒外泄一点，防止囤着不用
 	neili = clampf(neili + regen * dt, 0.0, max_n) if fist_ult_t <= 0.0 else 0.0     # 拳掌无敌期间不恢复内力
 	var hr := (st("hp_regen") + (st("full_hp_regen") if neili >= max_n - 0.01 else 0.0)) * heal_mult()
-	hp = minf(st("max_hp"), hp + hr * dt)
-	if since_hit > 2.0 and shield < st("shield_max"):
+	var cap_s := st("max_hp") * Data.T("heal_cap_true_blade_pct" if tb_t > 0.0 else "heal_cap_pct")
+	heal_budget = minf(cap_s, heal_budget + cap_s * dt)
+	heal_player(hr * dt, true)
+	if since_hit > Data.T("shield_regen_delay") and shield < st("shield_max"):
 		shield = minf(st("shield_max"), shield + st("shield_regen") * dt)
 
 	# 真气爆发：消耗全部内力，消耗越多威力越大；每局只能爆发有限次数（见 burst_max）
@@ -1719,7 +1777,7 @@ func _update_player(dt: float) -> void:
 	input_ult = false
 	atk_buff_t = maxf(0.0, atk_buff_t - dt)
 	# 阳性内力（天赋）：内力满时生成护盾
-	if nature() == "yang" and st("burst_yang") > 0.0 and neili >= max_n * 0.97 and since_hit > 0.5:
+	if nature() == "yang" and st("burst_yang") > 0.0 and neili >= max_n * 0.97 and since_hit > Data.T("shield_regen_delay"):
 		shield = minf(Data.T("yang_shield_frac") * st("max_hp"), shield + Data.T("yang_shield_rate") * st("max_hp") * dt)
 
 
@@ -2509,7 +2567,7 @@ func _hurt(amount: float, true_dmg: bool = false, boss_skill: bool = false) -> v
 	var dmg := amount
 	if not true_dmg:
 		# 闪避（游蛇巧步）与免伤（铁布衫）
-		var dodge_p := st("dodge_chance") + (0.4 if u_dodge_t > 0.0 else 0.0)
+		var dodge_p := minf(Data.T("dodge_abs_cap"), st("dodge_chance") + (0.4 if u_dodge_t > 0.0 else 0.0))
 		if dodge_p > 0.0 and neili >= float(qg.get("dodge_cost", 0.0)) and rng.randf() < dodge_p:
 			neili -= float(qg.get("dodge_cost", 0.0))
 			invuln = 0.3
@@ -2534,8 +2592,8 @@ func _hurt(amount: float, true_dmg: bool = false, boss_skill: bool = false) -> v
 			dmg *= 0.9
 			if hp < st("max_hp") * 0.3:
 				dmg *= 0.8
-		if gourd_guard_t > 0.0:                                   # 金钟护体饮：减伤 25%
-			dmg *= 0.75
+		if gourd_guard_t > 0.0:                                   # 金钟护体饮：减伤 20%
+			dmg *= 0.80
 		if tb_t > 0.0 and st("t_bumie") > 0.0:                    # 不灭：真·霸刀期间受伤 −10%/级
 			dmg *= 1.0 - 0.1 * st("t_bumie")
 		if meditating():
@@ -2654,12 +2712,17 @@ func _kill(e: Enemy) -> void:
 		wm_boost = 0.25 * st("t_wmzm")
 	if school_id == "blade":
 		var mhp := st("max_hp")
-		if st("t_yinxue") > 0.0:                                              # 饮血
-			hp = minf(mhp, hp + mhp * 0.02 * st("t_yinxue") * heal_mult())
-		if tb_t > 0.0 and st("t_yuxue") > 0.0:                                # 浴血
-			hp = minf(mhp, hp + mhp * 0.01 * st("t_yuxue") * heal_mult())
-		if st("t_xuemo") > 0.0 and hp < mhp * 0.5:                            # 血魔不死·极
-			hp = minf(mhp, hp + mhp * 0.02 * heal_mult())
+		if time - _icd_blade_kill >= 0.5:
+			var bkh := 0.0
+			if st("t_yinxue") > 0.0:
+				bkh += mhp * 0.005 * st("t_yinxue") * heal_mult()
+			if tb_t > 0.0 and st("t_yuxue") > 0.0:
+				bkh += mhp * 0.005 * st("t_yuxue") * heal_mult()
+			if st("t_xuemo") > 0.0 and hp < mhp * 0.5:
+				bkh += mhp * 0.01 * heal_mult()
+			if bkh > 0.0:
+				_icd_blade_kill = time
+				heal_player(bkh, true)
 		if e.bleed_stacks > 0 and st("t_menghu") > 0.0 and skills.has("wuhu_blade"):      # 猛虎下山·极
 			area_hit_raw(e.pos, 100.0, (skills["wuhu_blade"] as SkillBase).p("damage") * 0.8, ["近战", "范围"], "wuhu_blade", 160.0)
 			add_fx("ring", e.pos, 0.3, {"r0": 8.0, "r1": 100.0, "color": Color("#ff8a30")})
@@ -2680,7 +2743,7 @@ func _kill(e: Enemy) -> void:
 		add_fx("ring", e.pos, 0.4, {"r0": 10.0, "r1": 120.0, "color": Color("#9ad8ff"), "vfx": "burst_break"})
 	add_neili(st("kill_neili"))
 	if st("kill_hp") > 0.0:
-		hp = minf(st("max_hp"), hp + st("kill_hp") * heal_mult())
+		heal_player(st("kill_hp") * heal_mult(), true)
 	_drop_gem(e.pos, e.exp_value)
 	if e.is_boss or e.is_elite:
 		var tier := "boss" if e.is_final else ("mini" if e.is_boss else "elite")
@@ -2914,9 +2977,9 @@ func hit_enemy(e: Enemy, base: float, tags: Array, knock_vec: Vector2, sid: Stri
 	if hs > 0.0:
 		slow_enemy(e, 1.0 - minf(0.6, hs), 1.5)
 	if sk != null and float(sk.mods["heal"]) > 0.0:
-		hp = minf(st("max_hp"), hp + minf(0.6 * heal_mult(), amount * float(sk.mods["heal"]) * heal_mult()))       # 吸血要克制：每次命中最多回 0.6
-	if u_any and st("u_blade_2") > 0.0 and hp < st("max_hp") * 0.5:        # 饮血：气血 <50% 时伤害的 5% 转为气血（同样要克制）
-		hp = minf(st("max_hp"), hp + minf(0.8 * heal_mult(), amount * 0.05 * heal_mult()))
+		heal_player(minf(Data.T("skill_heal_hit_cap") * heal_mult(), amount * float(sk.mods["heal"]) * heal_mult()), true)
+	if u_any and st("u_blade_2") > 0.0 and hp < st("max_hp") * 0.5:
+		heal_player(minf(0.35 * heal_mult(), amount * 0.05 * heal_mult()), true)
 	skill_dmg[sid] = float(skill_dmg.get(sid, 0.0)) + amount
 	if amount > max_hit_dmg:
 		max_hit_dmg = amount
@@ -3438,7 +3501,7 @@ func _update_gems(dt: float) -> void:
 		if d < 14.0:
 			Sfx.play_exp()
 			_gain_exp(gem_val[i])
-			hp = minf(st("max_hp"), hp + st("pickup_heal"))
+			heal_player(st("pickup_heal"), true)
 			var last := gem_pos.size() - 1
 			gem_pos[i] = gem_pos[last]
 			gem_val[i] = gem_val[last]
@@ -3774,11 +3837,11 @@ func _tick_bagua(dt: float) -> void:
 		bagua_taken *= 0.85
 		bagua_dmg *= 1.10
 		bagua_crit += 0.10
-		hp = minf(maxhp, hp + maxhp * 0.005 * dt)
+		heal_player(maxhp * 0.003 * dt, true)
 		add_neili(maxn * 0.01 * dt)
 	match bagua_here:
 		"sheng":                                   # 回血 + 回内力
-			hp = minf(maxhp, hp + maxhp * 0.01 * dt)
+			heal_player(maxhp * 0.006 * dt, true)
 			add_neili(maxn * 0.02 * dt)
 		"kai":                                     # 快
 			bagua_spd += 0.25
@@ -3967,8 +4030,9 @@ func _on_block() -> void:
 	if school_id != "spear":
 		return
 	add_gs(10.0)                                           # 枪路 / 棍路都攒棍势
-	if st("ji_spear") > 0.0:                               # 极·万军辟易：格挡回复气血
-		hp = minf(st("max_hp"), hp + st("max_hp") * 0.03 * heal_mult())
+	if st("ji_spear") > 0.0 and time - _icd_ji_spear >= 1.0:
+		_icd_ji_spear = time
+		heal_player(st("max_hp") * 0.012 * heal_mult(), true)
 	var kr := 110.0 * (1.0 + 0.3 * st("t_xieli_b"))                       # 卸力：震退范围 +30%/级
 	for e in _query(player_pos, kr):
 		if e.alive and not e.is_boss and not e.is_prop:
@@ -4113,7 +4177,7 @@ func apply_choice(c: Dictionary) -> void:
 					enhance_level += 1
 					_enhance_upgraded(player_pos)
 				else:
-					hp = minf(st("max_hp"), hp + st("max_hp") * 0.3)
+					heal_player(st("max_hp") * 0.20, false)
 					exp_now += int(exp_next * 0.4)
 					add_fx("text", player_pos + Vector2(0, -30), 1.2, {"text": "强化已圆满：气血回复、修为精进", "size": 20, "color": GOLD})
 			else:                                                      # 换一本：替换原来的强化，从 Lv1 开始
@@ -4121,7 +4185,7 @@ func apply_choice(c: Dictionary) -> void:
 				enhance_level = 1
 				add_fx("ring", player_pos, 0.8, {"r0": 10.0, "r1": 220.0, "color": GOLD})
 		"heal":
-			hp = minf(st("max_hp"), hp + st("max_hp") * 0.4)
+			heal_player(st("max_hp") * 0.25, false)
 		"elixir":
 			exp_now += int(exp_next * 0.6)
 	recalc()
@@ -4887,7 +4951,7 @@ func _tick_true_blade(dt: float) -> void:
 
 ## 回复倍率（真·霸刀破岳期间：吸血 / 击杀回血 / 自然回复都翻倍）
 func heal_mult() -> float:
-	return Data.T("true_blade_heal_mult") + 0.3 * st("t_huifu") if tb_t > 0.0 else 1.0
+	return Data.T("true_blade_heal_mult") + 0.15 * st("t_huifu") if tb_t > 0.0 else 1.0
 
 
 ## 武者天赋（气海 / 无敌两条招牌链）每帧的逻辑
@@ -5006,7 +5070,7 @@ func _cunjin(s: SkillBase, free: bool = false) -> void:
 			spawn_proj(s, a0 + (float(k) - float(zl - 1) * 0.5) * 0.4, {"speed": 720.0, "radius": 14.0, "life": 0.7, "pierce": 3, "knock": 80.0, "damage": s.p("damage") * 0.4})
 	if not free:
 		fist_qi = 0.0
-		hp = minf(st("max_hp"), hp + st("max_hp") * 0.05)   # 寸劲震爆回气血 5%，补足武者近身续航
+		heal_player(st("max_hp") * 0.02, true)
 		if rng.randf() < 0.12 * st("t_lianhuan"):          # 连环劲：保留一半的劲
 			fist_qi = 50.0
 	cunjin_count += 1
@@ -5052,8 +5116,8 @@ func baodao_done() -> void:
 	if st("t_poyue") > 0.0 and baodao_skill != null:        # 破岳·余震：0.6 秒后再劈一次
 		add_zone({"kind": "impact", "skill": baodao_skill, "pos": player_pos, "r": 150.0, "delay": 0.6, "t": 0.0,
 			"dmg": baodao_skill.p("damage") * (0.1 + 0.2 * st("t_poyue")), "stun": 0.0, "crack": false, "elv": 0})
-	var heal := (st("max_hp") - hp) * Data.T("blade_break_heal") * (2.0 if st("ji_blade") > 0.0 else 1.0)
-	hp = minf(st("max_hp"), hp + heal)
+	var heal := (st("max_hp") - hp) * Data.T("blade_break_heal") * (1.5 if st("ji_blade") > 0.0 else 1.0)
+	heal_player(heal, true)
 	add_fx("text", player_pos + Vector2(0, -52), 1.0, {"text": "霸刀！" if rng.randf() < 0.5 else "破岳！", "size": 30, "color": Color("#ffb030")})
 	add_shake(7.0)
 	Sfx.play("burst_break")
@@ -6029,8 +6093,8 @@ func _complete_qiyu() -> void:
 					msg += " · 【%s】%s" % [it["rarity_name"], it["name"]]
 			add_fx("text", pos + Vector2(0, -56), 2.0, {"text": msg, "size": 24, "color": col})
 		"spring":
-			var heal := st("max_hp") * 0.40 * heal_mult()
-			hp = minf(st("max_hp"), hp + heal)
+			var heal := st("max_hp") * 0.25 * heal_mult()
+			heal_player(heal, false)
 			qiyu_buff_t = 25.0
 			add_fx("text", pos + Vector2(0, -54), 1.8, {"text": "灵泉灌顶 +%d血 · 武魂激荡25秒！" % int(heal), "size": 24, "color": col})
 		"dragon":
@@ -6117,7 +6181,7 @@ func _tick_yanmen(dt: float) -> void:
 		ym_array_t = maxf(0.0, ym_array_t - dt)
 		# 千机仙子生门护阵：阵内回血回内，敌兵减速
 		if player_pos.distance_to(ym_array_pos) <= 170.0:
-			hp = minf(st("max_hp"), hp + st("max_hp") * 0.025 * dt * heal_mult())
+			heal_player(st("max_hp") * 0.015 * dt * heal_mult(), false)
 			add_neili(10.0 * dt)
 		for e in _query(ym_array_pos, 170.0):
 			if e.alive and not e.is_prop:
@@ -6258,7 +6322,7 @@ func _hs_grant_levels(n: int) -> void:
 	Sfx.play("level_up")
 	var old_max := st("max_hp")
 	recalc()
-	hp = minf(st("max_hp"), hp + maxf(0.0, st("max_hp") - old_max) + st("max_hp") * 0.35)
+	heal_player(maxf(0.0, st("max_hp") - old_max) + st("max_hp") * 0.25, false)
 	add_fx("ring", player_pos, 0.9, {"r0": 20.0, "r1": 300.0, "color": GOLD})
 	add_fx("text", player_pos + Vector2(0, -100), 2.4, {"text": "★ 境界突破 · Lv.%d" % level, "size": 34, "color": GOLD})
 
@@ -6551,8 +6615,9 @@ func _u_on_hit(e: Enemy, amount: float, crit: bool) -> void:
 func _u_on_kill(e: Enemy) -> void:
 	if st("u_fist_4") > 0.0:
 		u_speed_t = 3.0                                                 # 追月步
-	if st("u_sword_4") > 0.0 and rng.randf() < 0.08:                    # 流萤
-		hp = minf(st("max_hp"), hp + st("max_hp") * 0.05 * heal_mult())
+	if st("u_sword_4") > 0.0 and time - _icd_liuying >= 1.0 and rng.randf() < 0.06:
+		_icd_liuying = time
+		heal_player(st("max_hp") * 0.025 * heal_mult(), true)
 		add_neili(12.0)
 		add_fx("text", player_pos + Vector2(0, -50), 0.9, {"text": "流萤", "size": 20, "color": Color("#9ad8ff")})
 	if st("u_blade_1") > 0.0 and e.bleed_stacks > 0 and u_depth < 3:      # 沉海：流血的敌人死后血浪爆开
@@ -6855,8 +6920,8 @@ func _tick_yanmen_allies(dt: float) -> void:
 					add_fx("ring", ym_array_pos, 0.65, {"r0": 20.0, "r1": 170.0, "color": col})
 					add_fx("text", pos + Vector2(0, -52), 1.1, {"text": sname, "size": 18, "color": col})
 				"array_heal":
-					hp = minf(st("max_hp"), hp + st("max_hp") * 0.12 * heal_mult())
-					shield = minf(st("max_hp") * 0.65, shield + 45.0)
+					heal_player(st("max_hp") * 0.08 * heal_mult(), false)
+					shield = minf(st("max_hp") * 0.65, shield + 30.0)
 					add_fx("ring", player_pos, 0.55, {"r0": 14.0, "r1": 120.0, "color": Color("#7ef4b0")})
 					add_fx("text", player_pos + Vector2(0, -68), 1.2, {"text": "海棠回春 +血+盾", "size": 18, "color": Color("#7ef4b0")})
 				"array_needles":
@@ -6887,9 +6952,9 @@ func _tick_yanmen_allies(dt: float) -> void:
 						if e.alive and not e.is_prop and not e.is_final:
 							hit_enemy(e, lv30_atk * 1.15, ["近战", "范围"], (e.pos - pos).normalized() * 160.0, "ally_tank")
 				"tank_shield":
-					shield = minf(st("max_hp") * 0.70, shield + 60.0)
+					shield = minf(st("max_hp") * 0.70, shield + 40.0)
 					add_fx("ring", player_pos, 0.5, {"r0": 14.0, "r1": 110.0, "color": Color("#ffe066"), "vfx": "boss_shield"})
-					add_fx("text", player_pos + Vector2(0, -68), 1.1, {"text": "护主金钟 +60盾", "size": 18, "color": Color("#ffe066")})
+					add_fx("text", player_pos + Vector2(0, -68), 1.1, {"text": "护主金钟 +40盾", "size": 18, "color": Color("#ffe066")})
 				"supp_knock":
 					add_fx("ring", pos, 0.55, {"r0": 16.0, "r1": 210.0, "color": col, "vfx": "burst_quake"})                # 震岳退敌：青蓝震地冲击
 					add_fx("ring", pos, 0.5, {"r0": 12.0, "r1": 210.0, "color": Color("#7fd8ff", 0.9)})
@@ -6900,8 +6965,8 @@ func _tick_yanmen_allies(dt: float) -> void:
 							hit_enemy(e, lv30_atk * 0.95, ["控制", "范围"], (e.pos - pos).normalized() * 260.0, "ally_support")
 				"supp_restore":
 					add_neili(30.0)
-					shield = minf(st("max_hp") * 0.65, shield + 45.0)
-					hp = minf(st("max_hp"), hp + st("max_hp") * 0.06 * heal_mult())
+					shield = minf(st("max_hp") * 0.65, shield + 30.0)
+					heal_player(st("max_hp") * 0.04 * heal_mult(), false)
 					add_fx("ring", player_pos, 0.5, {"r0": 14.0, "r1": 115.0, "color": col})
 					add_fx("text", player_pos + Vector2(0, -68), 1.1, {"text": "气海渡元 +内+盾", "size": 18, "color": col})
 				"supp_clear":

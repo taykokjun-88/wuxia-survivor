@@ -220,10 +220,11 @@ class XueDao extends Base:
 		for ang: float in dirs:
 			w.fx_slash(w.player_pos, ang, reach, p("arc"), true, fxid("slash"))
 			hits += cone(w.player_pos, ang, p("arc") * 0.5, reach, dmg, p("knock"), 1)
-		var cap := ev(1.0, 1.5, 2.0) if enhanced() else 1.0
+		var cap := ev(0.8, 1.1, 1.4) if enhanced() else 0.8
 		var hm := w.heal_mult()
-		var heal := minf(cap * (2.0 if empowered else 1.0) * hm, float(hits) * float(def.get("heal_hit", 0.002)) * dmg * (2.0 if empowered else 1.0) * hm)
-		w.hp = minf(max_hp, w.hp + heal)
+		var em := 1.5 if empowered else 1.0
+		var heal := minf(cap * em * hm, float(hits) * float(def.get("heal_hit", 0.002)) * dmg * em * hm)
+		w.heal_player(heal, true)
 		return true
 
 

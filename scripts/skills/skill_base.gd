@@ -22,6 +22,7 @@ var mods: Dictionary = {
 	"debuff": 0.0, "duration": 0.0, "heal": 0.0, "hits": 0.0, "crit": 0.0, "empower": 0.0,
 	"block": 0.0, "pierce_def": 0.0, "stun": 0.0, "vuln": 0.0, "crit_dmg": 0.0,          # 杨家将的方向：铁壁 / 贯穿 / 定身 / 破绽
 }
+var upgrade_mods: Dictionary = {}   # 仅记录本招式通过局内升级强化的累积值（不含 *_base 与心法联动）
 var echoing := false
 var empowered := false           # 本次出手是否催动（盈境 + 内力够）
 var echo_t := -1.0
@@ -68,7 +69,7 @@ func p(key: String) -> float:
 	if (m["duration"] as Array).has(key):
 		v *= 1.0 + float(mods["duration"])
 	if str(m["targets"]) == key:
-		v += float(mods["targets"])
+		v += floorf(float(mods["targets"]))
 	return v
 
 
@@ -191,35 +192,75 @@ func target_gain(n: float) -> float:
 	return n if str(def["map"]["targets"]) == "pierce" else ceilf(n / 2.0)
 
 
+func _dir_mod_key(dir: String) -> String:
+	return "block" if dir == "iron" else dir
+
+
+func _dir_is_raw(dir: String) -> bool:
+	return dir == "targets" or dir == "buff"
+
+
+## 预览某方向强化后的变化（展示单位与 mods 单位）：{cur, next, delta, cap, cur_mod, delta_mod, cap_mod, raw_v}
+func preview_upgrade(dir: String, tier: int) -> Dictionary:
+	var d: Dictionary = Data.directions[dir]
+	var raw_v := float(d["values"][tier])
+	var disp_v := target_gain(raw_v) if dir == "targets" else raw_v
+	var cap_disp := float(d.get("cap", 0.0))
+	var mk := _dir_mod_key(dir)
+	var is_raw := _dir_is_raw(dir)
+	var cur_mod := float(upgrade_mods.get(mk, 0.0))
+	var v_mod := disp_v if is_raw else (disp_v / 100.0)
+	var cap_mod := cap_disp if is_raw else (cap_disp / 100.0)
+	var delta_mod := Data.curve_step(cur_mod, v_mod, cap_mod)
+	var cur_disp := cur_mod if is_raw else (cur_mod * 100.0)
+	var delta_disp := delta_mod if is_raw else (delta_mod * 100.0)
+	return {
+		"cur": cur_disp,
+		"next": cur_disp + delta_disp,
+		"delta": delta_disp,
+		"cap": cap_disp,
+		"cur_mod": cur_mod,
+		"delta_mod": delta_mod,
+		"cap_mod": cap_mod,
+		"raw_v": disp_v,
+		"is_raw": is_raw,
+	}
+
+
 func add_upgrade(dir: String, tier: int) -> void:
-	var v := float(Data.directions[dir]["values"][tier])
+	var pv := preview_upgrade(dir, tier)
+	var mk := _dir_mod_key(dir)
+	var delta_mod := float(pv["delta_mod"])
 	upgrades.append({"dir": dir, "tier": tier})
 	level = 1 + upgrades.size()
-	match dir:
-		"damage": mods["damage"] += v / 100.0
-		"cooldown": mods["cooldown"] = minf(0.6, float(mods["cooldown"]) + v / 100.0)
-		"range": mods["range"] += v / 100.0
-		"targets": mods["targets"] += target_gain(v)
-		"buff": mods["buff"] += v
-		"debuff": mods["debuff"] = minf(0.6, float(mods["debuff"]) + v / 100.0)
-		"duration": mods["duration"] += v / 100.0
-		"heal": mods["heal"] += v / 100.0
-		"hits": mods["hits"] = minf(0.8, float(mods["hits"]) + v / 100.0)
-		"crit": mods["crit"] += v / 100.0
-		"empower": mods["empower"] = minf(0.7, float(mods["empower"]) + v / 100.0)
-		"iron": mods["block"] += v / 100.0
-		"pierce_def": mods["pierce_def"] += v / 100.0
-		"stun": mods["stun"] += v / 100.0
-		"vuln": mods["vuln"] += v / 100.0
-		"crit_dmg": mods["crit_dmg"] += v / 100.0
+	upgrade_mods[mk] = float(upgrade_mods.get(mk, 0.0)) + delta_mod
+	mods[mk] = float(mods[mk]) + delta_mod
 
 
-## 升级卡片上的效果文字
+## 升级卡片上的效果文字：统一显示「现在 → 强化后（+增量）」
 func upgrade_text(dir: String, tier: int) -> String:
 	var d: Dictionary = Data.directions[dir]
-	var v := float(d["values"][tier])
-	var n := target_gain(v)
-	return str(d["fmt"]).replace("{v}", Data._fmt(v)).replace("{n}", Data._fmt(n))
+	var pv := preview_upgrade(dir, tier)
+	var cur := float(pv["cur"])
+	var nxt := float(pv["next"])
+	var dlt := float(pv["delta"])
+	var label := str(d.get("name", dir))
+	var near := float(pv["raw_v"]) > 0.0 and dlt / float(pv["raw_v"]) < 0.25
+	var suffix := "（接近上限）" if near else ""
+	if dir == "targets":
+		var ci := int(floorf(cur))
+		var ni := int(floorf(nxt))
+		var di := ni - ci
+		return "目标 +%d → +%d（+%d）%s" % [ci, ni, di, suffix]
+	if dir == "buff":
+		return "出招回内 +%s → +%s（+%s）%s" % [Data._fmt(cur), Data._fmt(nxt), Data._fmt(dlt), suffix]
+	if dir == "cooldown":
+		return "冷却 -%s%% → -%s%%（-%s%%）%s" % [Data._fmt(cur), Data._fmt(nxt), Data._fmt(dlt), suffix]
+	if dir == "empower":
+		return "催动省内 -%s%% → -%s%%（-%s%%）%s" % [Data._fmt(cur), Data._fmt(nxt), Data._fmt(dlt), suffix]
+	if dir == "heal":
+		return "吸血 %s%% → %s%%（+%s%%）%s" % [Data._fmt(cur), Data._fmt(nxt), Data._fmt(dlt), suffix]
+	return "%s +%s%% → +%s%%（+%s%%）%s" % [label, Data._fmt(cur), Data._fmt(nxt), Data._fmt(dlt), suffix]
 
 
 # ---------------------------------------------------------------------
