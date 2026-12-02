@@ -4022,7 +4022,7 @@ func _on_block() -> void:
 	block_count += 1
 	if st("block_heal") > 0.0 and time - _icd_block_heal >= 1.0:
 		_icd_block_heal = time
-		hp = minf(st("max_hp"), hp + st("block_heal") * heal_mult())
+		heal_player(st("block_heal") * heal_mult(), true)      # 走每秒回复总闸（T042）
 	if u_any and st("u_spear_2") > 0.0:
 		u_guard_buff_t = 3.0                                   # 守魂
 	if school_id != "spear":
