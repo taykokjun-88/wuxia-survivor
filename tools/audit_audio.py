@@ -22,7 +22,6 @@ BGM_MANIFEST = {
     "login.ogg": ("Shane Ivers — Imperial China Cinematic", "CC BY 4.0", "OK", "保留，需署名"),
     "town.ogg": ("Kevin MacLeod — Guzheng City", "CC BY 4.0", "OK", "保留，需署名"),
     "black_wind.ogg": ("Kevin MacLeod — Asian Drums", "CC BY 4.0", "OK", "保留，需署名"),
-    "guangming.ogg": ("PeriTune — Wuxia3", "CC BY 4.0", "WARN-Commercial", "老板确认换曲前保持告警；需署名；另见「待确认事项」"),
     "taohua.ogg": ("Kevin MacLeod — Eastern Thought", "CC BY 4.0", "OK", "保留，需署名"),
     "tongren.ogg": ("PeriTune — Wuxia2", "CC BY 4.0", "OK", "2018 年发布，CC BY 4.0 商用安全，需署名"),
     "yanmen.ogg": ("PeriTune — Wuxia", "CC BY 4.0", "OK", "2018 年发布，CC BY 4.0 商用安全，需署名"),
@@ -33,11 +32,6 @@ BGM_MANIFEST = {
 
 # 已登记为可用、但还有事情没落实的曲目（只写进报告，不改变上面的状态和 --strict 结果）
 BGM_PENDING = {
-    "guangming.ogg": (
-        "老板 2026-11-30 告知此曲已换，但仓库里的文件自 2026-11-22（提交 `9cd7489`）加入后没有改动过。"
-        "许可记录也有出入：登记为 CC BY 4.0；11-22 查证记「若将来收费发售需对音频加密打包」，"
-        "而 `export_presets.cfg` 三个导出预设均为 `encrypt_pck=false`。2026-12-01 未联网核对 PeriTune 官网条款。"
-    ),
 }
 
 # Kenney RPG Audio (CC0): 仅剩这 6 个非 Gemini 音效，均为 CC0
