@@ -1629,7 +1629,7 @@ func _cooldown_rule_test() -> void:
 	for k in ["cd_reduce", "speed_cd", "ji_sword"]:
 		wd.stats[k] = 0.0
 	dg.mods["cooldown"] = 0.0
-	var dg_cd := float(Data.skills["dugu"]["cooldown"])
+	var dg_cd := Data.T("dugu_true_cd")          # 真形态用 dugu_true_cd（普通形态的 cooldown 已在 T043 九变前期加强里单独下调）
 	_check(is_equal_approx(dg.true_cd(), dg_cd * 1.3), "真形态：无缩减时出手间隔 = %.2f ×1.3（%.3f）" % [dg_cd, dg.true_cd()])
 	wd.stats["cd_reduce"] = 5.0
 	dg.mods["cooldown"] = 0.9
