@@ -2449,12 +2449,14 @@ func _plan6_test() -> void:
 	var e1 := wk._spawn_enemy("bandit", wk.player_pos + Vector2(500, 0))
 	e1.hp = 1.0
 	var h0 := wk.hp
+	wk.heal_budget = 1.0e9
 	wk.damage_enemy(e1, 999.0, Vector2.ZERO, false)
 	var gain1 := wk.hp - h0
 	wk.tb_t = 5.0
 	var e2 := wk._spawn_enemy("bandit", wk.player_pos + Vector2(500, 50))
 	e2.hp = 1.0
 	h0 = wk.hp
+	wk.heal_budget = 1.0e9                 # 这里只测「翻倍」，不测每秒回复总闸（总闸另有测试）
 	wk.damage_enemy(e2, 999.0, Vector2.ZERO, false)
 	var gain2 := wk.hp - h0
 	_check(kh <= 0.0 or absf(gain2 - gain1 * 2.0) < 0.001, "击杀回血翻倍（%.3f → %.3f）" % [gain1, gain2])
@@ -3699,7 +3701,11 @@ func _synergy_test() -> void:
 	wa.skills.clear()
 	wa.xinfa = {"wuxiang": 1, "hanshuang": 1}
 	wa.recalc()
-	_check(absf(wa.st_raw("neili_regen") - base_regen * 1.15) < 1e-6 and wa.st("neili_regen") > float(Data.player_base["neili_regen"]) and wa.st("ping_widen") >= 0.09 and wa.st("armor") > float(Data.player_base["armor"]) and wa.synergies[0]["name"] == "调和体", "调和体：回气 +15%、平境大幅拓宽、防御提升")
+	_check(absf(wa.st_raw("neili_regen") - base_regen * 1.15) < 1e-6, "调和体：回气原始值 +15%%（%.4f / %.4f）" % [wa.st_raw("neili_regen"), base_regen * 1.15])
+	_check(wa.st("neili_regen") > float(Data.player_base["neili_regen"]), "调和体：曲线后回气仍高于基础（%.4f）" % wa.st("neili_regen"))
+	_check(wa.st("ping_widen") >= 0.09, "调和体：平境大幅拓宽（%.4f）" % wa.st("ping_widen"))
+	_check(wa.st("armor") > float(Data.player_base["armor"]), "调和体：防御提升（%.2f / 基础 %.2f）" % [wa.st("armor"), float(Data.player_base["armor"])])
+	_check(wa.synergies[0]["name"] == "调和体", "调和体：组合名")
 	var xu0 := Data.T("xu_below")
 	wa.neili = wa.st("max_neili") * (xu0 - 0.03)
 	_check(wa.realm() == GameWorld.Realm.PING, "平境更宽：略低于虚境线时仍算平")
