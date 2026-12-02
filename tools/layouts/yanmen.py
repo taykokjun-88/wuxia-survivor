@@ -81,10 +81,8 @@ for x in (-400, 0, 400):
 for sx in (-1, 1):
     L.prop("ym_snow_cliff", sx * 1850, -560)
     L.prop("ym_snow_cliff_b", sx * 1880, 620)
-    L.prop("ym_snow_pine", sx * 1760, -320, block=False)
     L.prop("ym_snow_pine", sx * 1780, 920, block=False)
     L.prop("ym_snow_pine", sx * 1980, -1020, block=False)
-    L.prop("ym_snowdrift", sx * 1350, 320, block=False)
     L.prop("ym_snowdrift", sx * 1450, -420, block=False)
     L.prop("ym_snowdrift", sx * 520, -1750, block=False)
 L.along_edge("ym_snow_pine", 120, 480, block=False)
