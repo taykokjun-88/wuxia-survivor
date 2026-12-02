@@ -149,7 +149,7 @@ static func stats_for(alloc: Dictionary) -> Dictionary:
 		"dodge_chance": 0.0015 * ag,
 		"max_hp": 1.5 * vi,
 		"armor": 0.08 * vi,
-		"hp_regen": 0.02 * vi,
+		"hp_regen": 0.01 * vi,
 		"max_neili": 0.7 * ne,
 		"neili_regen": 0.09 * ne,
 		"crit_chance": 0.0015 * lu,
@@ -166,7 +166,7 @@ static func effect_text(attr_id: String, points: int) -> String:
 		match attr_id:
 			"pow": return str(a["desc"]) % (0.5 * e)
 			"agi": return str(a["desc"]) % [0.3 * e, 0.15 * e, 0.15 * e]
-			"vit": return str(a["desc"]) % [1.5 * e, 0.08 * e, 0.02 * e]
+			"vit": return str(a["desc"]) % [1.5 * e, 0.08 * e, 0.01 * e]
 			"int": return str(a["desc"]) % [0.7 * e, 0.09 * e]
 			"luk": return str(a["desc"]) % [0.15 * e, 0.8 * e]
 	return ""

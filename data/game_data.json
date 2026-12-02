@@ -3,7 +3,7 @@
     "max_hp": 125,
     "max_neili": 100,
     "neili_regen": 10.0,
-    "hp_regen": 0.4,
+    "hp_regen": 0.2,
     "move_speed": 140,
     "speed_pct": 0,
     "pickup_range": 90,
@@ -93,19 +93,19 @@
     "break_t": 8.0,
     "break_dmg": 2.0,
     "guard_regen_t": 60.0,
-    "pill_small": 0.12,
-    "pill_large": 0.35,
-    "elite_large_pill_chance": 0.3,
+    "pill_small": 0.08,
+    "pill_large": 0.22,
+    "elite_large_pill_chance": 0.2,
     "burst_damage": 100.0,
     "burst_min_frac": 0.1,
     "burst_radius_min": 170.0,
     "burst_radius_max": 360.0,
-    "burst_yin_heal": 0.5,
+    "burst_yin_heal": 0.25,
     "burst_yin_cd": 0.3,
     "burst_yin_time": 8.0,
     "yang_regen_mult": 1.5,
-    "yang_shield_frac": 0.5,
-    "yang_shield_rate": 0.15,
+    "yang_shield_frac": 0.25,
+    "yang_shield_rate": 0.05,
     "yang_reflect": 0.3,
     "absorb_chance": 0.01,
     "absorb_vacuum_time": 3.0,
@@ -245,7 +245,7 @@
     "prop_min_dist": 260,
     "prop_max_dist": 640,
     "prop_gem_value": 2,
-    "prop_jar_pill": 0.6,
+    "prop_jar_pill": 0.35,
     "prop_fire_radius": 120,
     "prop_fire_damage": 45,
     "wave_first": 120,
@@ -263,7 +263,7 @@
     "blade_break_shield": 3.0,
     "blade_guard_mult": 1.5,
     "blade_break_stacks": 3,
-    "blade_break_heal": 0.06,
+    "blade_break_heal": 0.04,
     "bleed_dur": 4.0,
     "bleed_max": 5,
     "bleed_pct": 0.13,
@@ -274,7 +274,7 @@
     "true_blade_hp_pct": 0.2,
     "true_blade_dur": 10.0,
     "true_blade_cd": 30.0,
-    "true_blade_heal_mult": 2.0,
+    "true_blade_heal_mult": 1.5,
     "true_blade_invuln": 0.5,
     "fist_qi_cast": 3.0,
     "fist_qi_crit": 5.0,
@@ -358,7 +358,12 @@
       "ambush_max_dist": 300,
       "stele_rollback": 1.0,
       "stele_rollback_gap": 0.0
-    }
+    },
+    "heal_cap_pct": 0.03,
+    "heal_cap_true_blade_pct": 0.05,
+    "shield_regen_delay": 3.0,
+    "skill_heal_hit_cap": 0.25,
+    "dodge_abs_cap": 0.75
   },
   "skills": {
     "yue_palm": {
@@ -870,7 +875,7 @@
       "cooldown": 3.0,
       "radius": 95,
       "knock": 150,
-      "heal_hit": 1.5,
+      "heal_hit": 0.5,
       "enhance": {
         "name": "双剑合璧",
         "desc": "回身后再追加一圈更大的剑光",
@@ -1692,7 +1697,7 @@
       "per_level": {
         "max_neili": 7,
         "neili_regen": 0.85,
-        "full_hp_regen": 0.5,
+        "full_hp_regen": 0.2,
         "ying_shift": -0.02
       },
       "yy": "yang",
@@ -1996,8 +2001,8 @@
         "控制": 0.1
       },
       "per_level": {
-        "hp_regen": 0.55,
-        "pickup_heal": 0.45,
+        "hp_regen": 0.25,
+        "pickup_heal": 0.15,
         "max_hp": 8
       },
       "yy": "yin",
@@ -2033,7 +2038,7 @@
       },
       "passive": "气血回复提升，拾取经验时回血",
       "tag_fx": {
-        "heal": 0.001,
+        "heal": 0.0005,
         "duration": 0.08
       }
     },
@@ -2046,8 +2051,8 @@
         "近战": 0.1
       },
       "per_level": {
-        "shield_max": 10,
-        "shield_regen": 1.2,
+        "shield_max": 8.0,
+        "shield_regen": 0.7,
         "skill_range": 0.03
       },
       "yy": "yang",
@@ -3358,8 +3363,8 @@
       "town_hero_dir": "res://assets/town/hero_blade",
       "passive": {
         "max_hp": 25,
-        "hp_regen": 0.45,
-        "kill_hp": 0.35,
+        "hp_regen": 0.2,
+        "kill_hp": 0.2,
         "damage_pct": 0.13,
         "armor_pierce": 0.12
       },
@@ -5449,7 +5454,7 @@
       "stats": {
         "ping_widen": 0.1,
         "armor": 1.5,
-        "hp_regen": 0.6,
+        "hp_regen": 0.3,
         "ying_dmg": 0.08
       },
       "mul": {
@@ -5571,7 +5576,7 @@
       ],
       "desc": "气血回复 +1.2/秒、命中减速 +12%、防御 +1.5",
       "stats": {
-        "hp_regen": 1.2,
+        "hp_regen": 0.6,
         "hit_slow": 0.12,
         "armor": 1.5
       },
@@ -5603,7 +5608,7 @@
       "stats": {
         "med_reduce": 0.25,
         "med_regen": 0.6,
-        "shield_regen": 3,
+        "shield_regen": 1.5,
         "armor": 1.5
       },
       "mul": {}
@@ -5632,8 +5637,8 @@
       ],
       "desc": "气血回复 +1/秒、击杀回血 +1、福缘 +12%、经验获取 +8%",
       "stats": {
-        "hp_regen": 1.0,
-        "kill_hp": 1.0,
+        "hp_regen": 0.5,
+        "kill_hp": 0.4,
         "luck": 0.12,
         "exp_pct": 0.08
       },
@@ -7196,14 +7201,14 @@
         "recipe": {
           "jinchuang": 2
         },
-        "desc": "濒死自动免死 1 次，回复 45% 气血并获得 2.0 秒无敌",
-        "desc_ex": "【极品】濒死自动免死 1 次，回复 65% 气血并获得 2.5 秒无敌",
+        "desc": "濒死自动免死 1 次，回复 35% 气血并获得 2.0 秒无敌",
+        "desc_ex": "【极品】濒死自动免死 1 次，回复 50% 气血并获得 2.5 秒无敌",
         "fx": {
-          "revive_hp": 0.45,
+          "revive_hp": 0.35,
           "revive_invuln": 2.0
         },
         "fx_ex": {
-          "revive_hp": 0.65,
+          "revive_hp": 0.5,
           "revive_invuln": 2.5
         }
       },
@@ -7285,7 +7290,7 @@
       }
     },
     "gourd": {
-      "cd": 12.0,
+      "cd": 15.0,
       "levels": [
         {
           "lv": 1,
@@ -7322,7 +7327,7 @@
           "color": "#6fe090",
           "silver": 0,
           "recipe": {},
-          "desc": "立即回复 30% 气血，并在 3 秒内再缓回 10% 气血"
+          "desc": "立即回复 20% 气血，并在 3 秒内再缓回 8% 气血"
         },
         "qiongjiang": {
           "name": "聚气琼浆",
@@ -7340,7 +7345,7 @@
           "recipe": {
             "hugu": 3
           },
-          "desc": "获得 35% 最大气血护盾，持续 6 秒，期间减伤 25%"
+          "desc": "获得 20% 最大气血护盾，持续 6 秒，期间减伤 20%"
         },
         "liejiu": {
           "name": "烈火狂暴酒",
@@ -7400,5 +7405,50 @@
         }
       }
     }
+  },
+  "stat_caps": {
+    "damage_pct": 3.0,
+    "ying_dmg": 0.8,
+    "emp_power": 0.6,
+    "crit_chance": 0.7,
+    "crit_mult": 2.0,
+    "armor_pierce": 0.6,
+    "bleed_pow": 1.2,
+    "lowhp_dmg": 0.06,
+    "tip_dmg": 0.8,
+    "cd_reduce": 0.45,
+    "speed_pct": 0.65,
+    "qg_cd_reduce": 0.5,
+    "skill_range": 0.6,
+    "sweep_r": 0.5,
+    "skill_debuff": 0.5,
+    "hit_slow": 0.5,
+    "armor": 25.0,
+    "block_chance": 0.6,
+    "dodge_chance": 0.5,
+    "med_reduce": 0.4,
+    "shield_max": 120.0,
+    "thorns": 200.0,
+    "hp_regen": 3.0,
+    "full_hp_regen": 2.0,
+    "kill_hp": 1.0,
+    "pickup_heal": 0.8,
+    "shield_regen": 6.0,
+    "block_heal": 2.0,
+    "neili_regen": 22.0,
+    "kill_neili": 10.0,
+    "crit_neili": 4.0,
+    "med_regen": 2.5,
+    "empower_cut": 0.5,
+    "ying_shift": -0.15,
+    "ping_widen": 0.15,
+    "qi_gain": 1.0,
+    "soul_gain": 1.0,
+    "qs_gain": 1.0,
+    "gs_gain": 1.0,
+    "exp_pct": 0.8,
+    "luck": 1.2,
+    "pickup_range": 160.0,
+    "burn": 80.0
   }
 }

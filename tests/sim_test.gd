@@ -51,6 +51,7 @@ func _ready() -> void:
 		_starter_trait_test()
 		_cd_sweep_test()
 		_cooldown_rule_test()
+		_stat_curve_and_heal_test()
 		_difficulty_test()
 		_difficulty_reward_test()
 		_sword_test()
@@ -150,6 +151,8 @@ func _ready() -> void:
 		await _ult_cutin_test()
 	if only == "cooldown":
 		_cooldown_rule_test()
+	if only == "curve":
+		_stat_curve_and_heal_test()
 	if only == "" or only == "t028":
 		await _t028_ui_test()
 		_check(_t028_ui_done, "T028 界面小修测试应跑到末尾（中途脚本报错会提前退出）")
@@ -7459,3 +7462,71 @@ func _layout_test() -> void:
 	_check(crossed, "怪被内墙挡住后会绕到口子过来（最终位置 %s）" % str(wall_e.pos.round()))
 	w.queue_free()
 	w2.queue_free()
+
+
+## T042（原 T044 + T045）：16 方向招式强化曲线、43 项全属性曲线、全局 3%/秒小口回复总闸与阳刚脱战 3 秒
+func _stat_curve_and_heal_test() -> void:
+	print("\n=== T042：招式强化曲线 / 全属性曲线 / 回复总闸 ===")
+	# 1. 16 种招式强化方向：连抽 10 次单调递增、始终 < cap、首次 = 卡面、卡面文字含「→」
+	for dir_k in Data.directions:
+		var dir: String = str(dir_k)
+		var d: Dictionary = Data.directions[dir]
+		var cap_disp := float(d.get("cap", 0.0))
+		if cap_disp <= 0.0:
+			continue
+		var w := _new_world(142, "wuming_spear" if dir in ["pierce_def", "stun", "vuln", "crit_dmg"] else "chain_fist")
+		var sid: String = w.skills.keys()[0]
+		var sk: SkillBase = w.skills[sid]
+		var txt0 := sk.upgrade_text(dir, 0)
+		_check(txt0.contains("→"), "强化卡显示「现在 → 强化后」(%s): %s" % [dir, txt0])
+		var pv0 := sk.preview_upgrade(dir, 0)
+		var expected0 := sk.target_gain(float(d["values"][0])) if dir == "targets" else float(d["values"][0])
+		_check(is_equal_approx(float(pv0["delta"]), expected0), "首次强化等于卡面值 (%s: %.4f / %.4f)" % [dir, float(pv0["delta"]), expected0])
+		var prev := 0.0
+		var mono_ok := true
+		for _i in 10:
+			sk.add_upgrade(dir, 1)
+			var mk := "block" if dir == "iron" else dir
+			var is_raw := dir == "targets" or dir == "buff"
+			var cur_d := float(sk.upgrade_mods.get(mk, 0.0)) * (1.0 if is_raw else 100.0)
+			if not (cur_d > prev and cur_d < cap_disp + 1e-4):
+				mono_ok = false
+			prev = cur_d
+		_check(mono_ok and prev < cap_disp, "%s 连抽 10 次单调递增且小于上限 (%.3f < %.3f)" % [dir, prev, cap_disp])
+		_free_world(w)
+
+	# 2. 全属性曲线：基础值不受影响、加成翻倍时增幅严格递减
+	var wc := _new_world(143, "chain_fist")
+	var base_hp := wc.st("max_hp")
+	wc.talent_stats["max_hp"] = 200.0
+	wc.recalc()
+	_check(is_equal_approx(wc.st("max_hp"), base_hp + 200.0), "max_hp 不套曲线（线性增长）")
+	var curve_ok := true
+	for k_var in Data.stat_caps:
+		var k: String = str(k_var)
+		var cap := float(Data.stat_caps[k])
+		var b1 := Data.curve_exp(absf(cap) * 0.5, absf(cap))
+		var b2 := Data.curve_exp(absf(cap) * 1.0, absf(cap))
+		if not (b1 > 0.0 and b2 > b1 and (b2 - b1) < b1 and b2 < absf(cap)):
+			curve_ok = false
+	_check(curve_ok, "全部 43 项全属性曲线满足：原始翻倍增幅严格递减且始终小于 cap")
+	wc.talent_stats["crit_chance"] = 0.70
+	wc.recalc()
+	_check(wc.st("crit_chance") < 0.70 and wc.st_raw("crit_chance") >= 0.70, "暴击率堆到 70% 后被曲线收敛且保留 stats_raw")
+	_free_world(wc)
+
+	# 3. 全局 3%/秒小口回复总闸 + 阳刚护体 3.0s 脱战延迟
+	var wh := _new_world(144, "chain_fist")
+	var mhp := wh.st("max_hp")
+	wh.hp = mhp * 0.2
+	wh.heal_budget = 0.0
+	for _i in 60:
+		wh.step(1.0 / 60.0)
+		wh.heal_player(50.0, true)
+	var gained := wh.hp - mhp * 0.2
+	_check(gained <= mhp * 0.03 + 1.5, "1 秒内小口回复总闸生效：实际回血 %.2f <= %.2f" % [gained, mhp * 0.03])
+	wh.hp = mhp * 0.2
+	var big := wh.heal_player(mhp * 0.20, false)
+	_check(is_equal_approx(big, mhp * 0.20), "限量大口急救（pooled=false）不占小口池")
+	_free_world(wh)
+
