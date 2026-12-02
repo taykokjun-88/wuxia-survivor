@@ -809,30 +809,36 @@ func setup_alchemy(pill_key: String, lv: int, brew: String) -> void:
 
 func recalc() -> void:
 	stats = Data.player_base.duplicate()
+	# 1. 基础值层（不套曲线）：角色基础 + 等级成长 + 流派天生被动（含杨家将枪/棍路天生被动）
+	for k in Data.level_growth:
+		stats[k] = st(k) + float(Data.level_growth[k]) * (level - 1)
+	var sp: Dictionary = Data.schools.get(school_id, {}).get("passive", {})       # 流派特色（剑侠：身法 / 武者：内力 / 刀客：气血）
+	for k in sp:
+		stats[k] = st(k) + float(sp[k])
+	if school_id == "spear":
+		if has_route("spear"):
+			stats["speed_pct"] = st("speed_pct") + 0.08
+		if has_route("staff"):
+			stats["crit_chance"] = st("crit_chance") + 0.10
+			stats["crit_mult"] = st("crit_mult") + 0.16
+			stats["block_chance"] = st("block_chance") + 0.06
+	var base_stats := stats.duplicate()
+
+	# 2. 叠加加成层（进指数递减曲线）：心法 / 轻功 / 天赋与装备与属性点 / 杨家将极意与铁壁 / 阴阳合璧 / 丹药 / 药葫芦
 	for id in xinfa:
 		var def: Dictionary = Data.xinfa[id]
 		var per: Dictionary = def["per_level"]
 		var pw := xinfa_power(id)
 		for k in per:
 			stats[k] = st(k) + float(per[k]) * pw
-	# 角色等级成长：每升 1 级，基础伤害 / 气血 / 防御小幅提升（见 data 的 level_growth）
-	for k in Data.level_growth:
-		stats[k] = st(k) + float(Data.level_growth[k]) * (level - 1)
 	var qs: Dictionary = qg.get("stats", {})
 	for k in qs:
 		stats[k] = st(k) + float(qs[k])
 	for k in talent_stats:
 		stats[k] = st(k) + float(talent_stats[k])
-	var sp: Dictionary = Data.schools.get(school_id, {}).get("passive", {})       # 流派特色（剑侠：身法 / 武者：内力 / 刀客：气血）
-	for k in sp:
-		stats[k] = st(k) + float(sp[k])
-	if school_id == "spear":                      # 杨家将：枪路 / 棍路被动 + 招式「铁壁」方向的格挡
-		if has_route("spear"):
-			stats["speed_pct"] = st("speed_pct") + 0.08
-		if has_route("staff"):
-			stats["crit_chance"] = st("crit_chance") + 0.10
-			stats["crit_mult"] = st("crit_mult") + 0.16
-			stats["block_chance"] = st("block_chance") + 0.06 + (0.10 if st("ji_spear") > 0.0 else 0.0)
+	if school_id == "spear":
+		if has_route("staff") and st("ji_spear") > 0.0:
+			stats["block_chance"] = st("block_chance") + 0.10
 		for sid in skills:
 			stats["block_chance"] = st("block_chance") + float((skills[sid] as SkillBase).mods["block"])
 	_apply_synergies()
@@ -858,7 +864,7 @@ func recalc() -> void:
 		for tg in b:
 			tag_bonus[tg] = float(tag_bonus.get(tg, 0.0)) + float(b[tg]) * scale
 	stats_raw = stats.duplicate()
-	_apply_stat_curves()
+	_apply_stat_curves(base_stats)
 	_apply_xinfa_links()
 	hp = minf(hp, st("max_hp"))
 	neili = minf(neili, st("max_neili"))
@@ -869,24 +875,20 @@ func st_raw(k: String) -> float:
 	return float(stats_raw.get(k, stats.get(k, 0.0)))
 
 
-## 全属性指数递减曲线：对 Data.stat_caps 中的 43 项加成键统一收敛；基础值与机制开关不套曲线
-func _apply_stat_curves() -> void:
-	var base_keys := {"crit_mult": true, "neili_regen": true, "armor": true, "pickup_range": true, "hp_regen": true}
+## 全属性指数递减曲线：基础值（player_base + 等级成长 + 流派天生被动）不套曲线，只对叠加加成部分套曲线
+func _apply_stat_curves(base_stats: Dictionary) -> void:
 	for k in Data.stat_caps:
 		if not stats.has(k):
 			continue
 		var cap := float(Data.stat_caps[k])
 		var raw := float(stats[k])
+		var base_v := float(base_stats.get(k, 0.0))
+		var bonus := raw - base_v
 		if k == "ying_shift":
-			if raw < 0.0:
-				stats[k] = -Data.curve_exp(absf(raw), absf(cap))
-		elif base_keys.has(k):
-			var base_v := float(Data.player_base.get(k, 0.0))
-			var bonus := raw - base_v
-			if bonus > 0.0:
-				stats[k] = base_v + Data.curve_exp(bonus, cap)
-		elif raw > 0.0:
-			stats[k] = Data.curve_exp(raw, cap)
+			if bonus < 0.0:
+				stats[k] = base_v - Data.curve_exp(absf(bonus), absf(cap))
+		elif bonus > 0.0:
+			stats[k] = base_v + Data.curve_exp(bonus, cap)
 
 
 ## 统一回血入口：pooled=true 走全局每秒小口回复总闸（3%/s，真·霸刀期间 5%/s）；pooled=false 为限量大口急救
