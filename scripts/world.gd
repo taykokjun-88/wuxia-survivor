@@ -815,6 +815,8 @@ func recalc() -> void:
 	var sp: Dictionary = Data.schools.get(school_id, {}).get("passive", {})       # 流派特色（剑侠：身法 / 武者：内力 / 刀客：气血）
 	for k in sp:
 		stats[k] = st(k) + float(sp[k])
+	if starter_id == "dugu":                      # 九变前期加强（方案 A）：温和抬血，保留晚熟定位
+		stats["max_hp"] = st("max_hp") + Data.T("dugu_early_hp_bonus")
 	if school_id == "spear":                      # 杨家将：枪路 / 棍路被动 + 招式「铁壁」方向的格挡
 		if has_route("spear"):
 			stats["speed_pct"] = st("speed_pct") + 0.08
@@ -1102,9 +1104,9 @@ func cd_mult() -> float:
 	# 剑侠：移速越高攻速越快（speed_cd × 移速加成）
 	var sc := st("speed_cd") * maxf(0.0, st("speed_pct"))
 	var jc := 0.0
-	if st("ji_sword") > 0.0:                      # 极·千锋聚啸剑：冷却 −20%，冲刺 / 闪现后 3 秒再 −40%
-		jc = 0.2 + (0.4 if time < ji_haste_until else 0.0)
-	return maxf(0.3 if jc > 0.0 else 0.4, 1.0 - st("cd_reduce") - sc - jc - bagua_cd - (0.20 if sword_ult_t > 0.0 else 0.0) - (0.20 if qiyu_buff_t > 0.0 else 0.0) - (Data.T("burst_yin_cd") if atk_buff_t > 0.0 else 0.0))
+	if st("ji_sword") > 0.0:                      # 极·千锋聚啸剑：冷却 −12%，冲刺 / 闪现后 3 秒再 −20%
+		jc = 0.12 + (0.20 if time < ji_haste_until else 0.0)
+	return maxf(0.35 if jc > 0.0 else 0.4, 1.0 - st("cd_reduce") - sc - jc - bagua_cd - (0.20 if sword_ult_t > 0.0 else 0.0) - (0.20 if qiyu_buff_t > 0.0 else 0.0) - (Data.T("burst_yin_cd") if atk_buff_t > 0.0 else 0.0))
 
 
 ## 内力充盈（≥50%）时全部伤害 +25%
@@ -1680,7 +1682,7 @@ func _update_player(dt: float) -> void:
 		if dash_t <= 0.0:
 			_end_dash()
 	else:
-		var spd_pct := st("speed_pct") + bagua_spd + kill_streak_speed_bonus() + 0.03 * float(tr_stacks) + (float(qg.get("buff_speed", 0.0)) if buff_t > 0.0 else 0.0) + (tal_spd_v if tal_spd_t > 0.0 else 0.0) + (0.3 if (fist_ult_t > 0.0 and st("t_jinshen") > 0.0) else 0.0) + (0.25 if st("ji_sword") > 0.0 and time < ji_haste_until else 0.0) + (0.3 if u_speed_t > 0.0 else 0.0)
+		var spd_pct := st("speed_pct") + bagua_spd + kill_streak_speed_bonus() + 0.03 * float(tr_stacks) + (float(qg.get("buff_speed", 0.0)) if buff_t > 0.0 else 0.0) + (tal_spd_v if tal_spd_t > 0.0 else 0.0) + (0.3 if (fist_ult_t > 0.0 and st("t_jinshen") > 0.0) else 0.0) + (0.15 if st("ji_sword") > 0.0 and time < ji_haste_until else 0.0) + (0.3 if u_speed_t > 0.0 else 0.0)
 		player_pos += move * st("move_speed") * (1.0 + spd_pct) * (0.55 if player_slow_t > 0.0 else 1.0) * (1.0 - bagua_slow) * dt
 	if map_art != null and map_art.has_blockers:        # 残墙 / 石柱挡人（含冲刺、击退）
 		player_pos = map_art.push_out(player_pos, PLAYER_RADIUS)
@@ -2426,7 +2428,7 @@ func _update_enemies(dt: float) -> void:
 			else:
 				vel = dir * spd
 			vel += _separation(e) * 90.0
-		if walking:
+		if walking and not e.is_boss:             # 连斩狂暴方案 B：Boss 不吃狂暴移速，只吃狂暴伤害与易伤
 			vel *= frenzy_spd
 		if staggered:                               # 受击硬直：这一瞬间站住不动（击退照常）
 			vel = Vector2.ZERO
@@ -2778,6 +2780,10 @@ func hit_enemy(e: Enemy, base: float, tags: Array, knock_vec: Vector2, sid: Stri
 	for tg in tags:
 		m += float(tag_bonus.get(tg, 0.0))
 	m *= dmg_mult() * (1.0 + st("damage_pct")) * Data.T("player_dmg_mult") * bagua_dmg
+	if st("ji_blade") > 0.0:
+		m *= 1.32                               # 极·霸刀：全伤 +32%（与刀魂/真霸刀合计约 +35% 边际 DPS）
+	elif st("ji_fist") > 0.0:
+		m *= 1.14                               # 极·天人合一：全伤 +14%（与蓄劲/无敌合计约 +35% 边际 DPS）
 	if tr_on:
 		if tr_stacks > 0:
 			m *= 1.0 + 0.06 * float(tr_stacks)

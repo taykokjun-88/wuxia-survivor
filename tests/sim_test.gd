@@ -1629,7 +1629,8 @@ func _cooldown_rule_test() -> void:
 	for k in ["cd_reduce", "speed_cd", "ji_sword"]:
 		wd.stats[k] = 0.0
 	dg.mods["cooldown"] = 0.0
-	_check(is_equal_approx(dg.true_cd(), 0.95 * 1.3), "真形态：无缩减时出手间隔 = 0.95 ×1.3（%.3f）" % dg.true_cd())
+	var dg_cd := float(Data.skills["dugu"]["cooldown"])
+	_check(is_equal_approx(dg.true_cd(), dg_cd * 1.3), "真形态：无缩减时出手间隔 = %.2f ×1.3（%.3f）" % [dg_cd, dg.true_cd()])
 	wd.stats["cd_reduce"] = 5.0
 	dg.mods["cooldown"] = 0.9
 	_check(is_equal_approx(dg.true_cd(), 0.30), "真形态：缩减叠满停在 0.30 秒（%.3f）" % dg.true_cd())
@@ -2590,14 +2591,21 @@ func _plan6_test() -> void:
 	var wjs := _new_world(80, "kuang_feng")
 	var cd0j := wjs.cd_mult()
 	wjs.stats["ji_sword"] = 1.0
-	_check(absf((cd0j - wjs.cd_mult()) - 0.2) < 1e-6, "极·千锋聚啸剑：冷却 −20%")
+	_check(absf((cd0j - wjs.cd_mult()) - 0.12) < 1e-6, "极·千锋聚啸剑：冷却 −12%")
 	wjs.ji_haste_until = wjs.time + 3.0
-	var cd_j20 := cd0j - 0.2
-	_check(wjs.cd_mult() < cd_j20 - 0.1 and wjs.cd_mult() >= 0.3, "冲刺后 3 秒冷却再降（%.2f → %.2f，下限 0.3）" % [cd_j20, wjs.cd_mult()])
+	var cd_j12 := cd0j - 0.12
+	_check(wjs.cd_mult() < cd_j12 - 0.1 and wjs.cd_mult() >= 0.35, "冲刺后 3 秒冷却再降（%.2f → %.2f，下限 0.35）" % [cd_j12, wjs.cd_mult()])
 	wjs.ji_haste_until = -1.0
 	_free_world(wjs)
 	var wjb := _blade_world(81)
+	var probe_b := Enemy.new()
+	probe_b.hp = 1.0e9
+	probe_b.max_hp = 1.0e9
+	wjb.stats["crit_chance"] = 0.0
+	var db0 := wjb.hit_enemy(probe_b, 100.0, [], Vector2.ZERO, "probe")
 	wjb.stats["ji_blade"] = 1.0
+	var db1 := wjb.hit_enemy(probe_b, 100.0, [], Vector2.ZERO, "probe")
+	_check(absf(db1 / db0 - 1.32) < 1e-4, "极·霸刀：全伤 ×1.32（实际 ×%.2f）" % (db1 / db0))
 	wjb.hp = wjb.st("max_hp") * 0.1
 	wjb.step(DT)
 	_check(wjb.tb_t > 14.9, "极·霸刀：真·霸刀破岳 15 秒（%.1f）" % wjb.tb_t)
@@ -2609,6 +2617,30 @@ func _plan6_test() -> void:
 	wjb.add_soul(10.0)
 	_check(is_equal_approx(wjb.soul, 15.0), "刀魂增长 +50%")
 	_free_world(wjb)
+	# T043 老板拍板：九变前期 +30 HP 与 Boss 不吃连斩狂暴移速
+	var wdu_hp := _new_world(82, "dugu")
+	var wsw_hp := _new_world(83, "kuang_feng")
+	_check(is_equal_approx(wdu_hp.st("max_hp") - wsw_hp.st("max_hp"), Data.T("dugu_early_hp_bonus")), "九变方案 A：起手气血 +30（%.0f vs %.0f）" % [wdu_hp.st("max_hp"), wsw_hp.st("max_hp")])
+	_free_world(wdu_hp)
+	_free_world(wsw_hp)
+	var wfb := _new_world(84, "kuang_feng")
+	wfb.skills.clear()
+	wfb.enemies.clear()
+	var b0 := wfb._spawn_enemy("boss", wfb.player_pos + Vector2(300, 0))
+	b0.is_boss = true
+	b0.skill_gap = 99.0
+	var x_calm0 := b0.pos.x
+	wfb.step(DT)
+	var move_calm := absf(b0.pos.x - x_calm0)
+	b0.pos = wfb.player_pos + Vector2(300, 0)
+	wfb.kill_streak = 2000
+	wfb.kill_streak_tier = 6
+	wfb.kill_streak_t = 10.0
+	var x_fr0 := b0.pos.x
+	wfb.step(DT)
+	var move_fr := absf(b0.pos.x - x_fr0)
+	_check(absf(move_fr - move_calm) < 0.5 and b0.frenzy_atk > 1.4, "连斩狂暴方案 B：Boss 不吃狂暴移速（%.2f vs %.2f），照吃狂暴伤害（×%.2f）" % [move_fr, move_calm, b0.frenzy_atk])
+	_free_world(wfb)
 	# ---- 无迹九变剑 9 / 18 / 27 ----
 	var wd := _new_world(76, "dugu")
 	wd.time = 120.0
