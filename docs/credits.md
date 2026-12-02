@@ -10,7 +10,7 @@
 | 登录界面 | `login.ogg` | Imperial China Cinematic | Shane Ivers (https://www.silvermansound.com) |
 | 小镇 | `town.ogg` | Guzheng City | Kevin MacLeod (https://incompetech.com) |
 | 黑风寨 | `black_wind.ogg` | Asian Drums | Kevin MacLeod |
-| 赤焰巅 | `guangming.ogg` | Wuxia3 | PeriTune (https://peritune.com) —— 见下方「待落实」 |
+| 赤焰巅 | `guangming.ogg` | Wuxia3 | PeriTune (https://peritune.com/blog/2021/05/22/wuxia3/) · CC BY 4.0（2026-12-02 核查，与 Wuxia / Wuxia2 同源同条款） |
 | 海棠屿 | `taohua.ogg` | Eastern Thought | Kevin MacLeod |
 | 少林古刹（十八金银铜阵） | `tongren.ogg` | Wuxia2 | PeriTune |
 | 北疆雁门关 | `yanmen.ogg` | Wuxia | PeriTune |
@@ -18,7 +18,7 @@
 | 小 Boss | `boss.ogg` | Boss Fight | Alexander Nakarada (https://creatorchords.com) |
 | 大 Boss | `final_boss.ogg` | The Great Battle | Alexander Nakarada |
 
-**待落实（赤焰巅曲）**：老板 2026-11-30 告知已换曲，但仓库里的 `guangming.ogg` 自 11-22 接入后没有改动过。11-22 的查证记录写「署名任意；若将来收费发售需对音频加密打包」，而现在的导出预设没有开启加密。换曲后更新本表、`data/credits.json` 和审计脚本。
+**核查记录（2026-12-02，老板拍板方案 A）**：三首 PeriTune 曲目（`yanmen.ogg`《Wuxia》2018-06-24、`tongren.ogg`《Wuxia2》2018-10-13、`guangming.ogg`《Wuxia3》2021-05-22）均发布于 2026-03 之前，据 PeriTune 官网条款页（https://peritune.com/about/）及 2026-03-01 公告（https://peritune.com/blog/2026/03/01/terms-update/），三曲同源同条款，继续适用 CC BY 4.0，商用安全，署名即可。
 
 ## 音效（assets/sfx，共 123 个）
 | 数量 | 来源 | 许可 |
