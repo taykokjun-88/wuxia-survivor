@@ -2222,7 +2222,7 @@ func _enhance_rework_test() -> void:
 	_check(ny == 5, "5 个阳性 + 5 个阴性心法（阳 %d）" % ny)
 	# 初始恢复：内力回复 −30%，气血每 5 秒 1 点
 	_check(absf(float(Data.player_base["neili_regen"]) - 10.0) < 1e-6, "初始内力回复 10.0（A3 白板回补）")
-	_check(absf(float(Data.player_base["hp_regen"]) - 0.4) < 1e-6, "初始气血回复 0.4 / 秒（A3 白板回补）")
+	_check(absf(float(Data.player_base["hp_regen"]) - 0.2) < 1e-6, "初始气血回复 0.2 / 秒（T042 回血削弱）")
 	# 流派特色：剑侠 = 速度 / 攻速；武者 = 内力（盈境加成高、催动贵）；刀客 = 气血；无迹九变剑催动消耗减半
 	var wsw := _new_world(88, "kuang_feng")
 	var wfi := _new_world(89, "chain_fist")
@@ -2404,7 +2404,7 @@ func _plan6_test() -> void:
 	wb.hp = wb.st("max_hp") * 0.19
 	wb.step(DT)
 	_check(wb.tb_t > 9.9 and wb.tb_t <= 10.0, "气血 ≤ 20%% 当帧触发，持续 10 秒（%.2f）" % wb.tb_t)
-	_check(is_equal_approx(wb.heal_mult(), 2.0), "期间回复翻倍")
+	_check(is_equal_approx(wb.heal_mult(), Data.T("true_blade_heal_mult")), "期间回复放大（×%.2f）" % wb.heal_mult())
 	# 不耗血、刀魂照涨
 	var xd: SkillBase = wb.skills["xuedao"]
 	var hp1 := wb.hp
@@ -2936,7 +2936,9 @@ func _level_growth_test() -> void:
 	var w := _new_world(61)
 	var hp0 := w.st("max_hp")
 	var arm0 := w.st("armor")
-	var dmg0 := w.st("damage_pct")                # 含流派被动（武者 +8%）
+	var arm0_raw := w.st_raw("armor")
+	var dmg0 := w.st("damage_pct")                # 含流派被动（武者 +8%，已过曲线）
+	var dmg0_raw := w.st_raw("damage_pct")
 	var e := Enemy.new()
 	e.hp = 1.0e9
 	e.max_hp = 1.0e9
@@ -2948,11 +2950,11 @@ func _level_growth_test() -> void:
 	var g: Dictionary = Data.level_growth
 	var steps := w.level - 1
 	_check(is_equal_approx(w.st("max_hp"), hp0 + float(g["max_hp"]) * steps), "气血上限应随等级线性成长")
-	_check(is_equal_approx(w.st("armor"), arm0 + float(g["armor"]) * steps), "防御应随等级线性成长")
-	_check(is_equal_approx(w.st("damage_pct"), dmg0 + float(g["damage_pct"]) * steps), "基础伤害加成应随等级成长")
+	_check(is_equal_approx(w.st_raw("armor"), arm0_raw + float(g["armor"]) * steps) and w.st("armor") > arm0, "防御原始值随等级线性成长并经曲线生效")
+	_check(is_equal_approx(w.st_raw("damage_pct"), dmg0_raw + float(g["damage_pct"]) * steps) and w.st("damage_pct") > dmg0, "基础伤害加成随等级成长并经曲线生效")
 	_check(w.hp > hp_before, "升级时应同步补上新增的气血上限")
 	var d2 := w.hit_enemy(e, 100.0, [], Vector2.ZERO, "probe")
-	_check(is_equal_approx(d2 / d1, (1.0 + dmg0 + float(g["damage_pct"]) * steps) / (1.0 + dmg0)), "同一次攻击的伤害应按基础伤害加成放大，实际 ×%.3f" % (d2 / d1))
+	_check(is_equal_approx(d2 / d1, (1.0 + w.st("damage_pct")) / (1.0 + dmg0)), "同一次攻击的伤害应按基础伤害加成放大，实际 ×%.3f" % (d2 / d1))
 	# 防御：固定减伤，但至少保留 25%
 	var w2 := _new_world(62)
 	w2.god = false
@@ -3559,13 +3561,13 @@ func _burst_pill_test() -> void:
 	wy.input_ult = true
 	var hp_before := wy.hp
 	wy.step(1.0 / 60.0)
-	_check(wy.hp > hp_before + wy.st("max_hp") * 0.3, "阴性爆发额外回血（%.0f → %.0f）" % [hp_before, wy.hp])
+	_check(wy.hp >= hp_before + wy.st("max_hp") * 0.24, "阴性爆发额外回血（%.0f → %.0f）" % [hp_before, wy.hp])
 	_check(wy.cd_mult() < cd0 - 0.2 and wy.atk_buff_t > 7.0, "阴性爆发后攻速提升")
 	for i in int(9.0 / DT):
 		wy.step(DT)
 	_check(absf(wy.cd_mult() - cd0) < 1e-6, "攻速提升 8 秒后结束")
 	_free_world(wy)
-	# 阳性：回内力更快；内力满时生成护盾（≤50% 气血）；护盾在时反弹 30%
+	# 阳性：回内力更快；内力满时生成护盾（≤25% 气血）；护盾在时反弹 30%
 	var wa := _new_world(95)
 	wa.skills.clear()
 	wa.god = false
@@ -3588,7 +3590,7 @@ func _burst_pill_test() -> void:
 	for i in int(12.0 / DT):
 		wa.step(DT)
 		wa.neili = wa.st("max_neili")
-	_check(absf(wa.shield - wa.st("max_hp") * 0.5) < 1.0, "内力满：护盾涨到 50%% 气血（%.0f / %.0f）" % [wa.shield, wa.st("max_hp") * 0.5])
+	_check(absf(wa.shield - wa.st("max_hp") * 0.25) < 1.0, "内力满：护盾涨到 25%% 气血（%.0f / %.0f）" % [wa.shield, wa.st("max_hp") * 0.25])
 	wa.god = false
 	var refl := Enemy.new()
 	refl.hp = 1.0e9
@@ -3699,7 +3701,7 @@ func _synergy_test() -> void:
 	wa.skills.clear()
 	wa.xinfa = {"wuxiang": 1, "hanshuang": 1}
 	wa.recalc()
-	_check(absf(wa.st("neili_regen") - base_regen * 1.15) < 1e-6 and wa.st("ping_widen") >= 0.09 and wa.st("armor") > float(Data.player_base["armor"]) and wa.synergies[0]["name"] == "调和体", "调和体：回气 +15%、平境大幅拓宽、防御提升")
+	_check(absf(wa.st_raw("neili_regen") - base_regen * 1.15) < 1e-6 and wa.st("neili_regen") > float(Data.player_base["neili_regen"]) and wa.st("ping_widen") >= 0.09 and wa.st("armor") > float(Data.player_base["armor"]) and wa.synergies[0]["name"] == "调和体", "调和体：回气 +15%、平境大幅拓宽、防御提升")
 	var xu0 := Data.T("xu_below")
 	wa.neili = wa.st("max_neili") * (xu0 - 0.03)
 	_check(wa.realm() == GameWorld.Realm.PING, "平境更宽：略低于虚境线时仍算平")
@@ -3708,7 +3710,7 @@ func _synergy_test() -> void:
 	wb.skills.clear()
 	wb.xinfa = {"wuxiang": 1, "tiegu": 1}
 	wb.recalc()
-	_check(absf(wb.st("neili_regen") - base_regen * 0.85) < 1e-6 and absf(wb.st("emp_power") - 0.35) < 1e-9 and wb.st("damage_pct") >= 0.10 - 1e-9 and wb.st("crit_chance") >= 0.06 - 1e-9 and wb.synergies[0]["name"] == "纯阳体", "纯阳体：回气 −15%、催动威力 +35%、全伤 +10%、暴击 +6%")
+	_check(absf(wb.st_raw("neili_regen") - base_regen * 0.85) < 1e-6 and absf(wb.st_raw("emp_power") - 0.35) < 1e-9 and wb.st_raw("damage_pct") >= 0.10 - 1e-9 and wb.st_raw("crit_chance") >= 0.06 - 1e-9 and wb.st("emp_power") > 0.20 and wb.synergies[0]["name"] == "纯阳体", "纯阳体：回气 −15%、催动威力 +35%、全伤 +10%、暴击 +6%")
 	wb.input_move = Vector2.ZERO
 	for i in int(3.0 / DT):
 		wb.step(DT)
@@ -3721,14 +3723,14 @@ func _synergy_test() -> void:
 	var plain := wb.hit_enemy(probe, 100.0, ["远程"], Vector2.ZERO, "probe")
 	wb._emp_ctx = 1
 	var emp := wb.hit_enemy(probe, 100.0, ["远程"], Vector2.ZERO, "probe")
-	_check(absf(emp / plain - 1.35) < 1e-6, "纯阳体：催动版伤害 ×1.35（实际 ×%.2f）" % (emp / plain))
+	_check(absf(emp / plain - (1.0 + wb.st("emp_power"))) < 1e-4 and emp / plain > 1.20, "纯阳体：催动版伤害按曲线放大（实际 ×%.2f）" % (emp / plain))
 	_free_world(wb)
 	var wc := _new_world(73)
 	wc.skills.clear()
 	wc.xinfa = {"hanshuang": 1, "tunhai": 1}
 	wc.recalc()
 	var per_max := float(Data.xinfa["hanshuang"]["per_level"].get("max_neili", 0.0)) + float(Data.xinfa["tunhai"]["per_level"].get("max_neili", 0.0))
-	_check(absf(wc.st("max_neili") - (base_max + float(Data.schools["fist"]["passive"]["max_neili"]) + per_max) * 1.35) < 1e-6 and absf(wc.st("emp_power") + 0.10) < 1e-9 and wc.st("cd_reduce") >= 0.08 - 1e-9 and wc.st("dodge_chance") >= 0.06 - 1e-9 and wc.synergies[0]["name"] == "纯阴体", "纯阴体：内力上限 +35%、冷却 −8%、闪避 +6%、催动 −10%")
+	_check(absf(wc.st("max_neili") - (base_max + float(Data.schools["fist"]["passive"]["max_neili"]) + per_max) * 1.35) < 1e-6 and absf(wc.st("emp_power") + 0.10) < 1e-9 and wc.st_raw("cd_reduce") >= 0.08 - 1e-9 and wc.st_raw("dodge_chance") >= 0.06 - 1e-9 and wc.st("cd_reduce") > 0.06 and wc.st("dodge_chance") > 0.05 and wc.synergies[0]["name"] == "纯阴体", "纯阴体：内力上限 +35%、冷却 −8%、闪避 +6%、催动 −10%")
 	# 心法升级明细：必须列出具体属性与已有同修招式，不再显示「份强度」
 	wc.add_skill("quake_fist")
 	wc.recalc()
@@ -3754,7 +3756,7 @@ func _synergy_test() -> void:
 	wd.skills.clear()
 	wd.xinfa = {"lingxi": 1, "hanshuang": 1}
 	wd.recalc()
-	_check(wd.st("burn") == 40.0, "冰火同炉：灼烧")
+	_check(is_equal_approx(wd.st_raw("burn"), 40.0) and wd.st("burn") > 25.0, "冰火同炉：灼烧")
 	var burn_e := Enemy.new()
 	burn_e.hp = 1000.0
 	burn_e.max_hp = 1000.0
@@ -3774,7 +3776,7 @@ func _synergy_test() -> void:
 	we.skills.clear()
 	we.xinfa = {"tiegu": 1, "tunhai": 1}
 	we.recalc()
-	_check(absf(we.st("thorns") - float(Data.xinfa["tiegu"]["per_level"]["thorns"]) * 2.0) < 1e-6, "金钟罩：反震翻倍")
+	_check(absf(we.st_raw("thorns") - float(Data.xinfa["tiegu"]["per_level"]["thorns"]) * 2.0) < 1e-6 and we.st("thorns") > float(Data.xinfa["tiegu"]["per_level"]["thorns"]), "金钟罩：反震翻倍")
 	_free_world(we)
 	var wf := _new_world(76)
 	wf.skills.clear()
@@ -3786,7 +3788,7 @@ func _synergy_test() -> void:
 	pe.hp = 1.0e12
 	pe.max_hp = 1.0e12
 	wf.hit_enemy(pe, 10.0, ["远程"], Vector2.ZERO, "probe")
-	_check(absf(wf.neili - 11.5) < 1e-6, "吞吐万象：暴击回内力 +1.5（实际 %.2f）" % wf.neili)
+	_check(absf(wf.neili - (10.0 + wf.st("crit_neili"))) < 1e-6 and wf.st_raw("crit_neili") >= 1.5 - 1e-6, "吞吐万象：暴击回内力（实际 %.2f）" % wf.neili)
 	_free_world(wf)
 	# 选卡提示：已学一个心法时，候选心法的卡片会提示阴阳组合 / 合璧（心法按流派出现：武者 3 个、剑侠 4 个、刀客 3 个）
 	var wg := _new_world(77)
@@ -4266,7 +4268,7 @@ func _build_test() -> void:
 	_check(absf(float(sk.mods["damage"]) - 0.3) < 1e-9 and absf(sk.empower_cost() - c0 * (1.0 - 0.2 - w.st("empower_cut"))) < 1e-6, "技能词条：伤害 +30%、催动消耗 −20%（武者基础催动更贵）")
 	w.xinfa["tiegu"] = 1
 	w.recalc()
-	_check(absf(w.st("block_chance") - float(Data.xinfa["tiegu"]["per_level"]["block_chance"]) * 3.0) < 1e-9, "心法词条：已学的心法 +2 级（1 → 3）")
+	_check(absf(w.st_raw("block_chance") - float(Data.xinfa["tiegu"]["per_level"]["block_chance"]) * 3.0) < 1e-9 and w.st("block_chance") > 0.0, "心法词条：已学的心法 +2 级（1 → 3）")
 	w.xinfa.clear()
 	w.recalc()
 	_check(w.st("block_chance") == 0.0, "没学会的心法，词条不生效")
@@ -4313,7 +4315,7 @@ func _neili_test() -> void:
 	w.xinfa["chunyang"] = 3
 	w.xinfa_q["chunyang"] = [1, 1]           # 修习 1 份 + 两次「特别」强化各 2 份 = 5 份强度
 	w.recalc()
-	_check(absf(w.ying_at() - (Data.T("ying_at") - 0.1)) < 1e-6, "煌日真诀 5 份强度：盈境门槛降低 10%%（实际 %.2f）" % w.ying_at())
+	_check(absf(w.st_raw("ying_shift") + 0.1) < 1e-6 and w.ying_at() < Data.T("ying_at") - 0.06, "煌日真诀 5 份强度：盈境门槛降低（实际 %.2f）" % w.ying_at())
 	w.xinfa.clear()
 	w.recalc()
 	# 虚境回气更快（对比同样时间内的回复量）
@@ -4428,10 +4430,11 @@ func _meta_test() -> void:
 	w.start_run()
 	var hp0 := w.st("max_hp")
 	var sp0 := w.st("speed_pct")
+	var sp0_raw := w.st_raw("speed_pct")
 	w.talent_stats = Meta.stats_for({"vit": 30, "agi": 30})
 	w.recalc()
 	_check(absf(w.st("max_hp") - (hp0 + 45.0)) < 0.01, "根骨 30 点：气血 +45")
-	_check(absf(w.st("speed_pct") - (sp0 + 0.09)) < 1e-6, "身法 30 点：移速 +9%")
+	_check(absf(w.st_raw("speed_pct") - (sp0_raw + 0.09)) < 1e-6 and w.st("speed_pct") > sp0 + 0.05, "身法 30 点：移速 +9%")
 	w.queue_free()
 	# 福缘：高档位（大成 / 灵机一动）更常出现
 	var r := RandomNumberGenerator.new()
@@ -4899,7 +4902,7 @@ func _spear_test() -> void:
 	w2.rng_seed = 3
 	add_child(w2)
 	w2.start_run("yangjia_spear", "tashue")
-	_check(w2.school_id == "spear" and w2.st("block_chance") >= 0.2 - 1e-9, "杨家将：格挡几率初始 20%%（实际 %.2f）" % w2.st("block_chance"))
+	_check(w2.school_id == "spear" and w2.st_raw("block_chance") >= 0.2 - 1e-9 and w2.st("block_chance") >= 0.15, "杨家将：格挡几率初始 20%%（曲线后 %.2f）" % w2.st("block_chance"))
 	_check(w2.st("speed_pct") >= 0.08, "枪路被动：移速 +8%%（实际 %.2f，含轻功）" % w2.st("speed_pct"))
 	w2.talent_stats["block_chance"] = 5.0
 	w2.recalc()
@@ -4907,7 +4910,7 @@ func _spear_test() -> void:
 	w2.talent_stats.erase("block_chance")
 	w2.recalc()
 	w2.add_skill("shaolin_staff")
-	_check(w2.has_route("staff") and w2.st("crit_chance") >= 0.10, "棍路被动：暴击率 +10%%")
+	_check(w2.has_route("staff") and w2.st_raw("crit_chance") >= 0.10 - 1e-9 and w2.st("crit_chance") >= 0.08, "棍路被动：暴击率 +10%%（曲线后 %.2f）" % w2.st("crit_chance"))
 	# 无名枪法：隐藏卡、等级、固定冷却、方向限制、目标优先级
 	var w3 := GameWorld.new()
 	w3.god = true
@@ -6132,7 +6135,7 @@ func _fist_sig_test() -> void:
 	var foe := _ft_foe(w, Vector2(80, 0))
 	w.fist_qi = 90.0
 	var sk: SkillBase = w.skills["chain_fist"]
-	_check(absf(w.st("qi_gain") - 0.45) < 1e-6, "蓄劲 3 级：攒劲速度 +45%")
+	_check(absf(w.st_raw("qi_gain") - 0.45) < 1e-6 and w.st("qi_gain") > 0.30, "蓄劲 3 级：攒劲速度 +45%%（曲线后 %.2f）" % w.st("qi_gain"))
 	sk.cd = 0.0
 	foe.pos = w.player_pos + Vector2(80, 0)
 	w.step(1.0 / 60.0)
@@ -6145,7 +6148,7 @@ func _fist_sig_test() -> void:
 	_free_world(w)
 	# 气海
 	var w2 := _ft_world({"fr_g_3": 3, "fr_g_4": 1, "fr_g_8": 1}, "chain_fist", 721)
-	_check(absf(w2.ying_at() - 0.5) < 1e-6, "盈境绵长 3 级：盈境门槛 65% → 50%")
+	_check(absf(w2.st_raw("ying_shift") + 0.15) < 1e-6 and w2.ying_at() < 0.56, "盈境绵长 3 级：盈境门槛降低（实际 %.2f）" % w2.ying_at())
 	w2.neili = w2.st("max_neili")
 	for i in 240:
 		w2.step(1.0 / 60.0)
@@ -6400,7 +6403,7 @@ func _blade_tree_test() -> void:
 	w4.hp = 10.0
 	var k4: Enemy = w4._spawn_enemy("bandit", w4.player_pos + Vector2(300, 0))
 	w4._kill(k4)
-	_check(w4.hp > 10.0 + w4.st("max_hp") * 0.05, "饮血：击杀回复 6% 气血")
+	_check(w4.hp >= 10.0 + w4.st("max_hp") * 0.014, "饮血 3 级：击杀回复 1.5%% 气血（+%.2f）" % (w4.hp - 10.0))
 	_free_world(w4)
 	# 绝境
 	var w5 := _bl_world({"bl_g_1": 4, "bl_g_2": 3, "bl_g_3": 3, "bl_g_7": 2}, "hujia_blade", 905)
@@ -6408,7 +6411,7 @@ func _blade_tree_test() -> void:
 	w5._tick_true_blade(0.1)
 	_check(w5.tb_t > 0.0, "绝境 3 级：气血 ≤35% 就触发真·霸刀")
 	_check(absf(w5.tb_t - (Data.T("true_blade_dur") + 4.0)) < 0.01, "蓄势 4 级：真·霸刀 +4 秒（%.1f）" % w5.tb_t)
-	_check(absf(w5.heal_mult() - (Data.T("true_blade_heal_mult") + 0.9)) < 1e-6, "回复加深 3 级")
+	_check(absf(w5.heal_mult() - (Data.T("true_blade_heal_mult") + 0.45)) < 1e-6, "回复加深 3 级（×%.2f）" % w5.heal_mult())
 	w5.tb_t = 0.05
 	w5._tick_true_blade(0.1)
 	_check(absf(w5.tb_cd - 18.0) < 0.01, "重燃 2 级：冷却 18 秒（%.1f）" % w5.tb_cd)
@@ -7145,13 +7148,13 @@ func _t028_range_test() -> void:
 	var r0 := float(w.skills["point_finger"].mods["range"])
 	w.xinfa["gangqi"] = 1
 	w.recalc()
-	_check(is_equal_approx(float(w.skills["point_finger"].mods["range"]), r0 + 0.03), "淬脉刚诀 +3%% 招式范围生效（%.3f → %.3f）" % [r0, float(w.skills["point_finger"].mods["range"])])
+	_check(is_equal_approx(w.st_raw("skill_range"), 0.03) and is_equal_approx(float(w.skills["point_finger"].mods["range"]), r0 + w.st("skill_range")), "淬脉刚诀 +3%% 招式范围生效（%.3f → %.3f）" % [r0, float(w.skills["point_finger"].mods["range"])])
 	w.recalc()
-	_check(is_equal_approx(float(w.skills["point_finger"].mods["range"]), r0 + 0.03), "重复结算不叠加")
+	_check(is_equal_approx(float(w.skills["point_finger"].mods["range"]), r0 + w.st("skill_range")), "重复结算不叠加")
 	w.xinfa["puti"] = 1
 	w.recalc()
 	var want := r0 + w.st("skill_range")
-	_check(w.st("skill_range") >= 0.15 - 0.0001 and float(w.skills["point_finger"].mods["range"]) >= want - 0.0001, "合璧「神功合一」再 +12%%（面板 %.3f，招式 %.3f）" % [w.st("skill_range"), float(w.skills["point_finger"].mods["range"])])
+	_check(is_equal_approx(w.st_raw("skill_range"), 0.15) and float(w.skills["point_finger"].mods["range"]) >= want - 0.0001, "合璧「神功合一」再 +12%%（面板 %.3f，招式 %.3f）" % [w.st("skill_range"), float(w.skills["point_finger"].mods["range"])])
 	w.apply_choice({"kind": "new_skill", "id": "cloud_palm", "src": "level"})
 	_check(float(w.skills["cloud_palm"].mods["range"]) >= w.st("skill_range") - 0.0001, "后学的招式一样吃到（%.3f）" % float(w.skills["cloud_palm"].mods["range"]))
 	w.xinfa.clear()
@@ -7160,10 +7163,10 @@ func _t028_range_test() -> void:
 	# 天赋给的招式范围只算一次
 	w.talent_stats = {"skill_range": 0.05}
 	w.start_run("point_finger", "tashue")
-	_check(is_equal_approx(float(w.skills["point_finger"].mods["range"]), r0 + 0.05), "天赋 +5%% 只加一次（实际 %.3f）" % float(w.skills["point_finger"].mods["range"]))
+	_check(is_equal_approx(w.st_raw("skill_range"), 0.05) and is_equal_approx(float(w.skills["point_finger"].mods["range"]), r0 + w.st("skill_range")), "天赋 +5%% 只加一次（实际 %.3f）" % float(w.skills["point_finger"].mods["range"]))
 	w.xinfa["gangqi"] = 1
 	w.recalc()
-	_check(is_equal_approx(float(w.skills["point_finger"].mods["range"]), r0 + 0.08), "天赋和心法相加（实际 %.3f）" % float(w.skills["point_finger"].mods["range"]))
+	_check(is_equal_approx(w.st_raw("skill_range"), 0.08) and is_equal_approx(float(w.skills["point_finger"].mods["range"]), r0 + w.st("skill_range")), "天赋和心法相加（实际 %.3f）" % float(w.skills["point_finger"].mods["range"]))
 	_free_world(w)
 	_t028_range_done = true
 	print("  心法 / 合璧 / 新招式 / 天赋不重复  OK")

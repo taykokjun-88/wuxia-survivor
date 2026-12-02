@@ -625,7 +625,7 @@ func start_run(p_starter: String = "chain_fist", p_qinggong: String = "tashue", 
 	pending_chests = 0
 	invuln = 0.0
 	since_hit = 99.0
-	heal_budget = 0.0
+	heal_budget = st("max_hp") * Data.T("heal_cap_pct")
 	_icd_blade_kill = -9.0
 	_icd_ji_spear = -9.0
 	_icd_liuying = -9.0
