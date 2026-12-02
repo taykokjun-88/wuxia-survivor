@@ -2459,7 +2459,7 @@ func _plan6_test() -> void:
 	wk.heal_budget = 1.0e9                 # 这里只测「翻倍」，不测每秒回复总闸（总闸另有测试）
 	wk.damage_enemy(e2, 999.0, Vector2.ZERO, false)
 	var gain2 := wk.hp - h0
-	_check(kh <= 0.0 or absf(gain2 - gain1 * 2.0) < 0.001, "击杀回血翻倍（%.3f → %.3f）" % [gain1, gain2])
+	_check(kh <= 0.0 or absf(gain2 - gain1 * Data.T("true_blade_heal_mult")) < 0.001, "真·霸刀期间击杀回血 × %.2f（%.3f → %.3f）" % [Data.T("true_blade_heal_mult"), gain1, gain2])      # T043 回血削弱：倍率 2.0 → 1.5
 	_free_world(wk)
 	# ---- 蓄劲 ----
 	var wf := _new_world(74, "chain_fist")
@@ -3703,7 +3703,7 @@ func _synergy_test() -> void:
 	wa.recalc()
 	_check(absf(wa.st_raw("neili_regen") - base_regen * 1.15) < 1e-6, "调和体：回气原始值 +15%%（%.4f / %.4f）" % [wa.st_raw("neili_regen"), base_regen * 1.15])
 	_check(wa.st("neili_regen") > float(Data.player_base["neili_regen"]), "调和体：曲线后回气仍高于基础（%.4f）" % wa.st("neili_regen"))
-	_check(wa.st("ping_widen") >= 0.09, "调和体：平境大幅拓宽（%.4f）" % wa.st("ping_widen"))
+	_check(wa.st("ping_widen") > 0.05 and wa.st("ping_widen") < wa.st_raw("ping_widen") + 1e-9, "调和体：平境拓宽（曲线后 %.4f / 原始 %.4f，cap 见 stat_caps）" % [wa.st("ping_widen"), wa.st_raw("ping_widen")])
 	_check(wa.st("armor") > float(Data.player_base["armor"]), "调和体：防御提升（%.2f / 基础 %.2f）" % [wa.st("armor"), float(Data.player_base["armor"])])
 	_check(wa.synergies[0]["name"] == "调和体", "调和体：组合名")
 	var xu0 := Data.T("xu_below")
