@@ -48,6 +48,22 @@ func load_dir(dir: String, weights: Dictionary = {}) -> bool:
 				img.flip_y()
 			vars.append(ImageTexture.create_from_image(img))
 		ground_var.append(vars)
+	for extra_g in ["ym_ground_road.jpg", "bw_ground_camp.jpg"]:
+		var ep := "%s/%s" % [dir, extra_g]
+		if ResourceLoader.exists(ep):
+			var etex: Texture2D = load(ep)
+			ground.append(etex)
+			var evars: Array = []
+			for o in 8:
+				var eimg: Image = etex.get_image()
+				if (o & 4) != 0:
+					eimg.rotate_90(CLOCKWISE)
+				if (o & 1) != 0:
+					eimg.flip_x()
+				if (o & 2) != 0:
+					eimg.flip_y()
+				evars.append(ImageTexture.create_from_image(eimg))
+			ground_var.append(evars)
 	var meta_path := dir + "/props/meta.json"
 	if FileAccess.file_exists(meta_path):
 		var js: Variant = JSON.parse_string(FileAccess.get_file_as_string(meta_path))

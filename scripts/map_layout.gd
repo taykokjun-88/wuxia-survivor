@@ -19,7 +19,9 @@ var colliders: Array = []          # [{rect:Rect2} | {circle:Vector3(x,y,r)}]（
 var gates: Array = []              # [{pos, name}]：刷怪出入口（贴着边界内侧）
 var gate_ratio := 0.0              # 普通刷怪里，有多大比例从出入口进来（0 = 全部沿视野外圈）
 var outside_color := Color("#16120e")
+var outside_tex: Texture2D = null
 var edge_color := Color("#5a4528")
+var edge_tex: Texture2D = null
 var edge_w := 14.0
 var raw: Dictionary = {}
 var special: Dictionary = {}       # 关卡机制的锚点：{ "bagua": Vector2 ... }
@@ -84,7 +86,11 @@ func setup(d: Dictionary) -> void:
 	base_tile = int(d.get("base_tile", 0))
 	var out_d: Dictionary = d.get("outside", {})
 	outside_color = Color(str(out_d.get("color", "#16120e")))
+	var ot_p := str(out_d.get("tex", ""))
+	outside_tex = load(ot_p) as Texture2D if (ot_p != "" and ResourceLoader.exists(ot_p)) else null
 	edge_color = Color(str(out_d.get("edge", "#5a4528")))
+	var et_p := str(out_d.get("edge_tex", ""))
+	edge_tex = load(et_p) as Texture2D if (et_p != "" and ResourceLoader.exists(et_p)) else null
 	edge_w = float(out_d.get("edge_w", 14.0))
 	for z in d.get("zones", []):
 		if (z as Dictionary).has("path"):
@@ -291,12 +297,32 @@ func draw_outside(ci: CanvasItem, center: Vector2, half: Vector2) -> void:
 	for piece in Geometry2D.clip_polygons(vp, poly):
 		if Geometry2D.is_polygon_clockwise(piece):
 			continue                                              # 洞（视野整个在界内时才会有）
-		ci.draw_colored_polygon(piece, outside_color)
+		if outside_tex != null:
+			var uvs := PackedVector2Array()
+			for pt in piece:
+				uvs.append(pt / 256.0)
+			ci.draw_polygon(piece, PackedColorArray([Color.WHITE]), uvs, outside_tex)
+		else:
+			ci.draw_colored_polygon(piece, outside_color)
 	var loop := poly.duplicate()
 	loop.append(poly[0])
-	ci.draw_polyline(loop, Color(edge_color, 0.35), edge_w * 3.0)
-	ci.draw_polyline(loop, edge_color, edge_w)
-	ci.draw_polyline(loop, Color(edge_color.lightened(0.45), 0.8), 3.0)
+	if edge_tex != null:
+		for i in poly.size():
+			var a := poly[i]
+			var b := poly[(i + 1) % poly.size()]
+			var dv := b - a
+			var ln := dv.length()
+			if ln < 1.0:
+				continue
+			var nrm := Vector2(-dv.y, dv.x) / ln * (edge_w * 1.8)
+			var quad := PackedVector2Array([a - nrm, b - nrm, b + nrm, a + nrm])
+			var rep := maxf(1.0, ln / 256.0)
+			var uvs2 := PackedVector2Array([Vector2(0, 0), Vector2(rep, 0), Vector2(rep, 1), Vector2(0, 1)])
+			ci.draw_polygon(quad, PackedColorArray([Color.WHITE]), uvs2, edge_tex)
+	else:
+		ci.draw_polyline(loop, Color(edge_color, 0.35), edge_w * 3.0)
+		ci.draw_polyline(loop, edge_color, edge_w)
+		ci.draw_polyline(loop, Color(edge_color.lightened(0.45), 0.8), 3.0)
 
 
 ## 校验：返回问题列表（空 = 通过）。物件 id 是否存在由 MapArt 那边检查

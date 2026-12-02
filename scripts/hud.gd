@@ -890,7 +890,7 @@ func _build_loadout() -> void:
 	xinfo_pc.add_child(xinfo)
 	var upd_xinfo := func() -> void:
 		if sel_xinfa == "" or not Data.xinfa.has(sel_xinfa):
-			xinfo.text = "当前：不带初始心法（局内前 3 次升级必出心法三选一）"
+			xinfo.text = "当前：不带初始心法（局内前 3 次升级（前 4 级）保底出现心法卡）"
 		else:
 			var xd: Dictionary = Data.xinfa[sel_xinfa]
 			xinfo.text = "【%s·%s】%s" % [xd["name"], "阳" if str(xd.get("yy", "")) == "yang" else "阴", str(xd["desc"])]
@@ -2452,11 +2452,11 @@ func show_smith(msg: String = "") -> void:
 		box.add_child(_label("银两 %d　　每强化一级，装备的基础 / 副属性 +%d%%（特殊词条不变），最高 +%d。稀有度越高越贵。" % [
 			Save.silver(), int(round(float(Data.gear["enhance"]["bonus"]) * 100.0)), Gear.enhance_max()], 15, Color("#c9a227")))
 	else:
-		box.add_child(_label("银两 %d　　仅「特别 / 稀有 / 传说」装备可洗练：消耗银两重随全部 ★ 特殊词条，保留基础属性、副属性与强化等级。" % Save.silver(), 15, Color("#9fd8e8")))
+		box.add_child(_label("银两 %d　　仅「稀有 / 传说」装备可洗练：消耗银两重随全部 ★ 特殊词条，保留基础属性、副属性与强化等级。" % Save.silver(), 15, Color("#9fd8e8")))
 	var worn := Save.equip()
 	var inv: Array = Save.items()
 	if smith_mode == "reforge":
-		inv = inv.filter(func(c) -> bool: return int(Gear.parse(str(c))["rarity"]) >= 1)
+		inv = inv.filter(func(c) -> bool: return int(Gear.parse(str(c))["rarity"]) >= 2)
 	inv.sort_custom(func(a, b):
 		var wa := 1 if worn.values().has(a) else 0
 		var wb := 1 if worn.values().has(b) else 0
@@ -2478,7 +2478,7 @@ func show_smith(msg: String = "") -> void:
 	sc.add_child(grid)
 	box.add_child(sc)
 	if inv.is_empty():
-		var empty_txt := "背包里还没有装备。通关一次（击败大 Boss）就会掉落。" if smith_mode == "enhance" else "还没有带特殊词条的「特别 / 稀有 / 传说」装备可洗练。"
+		var empty_txt := "背包里还没有装备。通关一次（击败大 Boss）就会掉落。" if smith_mode == "enhance" else "还没有带特殊词条的「稀有 / 传说」装备可洗练。"
 		grid.add_child(_label(empty_txt if smith_tab == "" else "这一类还没有符合条件的装备。", 16, Color("#8d8670")))
 	for c in inv:
 		var code := str(c)
@@ -4882,7 +4882,7 @@ func _draw_hud() -> void:
 		canvas.draw_rect(Rect2(qx, qy, 380, 18), Color(0.1, 0.1, 0.12, 0.6))
 		canvas.draw_rect(Rect2(qx, qy, 380.0 * w.fist_qi / 100.0, 18), Color("#7ff5e0") if qfull else Color("#3fb8c8"))
 		canvas.draw_rect(Rect2(qx, qy, 380, 18), Color(0, 0, 0, 0.85), false, 2.0)
-		canvas.draw_string(Data.font_bold if Data.font_bold != null else font, Vector2(qx, qy + 14.0), "拳掌无敌！真伤 +30%%　%.1fs" % w.fist_ult_t if w.fist_ult_t > 0.0 else ("寸劲已蓄满！下一击震爆" if qfull else "劲力 %d / 100" % int(w.fist_qi)), HORIZONTAL_ALIGNMENT_CENTER, 380, 14, Color("#063038") if (qfull and w.fist_ult_t <= 0.0) else Color.WHITE)
+		canvas.draw_string(Data.font_bold if Data.font_bold != null else font, Vector2(qx, qy + 14.0), "拳掌无敌！真伤 +%d%%　%.1fs" % [int(roundf((Data.T("fist_ult_true") + 0.05 * w.st("t_zhenshang")) * 100.0)), w.fist_ult_t] if w.fist_ult_t > 0.0 else ("寸劲已蓄满！下一击震爆" if qfull else "劲力 %d / 100" % int(w.fist_qi)), HORIZONTAL_ALIGNMENT_CENTER, 380, 14, Color("#063038") if (qfull and w.fist_ult_t <= 0.0) else Color.WHITE)
 	# 随身药葫芦（玉雕葫芦圆章 + 药液余量 + 冷却扇面 + 口数珠 + 低血脉动 + 药效持续条）与出征丹徽章
 	var gbd := Alchemy.brew_def(w.gourd_brew)
 	var gcol := Color(str(gbd.get("color", "#6fe090")))
@@ -5023,7 +5023,7 @@ func _draw_hud() -> void:
 				canvas.draw_string(font, Vector2(vw * 0.5 + bw * 0.5 + 8, by + 15), "虚弱 受伤 ×%.1f" % Data.T("break_dmg"), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, GameWorld.GOLD)
 			elif b.guard > 0.0:
 				canvas.draw_rect(Rect2(vw * 0.5 - bw * 0.5, by + 19, bw * b.guard / b.guard_max, 5), Color("#4fe0d0"))
-				canvas.draw_string(font, Vector2(vw * 0.5 + bw * 0.5 + 8, by + 15), "罡气 减伤 50%　催动 ×3", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#1f6f6a"))
+				canvas.draw_string(font, Vector2(vw * 0.5 + bw * 0.5 + 8, by + 15), "罡气 减伤 %d%%　催动 ×3" % int(roundf((1.0 - Data.T("guard_reduce")) * 100.0)), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#1f6f6a"))
 			if b.shield > 0.0:
 				canvas.draw_rect(Rect2(vw * 0.5 - bw * 0.5, by, bw * b.shield / maxf(1.0, b.shield_max), 18), Color("#9ae8ff", 0.85))
 				canvas.draw_string(font, Vector2(vw * 0.5 + bw * 0.5 + 8, by + 14), "护盾 %d%%" % int(100.0 * b.shield / maxf(1.0, b.shield_max)), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#2a6a8a"))
@@ -5186,7 +5186,7 @@ func _draw_hud() -> void:
 	var ult_lbl := "奥义爆发" if w.ult_unlocked() else "真气爆发"
 	var burst_txt := ("%s　剩余 %d / %d 次" if touch_mode else "%s [E]　剩余 %d / %d 次") % [ult_lbl, w.burst_left(), w.burst_cap()]
 	if w.school_id == "fist" and w.fist_ult_t > 0.0:
-		burst_txt = "拳掌无敌　%.1f 秒（真伤 +30%%，内力不恢复）　剩余 %d / %d 次" % [w.fist_ult_t, w.burst_left(), w.burst_cap()]
+		burst_txt = "拳掌无敌　%.1f 秒（真伤 +%d%%，内力不恢复）　剩余 %d / %d 次" % [w.fist_ult_t, int(roundf((Data.T("fist_ult_true") + 0.05 * w.st("t_zhenshang")) * 100.0)), w.burst_left(), w.burst_cap()]
 	elif w.burst_left() > 0:
 		burst_txt += ("　（消耗全部内力，拳掌无敌 6 秒，天赋可延长）" if w.school_id == "fist" else "　（消耗全部内力，当前威力 %d%%）" % int(w.burst_power() * 100.0)) if w.can_burst() else "　（内力太少）"
 	canvas.draw_string(font, Vector2(112 + charges * 20 + 12, canvas.size.y - 16), burst_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 16,
